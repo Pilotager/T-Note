@@ -1,0 +1,128 @@
+{
+  "name": {
+    "message": "T-Note Web Clipper"
+  },
+  "description": {
+    "message": "Save articles, selections and Kindle highlights to your local T-Note notebook."
+  },
+  "saveTo": {
+    "message": "Save to T-Note"
+  },
+  "connect": {
+    "message": "Connection…"
+  },
+  "book": {
+    "message": "Notebook"
+  },
+  "connecting": {
+    "message": "Connecting…"
+  },
+  "capture": {
+    "message": "Capture"
+  },
+  "article": {
+    "message": "Readable article"
+  },
+  "selection": {
+    "message": "Selected text"
+  },
+  "link": {
+    "message": "Link only"
+  },
+  "kindle": {
+    "message": "Kindle highlights on this page"
+  },
+  "clippings": {
+    "message": "Kindle “My Clippings.txt”"
+  },
+  "title": {
+    "message": "Title"
+  },
+  "markdown": {
+    "message": "Markdown"
+  },
+  "file": {
+    "message": "Clippings file"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "connectionTitle": {
+    "message": "T-Note connection"
+  },
+  "connectMac": {
+    "message": "Connect to T-Note on this Mac"
+  },
+  "instructions": {
+    "message": "Open T-Note preferences, enable the local API and allow writing. Copy its port and bearer token here."
+  },
+  "port": {
+    "message": "Local API port"
+  },
+  "token": {
+    "message": "Bearer token"
+  },
+  "storage": {
+    "message": "Saved in this browser profile. The extension only connects to 127.0.0.1."
+  },
+  "saveConnection": {
+    "message": "Save connection"
+  },
+  "savedConnection": {
+    "message": "Connection saved. You may return to the page you want to clip."
+  },
+  "chooseFile": {
+    "message": "Choose the exported highlights file from your Kindle."
+  },
+  "saved": {
+    "message": "Saved to T-Note."
+  },
+  "found": {
+    "message": "$count$ highlights available. Only new highlights will be added.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "added": {
+    "message": "$count$ new highlights saved.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "inbox": {
+    "message": "Inbox"
+  },
+  "badConnection": {
+    "message": "Open Connection and enter your local API port and token."
+  },
+  "unavailable": {
+    "message": "T-Note is unreachable. Open T-Note and check the local API connection."
+  },
+  "noHighlights": {
+    "message": "This file contains no readable Kindle highlights."
+  },
+  "badPage": {
+    "message": "This page cannot be clipped."
+  },
+  "openKindle": {
+    "message": "Open a book on your Amazon Kindle Notebook page first."
+  },
+  "selectText": {
+    "message": "Select text on this page before clipping it."
+  },
+  "noText": {
+    "message": "No text was found. Select text or choose Link only."
+  },
+  "uiLanguage": {
+    "message": "en"
+  },
+  "unavailableKindle": {
+    "message": "No visible highlights in this book. Select the book in Kindle Notebook, or import My Clippings.txt."
+  }
+}

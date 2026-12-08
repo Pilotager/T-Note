@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "version": "1.0.0",
+  "description": "__MSG_description__",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAudM9yAnvl9rzjC+eF9oa/H7DGS6+bULhWEEmtkoClxeMByjH5NRuLNcg2UDVRn45eiAL+/tmu0iVNMJvd2iGja0IrgL3na7JVJkaGpxBGIBYxVDMmofch1sSR9I/wBqt5aXt/8FnOiwJ0pCb381lcAQZeNiZoVIzRZzyA2PpMLEFQXHNwYtk9FnlecPEG75Fs8VJsnBfO5sa5TreAFmqj13DjuMlsASvV+q8AZggtoRGSFKFOPwxDJbS+1oDm95D2nzIclTbOUtNwOnUlPJ3y4MwDAjhnySNcvqoriWpOSxq/Phdz21hJTWYmBlJgjA+jwHoLxIAfJ3a5XOWTZPofQIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_title": "__MSG_saveTo__",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html",
+  "default_locale": "en"
+}

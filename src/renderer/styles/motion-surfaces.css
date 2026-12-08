@@ -1,0 +1,898 @@
+/* Shared UI timings recovered from the macOS 6.4 renderer. */
+.desktop :where(button, input, select, textarea) {
+  transition:
+    background-color 100ms,
+    color 100ms,
+    box-shadow 100ms,
+    border-color 100ms,
+    outline-offset 100ms,
+    outline-color 100ms;
+}
+.desktop [inert],
+.fold-editor [inert] {
+  pointer-events: none;
+}
+.desktop,
+.rail,
+.notepane,
+.editor-shell,
+.fold-editor,
+.fold-editor .cm-editor {
+  transition:
+    background-color 400ms ease-in-out,
+    border-color 400ms ease-in-out;
+}
+.rail-scroll {
+  position: relative;
+}
+.rail-navigation {
+  width: 100%;
+  position: relative;
+  contain: layout style;
+}
+.nav-group {
+  overflow: hidden;
+}
+.nav-group-content {
+  display: flow-root;
+}
+.disclose svg,
+.section-toggle svg {
+  transform: rotate(0);
+  transition: transform 200ms ease-out;
+}
+.disclose[aria-expanded='true'] svg,
+.section-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.filter-box svg {
+  transition: opacity 300ms ease;
+}
+.navline,
+.picker-items button {
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
+}
+.note-scroll,
+.note-row {
+  position: relative;
+}
+.note-row .agent-flash {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  pointer-events: none;
+  opacity: 0;
+  background: #69a6ad;
+  animation: fold-agent-flash 1.6s ease-out both;
+}
+.note-row .agent-flash.write {
+  background: #d4aa68;
+}
+@keyframes fold-agent-flash {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+  15% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fold-agent-flash-still {
+  0%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.fold-editor .ed-top {
+  transition: opacity 1.2s ease-in-out;
+}
+.ed-format .ed-button,
+.ed-tabletools button {
+  transition:
+    color 400ms ease-in-out,
+    border-color 200ms ease-out;
+}
+.ed-preview [data-copy-code] {
+  opacity: 0;
+  scale: 0.9;
+  pointer-events: none;
+  transition:
+    opacity 200ms ease-in-out,
+    scale 200ms ease-in-out;
+}
+.ed-fence:hover [data-copy-code],
+.ed-preview [data-copy-code]:focus-visible {
+  opacity: 1;
+  scale: 1;
+  pointer-events: auto;
+}
+@keyframes fold-busy-dots {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40%,
+  66% {
+    opacity: 1;
+  }
+}
+.motion-dots span {
+  opacity: 0.25;
+  animation: fold-busy-dots 1.2s linear infinite;
+}
+.motion-dots span:nth-child(2) {
+  animation-delay: 150ms;
+}
+.motion-dots span:nth-child(3) {
+  animation-delay: 300ms;
+}
+.fp-theme :is(span, i) {
+  transition:
+    color 150ms,
+    outline-color 150ms;
+}
+.fp-shortcut,
+.fp-actions button {
+  transition:
+    color 0.1s,
+    background-color 0.1s,
+    outline-color 0.1s;
+}
+.fp-accordion-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+}
+.fp-accordion-title svg {
+  transition: transform 0.2s;
+}
+.fp-accordion-title[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.fp-plugin-progress {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 6px, #9aa2af45 6px 12px);
+  background-size: 34px 34px;
+  animation: fold-plugin-progress 10s linear infinite;
+}
+@keyframes fold-plugin-progress {
+  to {
+    background-position-x: 340px;
+  }
+}
+.ed-image-pan {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.ed-image-pan img,
+.ed-image-pan .ed-media-svg {
+  transition: scale 0.3s ease-in-out;
+}
+.ed-menu[data-motion='popup'],
+.ed-ai[data-motion='popup'] {
+  transform-origin: top left;
+}
+.ed-menu-actions[data-motion='popup'],
+.ed-menu-outline[data-motion='popup'] {
+  transform-origin: top right;
+}
+.agent-section {
+  flex: none;
+  overflow: hidden;
+}
+.agent-section .agent-status {
+  width: 100%;
+}
+.agent-history {
+  padding: 3px 7px;
+  max-height: 155px;
+  overflow: auto;
+}
+.agent-history button {
+  font-size: 11px;
+  color: var(--dim);
+  width: 100%;
+  padding: 3px 5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-align: left;
+}
+.agent-history button:hover {
+  background: var(--hover);
+}
+.agent-status-icon {
+  display: inline-flex;
+}
+@keyframes fold-agent-bounce {
+  0%,
+  50%,
+  100% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(-5px);
+  }
+  75% {
+    transform: translateY(-2.5px);
+  }
+}
+.agent-pulse {
+  animation: fold-agent-bounce 400ms ease-out;
+}
+.note-motion-row {
+  position: relative;
+  overflow: clip;
+}
+@media (prefers-reduced-motion: reduce) {
+  .desktop :where(button, input, select, textarea),
+  .desktop,
+  .rail,
+  .notepane,
+  .editor-shell,
+  .fold-editor,
+  .fold-editor .cm-editor,
+  .disclose svg,
+  .section-toggle svg,
+  .filter-box svg,
+  .navline,
+  .picker-items button,
+  .fold-editor .ed-top,
+  .ed-format .ed-button,
+  .ed-tabletools button,
+  .ed-preview [data-copy-code],
+  .ed-image-pan img,
+  .ed-image-pan .ed-media-svg,
+  .fp-theme :is(span, i),
+  .fp-accordion-title svg,
+  .fp-shortcut,
+  .fp-actions button {
+    transition: none !important;
+  }
+  .agent-pulse,
+  .motion-dots span,
+  .fp-plugin-progress {
+    animation: none;
+  }
+  .note-row .agent-flash {
+    animation-name: fold-agent-flash-still;
+  }
+}
+.guide {
+  padding: 6px 16px 15px;
+  color: var(--ink);
+  animation: fold-guide-in 0.25s ease-out;
+}
+@keyframes fold-guide-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.guide-stage {
+  position: relative;
+  min-height: 151px;
+  overflow: hidden;
+}
+.guide-stage section {
+  width: 100%;
+}
+.guide h3 {
+  margin: 13px 0 5px;
+  font-size: 17px;
+}
+.guide p {
+  font-size: 13px;
+  color: var(--dim);
+  margin: 6px 0 12px;
+}
+.guide .primary,
+.guide footer button {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.guide-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+.guide-percent,
+.guide-digit,
+.guide-digit > span,
+.guide-check,
+.guide-check > span {
+  display: inline-flex;
+}
+.guide-percent {
+  align-items: center;
+  line-height: 1;
+}
+.guide-digit {
+  height: 1em;
+  overflow: hidden;
+  align-items: flex-start;
+  font-variant-numeric: tabular-nums;
+}
+.guide-digit > span {
+  flex-direction: column;
+  transition: transform 600ms cubic-bezier(0.15, 0.85, 0.35, 1);
+}
+.guide-digit i {
+  font-style: normal;
+  height: 1em;
+}
+.guide-track {
+  margin: 5px 0 8px;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--line);
+}
+.guide-track i {
+  display: block;
+  background: var(--accent);
+  height: 100%;
+  transition: width 0.3s ease-in-out;
+  animation: fold-guide-glare 1.8s ease-in-out infinite alternate;
+}
+@keyframes fold-guide-glare {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.guide-steps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.guide-steps li {
+  animation: fold-guide-row 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes fold-guide-row {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.guide-steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 4px;
+  color: var(--dim);
+}
+.guide-steps button[aria-current='step'] {
+  background: var(--navsel);
+  color: var(--ink);
+}
+.guide-check {
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+}
+.guide footer {
+  display: flex;
+  justify-content: space-between;
+}
+.guide footer button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.guide-spotlight {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  pointer-events: none;
+}
+.guide-focus-ring {
+  position: absolute;
+  border: 2px solid var(--accent);
+  border-radius: 5px;
+  box-shadow: 0 0 0 100vmax #0004;
+}
+.guide-hint {
+  position: absolute;
+  width: max-content;
+  max-width: 230px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--menu);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  animation: fold-hint-bob 0.7s ease-in-out infinite alternate;
+}
+.guide-hint svg {
+  animation: fold-hint-pointer 0.7s ease-in-out infinite alternate;
+}
+.guide-hint button {
+  pointer-events: auto;
+  text-decoration: underline;
+}
+@keyframes fold-hint-bob {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 6px;
+  }
+}
+@keyframes fold-hint-pointer {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.18);
+  }
+}
+.guide.finished .guide-track i {
+  background: var(--done);
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide,
+  .guide-steps li,
+  .guide-hint,
+  .guide-hint svg,
+  .guide-track i {
+    animation: none;
+  }
+  .guide-digit > span,
+  .guide-track i {
+    transition: none;
+  }
+}
+
+.fp-field input[type='checkbox'] {
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.fp-field input[type='checkbox']::after {
+  transition:
+    transform 0.3s,
+    background 0.3s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-field input[type='checkbox'],
+  .fp-field input[type='checkbox']::after {
+    transition: none;
+  }
+}
+.sync-in-progress::after {
+  content: '...';
+  display: inline-block;
+  width: 0;
+  vertical-align: bottom;
+  overflow: hidden;
+  animation: fold-sync-ellipsis 0.9s steps(4, end) infinite;
+}
+@keyframes fold-sync-ellipsis {
+  to {
+    width: 1.25em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-in-progress::after {
+    animation: none;
+    width: auto;
+  }
+}
+.floating-view-controls {
+  position: absolute;
+  z-index: 3;
+  bottom: 6px;
+  right: 6px;
+  display: flex;
+  flex-direction: column;
+  padding: 0.3em;
+  border: 1px solid var(--ed-line);
+  background: color-mix(in srgb, var(--ed-surface) 75%, transparent);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+}
+.floating-view-controls button {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 5px;
+}
+.floating-view-controls button:hover,
+.floating-view-controls button[aria-pressed='true'] {
+  background: var(--ed-active);
+}
+.ed-preview [data-expand-diagram] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease-in-out;
+}
+.ed-preview .ed-diagram:hover [data-expand-diagram],
+.ed-preview [data-expand-diagram]:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ed-inline-code {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: baseline;
+}
+.ed-inline-code [data-copy-code] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ed-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.ed-inline-code:hover [data-copy-code],
+.ed-inline-code [data-copy-code]:focus-visible,
+.ed-inline-code [data-copy-code][data-copied='true'] {
+  opacity: 1;
+  scale: 1;
+  pointer-events: auto;
+  background: var(--ed-surface);
+  border-color: var(--ed-line);
+  color: var(--ed-fg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed-preview [data-expand-diagram] {
+    transition: none;
+  }
+}
+.guide-complete {
+  height: 62px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.guide-complete canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+}
+.guide-complete b {
+  position: relative;
+  background: var(--menu);
+  padding: 0 5px;
+}
+.guide-theme-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 8px 0 12px;
+}
+.guide-theme-list button {
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  padding: 5px 7px;
+  text-align: left;
+  animation: fold-theme-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.guide-theme-list button[aria-pressed='true'] {
+  outline: 1px solid var(--accent);
+}
+.guide-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  border-radius: 3px;
+  background: #22232c;
+  animation: fold-theme-preview 0.3s ease-out backwards;
+}
+.guide-swatch i {
+  width: 11px;
+  height: 11px;
+  background: #dad8c0;
+  border-radius: 2px;
+}
+.guide-swatch i:nth-child(2) {
+  background: #9caacd;
+}
+.guide-swatch i:nth-child(3) {
+  background: #989895;
+}
+.swatch-light {
+  background: #eeeef1;
+}
+.swatch-light i {
+  background: #363940;
+}
+.swatch-dark {
+  background: #121213;
+}
+.swatch-dark i {
+  background: #d1d0cc;
+}
+.swatch-system {
+  background: linear-gradient(90deg, #eeeef1 50%, #121213 50%);
+}
+@keyframes fold-theme-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes fold-theme-preview {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-theme-list button,
+  .guide-swatch {
+    animation: none;
+  }
+}
+.ed-toast[data-motion='message'] {
+  left: auto;
+  right: 15px;
+}
+@media print {
+  .ed-inline-code [data-copy-code],
+  .floating-view-controls {
+    display: none !important;
+  }
+}
+.guide-dock-host {
+  flex: none;
+  width: 100%;
+  position: relative;
+}
+.pane-slot:has(.guide-dock:is(:hover, :focus-within)) {
+  position: relative;
+  z-index: 9;
+}
+.guide-dock {
+  --dock-min: calc(100% - 16px);
+  box-sizing: border-box;
+  position: relative;
+  z-index: 0;
+  width: var(--dock-min);
+  min-width: var(--dock-min);
+  max-width: max(var(--dock-min), 400px);
+  margin: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--rail);
+  color: var(--ink);
+  font-size: 13px;
+  interpolate-size: allow-keywords;
+  transition:
+    width 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease 0.2s,
+    z-index 0s 0.2s;
+}
+.guide-dock:is(:hover, :focus-within) {
+  z-index: 10;
+  background: var(--menu);
+  width: max-content;
+  box-shadow: 0 4px 16px #0004;
+  transition:
+    width 0.2s ease 0.15s,
+    box-shadow 0.2s ease 0.15s,
+    background-color 0.15s ease,
+    z-index 0s;
+}
+.guide-dock-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+}
+.guide-dock-heading button {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.guide-dock-heading .guide-dock-collapse {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  margin: -4px 0 -4px -4px;
+  flex: none;
+}
+.guide-dock-collapse svg {
+  grid-area: 1/1;
+  transition:
+    opacity 0.1s ease,
+    transform 0.1s ease;
+}
+.guide-dock-collapse svg:last-child {
+  opacity: 0;
+}
+.guide-dock-collapse[aria-expanded='false'] svg:last-child {
+  transform: rotate(-90deg);
+}
+.guide-dock:is(:hover, :focus-within) .guide-dock-collapse svg:first-child {
+  opacity: 0;
+}
+.guide-dock:is(:hover, :focus-within) .guide-dock-collapse svg:last-child {
+  opacity: 1;
+}
+.guide-dock-open {
+  font-weight: 600;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.guide-dock-heading .guide-dock-options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  padding: 2px 4px;
+  border-radius: 4px;
+  margin-right: -4px;
+}
+.guide-dock-options:hover,
+.guide-dock-list button:hover,
+.guide-dock-menu button:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.guide-dock-options circle {
+  fill: none;
+  stroke-width: 2;
+}
+.guide-dock-options .track {
+  stroke: var(--line);
+}
+.guide-dock-options .value {
+  stroke: var(--accent);
+  transition: stroke 0.1s;
+}
+.guide-dock-body {
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+}
+.guide-dock-list {
+  padding: 4px 0;
+}
+.guide-dock-row {
+  overflow: clip;
+}
+.guide-dock-row button,
+.guide-dock-finished {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  text-align: left;
+  color: inherit;
+}
+.guide-dock-row .guide-check {
+  position: relative;
+  flex: none;
+}
+.guide-dock-row .goal-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: color 0.1s;
+}
+.guide-dock-row .done {
+  color: var(--done);
+}
+.guide-dock.celebrating {
+  animation: fold-guide-border 1.4s linear;
+}
+@keyframes fold-guide-border {
+  0% {
+    border-color: #fb923c;
+  }
+  50% {
+    border-color: #f87171;
+  }
+  100% {
+    border-color: #a78bfa;
+  }
+}
+.guide-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+  z-index: 1;
+  width: 0;
+  height: 0;
+}
+.guide-burst > span {
+  position: absolute;
+  top: -3px;
+  left: -2px;
+  width: 4px;
+  height: 7px;
+  border-radius: 1px;
+}
+.guide-burst .round {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.guide-dock-menu {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  right: 0;
+  z-index: 12;
+  display: grid;
+  width: max-content;
+  background: var(--menu);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: var(--shadow);
+  transform-origin: bottom right;
+}
+.guide-dock-menu button {
+  text-align: left;
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-dock,
+  .guide-dock:is(:hover, :focus-within),
+  .guide-dock-collapse svg,
+  .guide-dock-row .goal-title,
+  .guide-dock-options .value {
+    transition: none;
+  }
+  .guide-dock.celebrating {
+    animation: none;
+  }
+}

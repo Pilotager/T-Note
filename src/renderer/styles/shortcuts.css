@@ -1,0 +1,97 @@
+.fp-keys h3 {
+  margin: 6px 0 12px;
+  font-size: 16px;
+}
+.fp-key-profile,
+.fp-key-row,
+.fp-key-tools,
+.fp-binding-editor > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fp-key-profile {
+  justify-content: space-between;
+  margin-bottom: 15px;
+}
+.fp-key-tools label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.fp-key-tools input,
+.fp-binding-editor input {
+  width: 100%;
+  min-width: 0;
+}
+.fp-key-tools select {
+  max-width: 42%;
+}
+.fp-key-row {
+  width: 100%;
+  justify-content: space-between;
+  padding: 7px 5px;
+  border-bottom: 1px solid var(--fp-edge);
+  background: transparent;
+  text-align: left;
+  color: var(--fp-fg);
+}
+.fp-key-row span {
+  font-size: 12px;
+}
+.fp-key-row small,
+.fp-binding-editor small,
+.fp-key-count {
+  display: block;
+  font-size: 10px;
+  color: var(--fp-soft);
+}
+.fp-key-count {
+  margin: 12px 0 5px;
+}
+.fp-key-row kbd {
+  font:
+    11px ui-monospace,
+    monospace;
+  white-space: nowrap;
+}
+.fp-key-row.overridden kbd {
+  text-decoration: line-through;
+}
+.fp-key-rows {
+  max-height: 44vh;
+  overflow: auto;
+}
+.fp-keys .fp-actions {
+  margin: 12px 0;
+}
+.fp-binding-editor {
+  margin: 12px 0;
+  padding: 10px;
+  border: 1px solid var(--fp-edge);
+  border-radius: 6px;
+}
+.fp-binding-editor > div {
+  margin-top: 6px;
+}
+.fp-binding-editor button {
+  white-space: nowrap;
+}
+.fp-keys input,
+.fp-keys select,
+.fp-vim-maps {
+  background: var(--fp-bg);
+  color: var(--fp-fg);
+  border: 1px solid var(--fp-edge);
+  border-radius: 4px;
+  padding: 5px;
+}
+.fp-vim-maps {
+  width: 100%;
+  resize: vertical;
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+}

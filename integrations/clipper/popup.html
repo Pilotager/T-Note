@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title data-i18n="name">T-Note Web Clipper</title>
+    <link rel="stylesheet" href="clip.css" />
+  </head>
+  <body class="popup">
+    <main>
+      <header>
+        <h1 data-i18n="saveTo">Save to T-Note</h1>
+        <button id="settings" data-i18n="connect">Connection…</button>
+      </header>
+      <label for="book" data-i18n="book">Notebook</label
+      ><select id="book">
+        <option data-i18n="connecting">Connecting…</option>
+      </select>
+      <label for="capture" data-i18n="capture">Capture</label
+      ><select id="capture">
+        <option value="article" data-i18n="article">Readable article</option>
+        <option value="selection" data-i18n="selection">Selected text</option>
+        <option value="link" data-i18n="link">Link only</option>
+        <option value="kindle" data-i18n="kindle">Kindle highlights on this page</option>
+        <option value="clippings" data-i18n="clippings">Kindle “My Clippings.txt”</option>
+      </select>
+      <div id="ordinary">
+        <label for="title" data-i18n="title">Title</label><input id="title" autocomplete="off" /><label
+          for="body"
+          data-i18n="markdown"
+          >Markdown</label
+        ><textarea id="body" spellcheck="false"></textarea>
+      </div>
+      <div id="localfile" hidden>
+        <label for="file" data-i18n="file">Clippings file</label
+        ><input type="file" id="file" accept=".txt,text/plain" />
+      </div>
+      <p id="message" role="status"></p>
+      <div class="actions"><button class="primary" id="save" disabled data-i18n="save">Save</button></div>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

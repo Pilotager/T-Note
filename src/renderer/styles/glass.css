@@ -1,0 +1,808 @@
+/* macOS native vibrancy (`hud`, always active) blurs the desktop behind the window.
+   Keep sidebar and list tints light so real optical frost shines through clearly,
+   while deepening toward the editor canvas for comfortable reading contrast. */
+@media screen and (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  html:has(.desktop) {
+    color-scheme: normal;
+    background: transparent;
+  }
+
+  body:has(.desktop),
+  .desktop,
+  .fp-overlay.fp-native,
+  .fp-native .fp-window,
+  .editor-shell .fold-editor,
+  .fold-editor .cm-editor {
+    background: transparent;
+  }
+
+  /* ---- Dark & Kanagawa glass tokens (default) ---- */
+  .desktop {
+    --glass-rail-bg: color-mix(in srgb, var(--rail) 18%, transparent);
+    --glass-list-bg: color-mix(in srgb, var(--list) 38%, transparent);
+    --glass-paper-bg: color-mix(in srgb, var(--paper) 80%, transparent);
+    --glass-body-bg: color-mix(in srgb, var(--ed-bg, var(--paper)) 68%, transparent);
+    --glass-prefs-nav-bg: color-mix(in srgb, var(--rail) 20%, transparent);
+    --glass-prefs-bg: color-mix(in srgb, var(--fp-bg, var(--paper)) 82%, transparent);
+
+    --glass-top-sheen: linear-gradient(180deg, rgb(255 255 255 / 6%) 0%, rgb(255 255 255 / 0%) 160px);
+    --glass-rim-top: rgb(255 255 255 / 15%);
+    --glass-rim-side: rgb(255 255 255 / 7.5%);
+    --glass-divider: rgb(0 0 0 / 34%);
+    --glass-hairline: rgb(255 255 255 / 8.5%);
+    --glass-row-sep: rgb(255 255 255 / 7%);
+
+    --glass-hover: rgb(255 255 255 / 7.5%);
+    --glass-nav-active: color-mix(in srgb, color-mix(in srgb, var(--accent) 45%, #ffffff) 16%, transparent);
+    --glass-nav-active-shadow:
+      inset 0 0.5px 0 rgb(255 255 255 / 24%),
+      inset 0 0 0 0.5px rgb(255 255 255 / 11%),
+      0 1px 3px rgb(0 0 0 / 18%);
+
+    --glass-card-active: color-mix(in srgb, color-mix(in srgb, var(--accent) 40%, #ffffff) 14%, transparent);
+    --glass-card-active-shadow:
+      inset 0 0.5px 0 rgb(255 255 255 / 22%),
+      inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 22%, rgb(255 255 255 / 10%)),
+      0 2px 12px rgb(0 0 0 / 20%);
+
+    --glass-picker-active: color-mix(in srgb, color-mix(in srgb, var(--accent) 56%, #ffffff) 18%, transparent);
+
+    --glass-well-bg: rgb(0 0 0 / 24%);
+    --glass-well-focus-bg: rgb(0 0 0 / 34%);
+    --glass-well-edge: rgb(255 255 255 / 11%);
+    --glass-well-shadow: inset 0 1px 2px rgb(0 0 0 / 24%), 0 0.5px 0 rgb(255 255 255 / 8%);
+
+    --glass-control-track: rgb(0 0 0 / 22%);
+    --glass-control-edge: rgb(255 255 255 / 9.5%);
+    --glass-control-active: rgb(255 255 255 / 14%);
+    --glass-control-active-shadow:
+      inset 0 0.5px 0 rgb(255 255 255 / 24%),
+      0 1px 2.5px rgb(0 0 0 / 28%);
+    --glass-pill-bg: rgb(255 255 255 / 8%);
+    --glass-pill-edge: rgb(255 255 255 / 12%);
+
+    --glass-blur: blur(36px) saturate(190%);
+    --glass-popup: color-mix(in srgb, var(--menu) 72%, transparent);
+    --glass-popup-edge: rgb(255 255 255 / 15%);
+    --glass-popup-shadow:
+      inset 0 0.5px 0 rgb(255 255 255 / 24%),
+      0 22px 56px rgb(0 0 0 / 50%),
+      0 4px 14px rgb(0 0 0 / 28%);
+
+    --glass-label: color-mix(in srgb, var(--ink) 64%, transparent);
+    --glass-secondary: color-mix(in srgb, var(--ink) 78%, transparent);
+    --glass-scroll-thumb: rgb(255 255 255 / 16%);
+    --glass-scroll-thumb-hover: rgb(255 255 255 / 28%);
+  }
+
+  .desktop.theme-dark {
+    --glass-rail-bg: color-mix(in srgb, var(--rail) 20%, transparent);
+    --glass-list-bg: color-mix(in srgb, var(--list) 40%, transparent);
+    --glass-paper-bg: color-mix(in srgb, var(--paper) 81%, transparent);
+  }
+
+  /* Avoid an abrupt near-black drop between titlebar and CodeMirror in dark theme. */
+  .desktop.theme-dark .fold-editor[data-editor-theme='dark'] {
+    --ed-bg: #161619;
+    --ed-surface: #1f1f24;
+    --ed-active: #2c2c33;
+    --ed-line: rgb(255 255 255 / 8%);
+  }
+
+  /* ---- Light glass tokens ---- */
+  .desktop.theme-light {
+    --glass-rail-bg: color-mix(in srgb, #f6f8fc 18%, transparent);
+    --glass-list-bg: color-mix(in srgb, #f9fafd 44%, transparent);
+    --glass-paper-bg: color-mix(in srgb, var(--paper) 80%, transparent);
+    --glass-body-bg: color-mix(in srgb, var(--ed-bg, var(--paper)) 68%, transparent);
+    --glass-prefs-nav-bg: color-mix(in srgb, #f6f8fc 22%, transparent);
+    --glass-prefs-bg: color-mix(in srgb, var(--fp-bg, #ffffff) 82%, transparent);
+
+    --glass-top-sheen: linear-gradient(180deg, rgb(255 255 255 / 42%) 0%, rgb(255 255 255 / 0%) 160px);
+    --glass-rim-top: rgb(255 255 255 / 84%);
+    --glass-rim-side: rgb(255 255 255 / 66%);
+    --glass-divider: rgb(15 23 42 / 9.5%);
+    --glass-hairline: rgb(15 23 42 / 7.5%);
+    --glass-row-sep: rgb(15 23 42 / 7%);
+
+    --glass-hover: rgb(255 255 255 / 32%);
+    --glass-nav-active: rgb(255 255 255 / 64%);
+    --glass-nav-active-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 95%),
+      0 1px 4px rgb(15 23 42 / 8%),
+      0 0 0 0.5px rgb(15 23 42 / 7%);
+
+    --glass-card-active: rgb(255 255 255 / 76%);
+    --glass-card-active-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 98%),
+      0 2px 10px rgb(15 23 42 / 8%),
+      0 0 0 0.5px rgb(15 23 42 / 7.5%);
+
+    --glass-picker-active: color-mix(in srgb, var(--accent) 14%, rgb(15 23 42 / 4%));
+
+    --glass-well-bg: rgb(15 23 42 / 6.5%);
+    --glass-well-focus-bg: rgb(255 255 255 / 86%);
+    --glass-well-edge: rgb(15 23 42 / 9%);
+    --glass-well-shadow: inset 0 1px 2px rgb(15 23 42 / 6%), 0 0.5px 0 rgb(255 255 255 / 78%);
+
+    --glass-control-track: rgb(15 23 42 / 6%);
+    --glass-control-edge: rgb(15 23 42 / 8%);
+    --glass-control-active: rgb(255 255 255 / 92%);
+    --glass-control-active-shadow:
+      inset 0 0.5px 0 #fff,
+      0 1px 3px rgb(15 23 42 / 11%),
+      0 0 0 0.5px rgb(15 23 42 / 6%);
+    --glass-pill-bg: rgb(255 255 255 / 50%);
+    --glass-pill-edge: rgb(15 23 42 / 9%);
+
+    --glass-blur: blur(36px) saturate(200%);
+    --glass-popup: color-mix(in srgb, #fbfcfe 78%, transparent);
+    --glass-popup-edge: rgb(15 23 42 / 10%);
+    --glass-popup-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 95%),
+      0 20px 48px rgb(15 23 42 / 15%),
+      0 3px 10px rgb(15 23 42 / 7%);
+
+    --glass-label: rgb(16 20 28 / 60%);
+    --glass-secondary: rgb(16 20 28 / 74%);
+    --glass-scroll-thumb: rgb(15 23 42 / 16%);
+    --glass-scroll-thumb-hover: rgb(15 23 42 / 28%);
+  }
+
+  /* ---- Three-pane material progression ---- */
+  .rail {
+    background-color: var(--glass-rail-bg);
+    background-image: var(--glass-top-sheen);
+    box-shadow: inset 0 0.5px 0 var(--glass-rim-top);
+  }
+
+  .notepane {
+    background-color: var(--glass-list-bg);
+    background-image: var(--glass-top-sheen);
+    box-shadow:
+      inset 0 0.5px 0 var(--glass-rim-top),
+      inset 1px 0 0 var(--glass-rim-side);
+  }
+
+  .editor-shell {
+    background-color: var(--glass-paper-bg);
+    box-shadow:
+      inset 0 0.5px 0 var(--glass-rim-top),
+      inset 1px 0 0 var(--glass-rim-side);
+  }
+
+  .fold-editor .ed-body {
+    background-color: var(--glass-body-bg);
+  }
+
+  /* Seamless unified top toolbar — no horizontal grey strip above the title. */
+  .fold-editor .ed-top {
+    background: transparent;
+    padding: 0 10px;
+  }
+
+  .fold-editor.ed-focus-mode .ed-top {
+    padding-left: 84px;
+  }
+
+  .fold-editor .cm-gutters {
+    background: transparent;
+    border-right: 1px solid var(--glass-hairline);
+  }
+
+  .fold-editor .cm-activeLine,
+  .fold-editor .cm-activeLineGutter {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+
+  .desktop .resize-handle {
+    background-color: var(--glass-divider);
+  }
+
+  .desktop .resize-handle:hover {
+    background-color: color-mix(in srgb, var(--accent) 75%, transparent);
+  }
+
+  /* ---- Sidebar navigation typography & inset pills ---- */
+  .rail,
+  .notepane {
+    --muted: var(--glass-label);
+    --dim: var(--glass-secondary);
+  }
+
+  .rail-top {
+    padding: 0 10px 0 78px;
+  }
+
+  .icon-button {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+
+  .icon-button:hover,
+  .nav-heading button:hover,
+  .disclose:hover,
+  .scope-title:hover {
+    background: var(--glass-hover);
+  }
+
+  .icon-button svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.6;
+  }
+
+  .rail-scroll {
+    padding: 2px 0 8px;
+  }
+
+  .rail .navline {
+    margin: 1.5px 8px;
+    border-radius: 7px;
+  }
+
+  .rail .railitem {
+    height: 29px;
+    font-size: 13px;
+    font-weight: 450;
+    letter-spacing: -0.005em;
+    border-radius: 7px;
+    padding-right: 9px;
+    gap: 8px;
+  }
+
+  .rail .railitem svg {
+    color: var(--glass-secondary);
+    transition: color 120ms ease;
+  }
+
+  .rail .navline:not(.picked) .railitem:hover {
+    background: var(--glass-hover);
+  }
+
+  .rail .navline.picked {
+    background-color: var(--glass-nav-active);
+    box-shadow: var(--glass-nav-active-shadow);
+    border-radius: 7px;
+  }
+
+  .rail .navline.picked .railitem {
+    font-weight: 560;
+    color: var(--ink);
+  }
+
+  .rail .navline.picked .railitem svg {
+    color: var(--accent);
+  }
+
+  .rail .navline.picked .railitem small {
+    color: color-mix(in srgb, var(--ink) 74%, transparent);
+  }
+
+  .railitem small {
+    opacity: 1;
+    color: var(--glass-label);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .nav-heading {
+    height: 26px;
+    margin-top: 10px;
+    padding: 0 11px 0 17px;
+  }
+
+  .nav-heading .section-name {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+  }
+
+  .workspace-heading {
+    border-bottom: 1px solid var(--glass-hairline);
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  .agent-status {
+    border-top: 1px solid var(--glass-hairline);
+    padding: 8px 14px;
+  }
+
+  .sync-status {
+    border-top: 1px solid var(--glass-hairline);
+    padding: 9px 14px;
+    font-size: 11px;
+    font-weight: 450;
+    color: var(--glass-label);
+  }
+
+  .sync-status:hover {
+    color: var(--ink);
+    background: var(--glass-hover);
+  }
+
+  /* ---- Note list header, recessed search well & floating cards ---- */
+  .notepane .scope-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    border-radius: 7px;
+    padding: 4px 6px;
+  }
+
+  .notepane .filter-box {
+    height: 30px;
+    margin: 2px 10px 6px;
+    padding: 0 9px;
+    border-radius: 8px;
+    background: var(--glass-well-bg);
+    border: 0.5px solid var(--glass-well-edge);
+    box-shadow: var(--glass-well-shadow);
+    gap: 6px;
+  }
+
+  .notepane .filter-box input {
+    font-size: 13px;
+  }
+
+  .notepane .filter-box input::placeholder {
+    color: var(--glass-label);
+  }
+
+  .notepane .filter-box:focus-within {
+    background: var(--glass-well-focus-bg);
+  }
+
+  .notepane .sortbar {
+    height: 30px;
+    margin: 0 10px 2px;
+    padding-top: 1px;
+    align-items: center;
+  }
+
+  .notepane .sort-chip {
+    background: var(--glass-pill-bg);
+    border: 0.5px solid var(--glass-pill-edge);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--glass-secondary);
+  }
+
+  .notepane .sort-chip:hover {
+    background: var(--glass-hover);
+    color: var(--ink);
+  }
+
+  .notepane .note-scroll {
+    padding: 2px 0 12px;
+  }
+
+  .notepane .pin-strip {
+    background: transparent;
+    padding: 6px 16px 3px;
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    color: var(--glass-label);
+  }
+
+  .notepane .note-motion-row {
+    position: relative;
+  }
+
+  .notepane .note-row {
+    width: calc(100% - 16px);
+    margin: 2px 8px;
+    padding: 9px 12px 10px;
+    border-radius: 9px;
+    border-bottom: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  /* Hairline divider between unselected rows; hidden around hovered/selected cards. */
+  .notepane .note-motion-row::after {
+    content: '';
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 0;
+    height: 1px;
+    background: var(--glass-row-sep);
+    pointer-events: none;
+    transition: opacity 100ms ease;
+  }
+
+  .notepane .note-motion-row:last-child::after,
+  .notepane .note-motion-row:has(.note-row.selected)::after,
+  .notepane .note-motion-row:has(.note-row:hover)::after,
+  .notepane .note-motion-row:has(+ .note-motion-row .note-row.selected)::after,
+  .notepane .note-motion-row:has(+ .note-motion-row .note-row:hover)::after {
+    opacity: 0;
+  }
+
+  .notepane .note-row:not(.selected):hover {
+    background: var(--glass-hover);
+  }
+
+  .notepane .note-row.selected {
+    background-color: var(--glass-card-active);
+    box-shadow: var(--glass-card-active-shadow);
+  }
+
+  .notepane .note-row .agent-flash {
+    border-radius: 9px 0 0 9px;
+  }
+
+  .notepane .note-book {
+    color: var(--glass-label);
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
+
+  .notepane .note-row strong {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.008em;
+    margin: 0 0 5px;
+  }
+
+  .notepane .note-meta {
+    color: var(--glass-label);
+    gap: 5px;
+  }
+
+  .notepane .excerpt {
+    color: var(--glass-secondary);
+    font-size: 12.5px;
+    margin-top: 4px;
+  }
+
+  .notepane .mini-tag {
+    color: color-mix(in srgb, var(--tag) 70%, var(--ink));
+    background: color-mix(in srgb, var(--tag) 15%, transparent);
+    border: 0.5px solid color-mix(in srgb, var(--tag) 34%, transparent);
+    padding: 0 6px;
+    font-weight: 500;
+  }
+
+  .desktop.theme-light .notepane .mini-tag {
+    color: color-mix(in srgb, var(--tag) 78%, #16181d);
+    background: color-mix(in srgb, var(--tag) 14%, rgb(255 255 255 / 50%));
+    border-color: color-mix(in srgb, var(--tag) 32%, transparent);
+  }
+
+  /* ---- Editor toolbar, segmented view capsule & title/meta ---- */
+  .fold-editor .ed-button {
+    border-radius: 7px;
+  }
+
+  .fold-editor .ed-button:hover:not(:disabled) {
+    background: var(--glass-hover);
+  }
+
+  .fold-editor .ed-modes {
+    padding: 2px;
+    gap: 1px;
+    border-radius: 8px;
+    background: var(--glass-control-track);
+    border: 0.5px solid var(--glass-control-edge);
+    box-shadow: var(--glass-well-shadow);
+    overflow: visible;
+  }
+
+  .fold-editor .ed-modes .ed-button {
+    width: 30px;
+    height: 22px;
+    border-radius: 6px;
+    border-left: 0;
+  }
+
+  .fold-editor .ed-modes .ed-button + .ed-button {
+    border-left: 0;
+  }
+
+  .fold-editor .ed-modes .ed-button.active {
+    background: var(--glass-control-active);
+    box-shadow: var(--glass-control-active-shadow);
+    color: var(--ed-fg);
+  }
+
+  .fold-editor .ed-titlebar {
+    padding: 4px 18px 0;
+  }
+
+  .fold-editor .ed-title {
+    font-weight: 600;
+    font-size: 22px;
+    letter-spacing: -0.024em;
+  }
+
+  .fold-editor .ed-meta {
+    padding: 3px 15px 9px;
+    gap: 3px 5px;
+    border-bottom: 1px solid var(--glass-hairline);
+  }
+
+  .fold-editor .ed-pill {
+    border-radius: 6px;
+    padding: 3px 6px;
+  }
+
+  .fold-editor .ed-pill:hover:not(:disabled),
+  .fold-editor .ed-add-tag:hover:not(:disabled) {
+    background: var(--glass-hover);
+  }
+
+  .fold-editor .ed-tag {
+    border-radius: 999px;
+    padding: 1px 8px;
+    border: 0.5px solid color-mix(in srgb, var(--tag-color) 42%, transparent);
+    background: color-mix(in srgb, var(--tag-color) 15%, transparent);
+  }
+
+  .fold-editor .ed-body.mode-split .ed-source-pane {
+    border-right: 1px solid var(--glass-hairline);
+  }
+
+  .fold-editor .cm-content {
+    padding-top: 12px;
+  }
+
+  .fold-editor .ed-preview {
+    padding: 8px 24px 36px;
+  }
+
+  .template-actions {
+    border-top: 1px solid var(--glass-hairline);
+    background: var(--glass-paper-bg);
+  }
+
+  /* ---- Native Preferences window (System Settings / Raycast style) ---- */
+  .fp-native .fp-window {
+    --fp-nav-w: 164px;
+    grid-template-columns: var(--fp-nav-w) minmax(0, 1fr);
+  }
+
+  .fp-native .fp-titlebar {
+    background: linear-gradient(
+      90deg,
+      var(--glass-prefs-nav-bg) calc(var(--fp-nav-w) - 1px),
+      var(--glass-divider) calc(var(--fp-nav-w) - 1px) var(--fp-nav-w),
+      var(--glass-prefs-bg) var(--fp-nav-w)
+    );
+    border-bottom: 0;
+    box-shadow:
+      inset 0 0.5px 0 var(--glass-rim-top),
+      inset 0 -1px 0 var(--glass-hairline);
+    padding-left: calc(var(--fp-nav-w) + 18px);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .fp-native .fp-theme {
+    border-radius: 10px;
+    border-color: var(--glass-pill-edge);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .fp-native .fp-theme[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  .fp-native .fp-nav {
+    background-color: var(--glass-prefs-nav-bg);
+    border-right: 1px solid var(--glass-divider);
+    padding: 8px 0 14px;
+  }
+
+  .fp-native .fp-nav button {
+    width: calc(100% - 16px);
+    margin: 1.5px 8px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    color: var(--glass-secondary);
+  }
+
+  .fp-native .fp-nav button:hover {
+    background: var(--glass-hover);
+    color: var(--ink);
+  }
+
+  .fp-native .fp-nav button.current {
+    background-color: var(--glass-nav-active);
+    box-shadow: var(--glass-nav-active-shadow);
+    color: var(--ink);
+    font-weight: 560;
+  }
+
+  .fp-native .fp-nav button.current svg {
+    color: var(--accent);
+    opacity: 1;
+  }
+
+  .fp-native .fp-content {
+    background-color: var(--glass-prefs-bg);
+    box-shadow: inset 1px 0 0 var(--glass-rim-side);
+  }
+
+  .fp-native .fp-section {
+    border-bottom-color: var(--glass-hairline);
+  }
+
+  .fp-native .fp-field input:not([type='checkbox']),
+  .fp-native .fp-field select {
+    background: var(--glass-well-bg);
+    border: 0.5px solid var(--glass-well-edge);
+    border-radius: 7px;
+    box-shadow: var(--glass-well-shadow);
+  }
+
+  .fp-native .fp-actions button:not(.fp-primary),
+  .fp-native .fp-field button {
+    background: var(--glass-pill-bg);
+    border: 0.5px solid var(--glass-pill-edge);
+    border-radius: 7px;
+  }
+
+  .fp-native .fp-actions button:not(.fp-primary):hover,
+  .fp-native .fp-field button:hover {
+    background: var(--glass-hover);
+  }
+
+  .fp-native .fp-message {
+    border-top-color: var(--glass-hairline);
+  }
+
+  /* ---- Floating Liquid Glass overlays & menus ---- */
+  .modal-backdrop {
+    background: rgb(0 0 0 / 28%);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  .desktop.theme-light .modal-backdrop {
+    background: rgb(15 23 42 / 14%);
+  }
+
+  .context-menu,
+  .toast,
+  .guide-dock,
+  .guide-dock-menu,
+  .floating-view-controls,
+  .fold-editor .ed-menu,
+  .fold-editor .ed-ai,
+  .fold-editor .ed-format,
+  .fold-editor .ed-tabletools,
+  .fold-editor .ed-toast,
+  .fold-editor .cm-tooltip {
+    background-color: var(--glass-popup);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 0.5px solid var(--glass-popup-edge);
+    box-shadow: var(--glass-popup-shadow);
+  }
+
+  .modal {
+    background-color: color-mix(in srgb, var(--menu) 94%, transparent);
+    border: 0.5px solid var(--glass-popup-edge);
+    box-shadow: var(--glass-popup-shadow);
+    border-radius: 13px;
+  }
+
+  .modal-header {
+    padding: 13px 16px 8px;
+  }
+
+  .context-menu,
+  .fold-editor .ed-menu,
+  .fold-editor .ed-ai,
+  .guide-dock-menu {
+    border-radius: 10px;
+  }
+
+  .context-menu button,
+  .fold-editor .ed-menu button {
+    border-radius: 6px;
+  }
+
+  .fold-editor .ed-menu.ed-note-actions {
+    background-color: light-dark(rgb(249 249 252 / 88%), rgb(61 61 69 / 82%));
+    backdrop-filter: blur(28px) saturate(125%);
+    -webkit-backdrop-filter: blur(28px) saturate(125%);
+  }
+
+  .picker-input {
+    margin: 2px 12px 6px;
+    padding: 8px 11px;
+    background: var(--glass-well-bg);
+    border: 0.5px solid var(--glass-well-edge);
+    border-radius: 8px;
+    box-shadow: var(--glass-well-shadow);
+  }
+
+  .picker-input:focus-within {
+    background: var(--glass-well-focus-bg);
+  }
+
+  .picker-items {
+    padding: 4px 10px 8px;
+  }
+
+  .picker-items button {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 7px;
+  }
+
+  .picker-items button:not(.picked):hover {
+    background: var(--glass-hover);
+  }
+
+  .picker-items .picked,
+  .revisions .picked,
+  .context-menu button:hover {
+    background-color: var(--glass-picker-active);
+    box-shadow: inset 0 0.5px 0 var(--glass-rim-top);
+  }
+
+  .picker-footer {
+    padding: 8px 16px;
+    border-top-color: var(--glass-hairline);
+  }
+
+  .floating-view-controls {
+    border-radius: 999px;
+  }
+
+  /* ---- Subtle frosted scrollbars ---- */
+  .rail-scroll::-webkit-scrollbar,
+  .note-scroll::-webkit-scrollbar,
+  .fp-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .rail-scroll::-webkit-scrollbar-track,
+  .note-scroll::-webkit-scrollbar-track,
+  .fp-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .rail-scroll::-webkit-scrollbar-thumb,
+  .note-scroll::-webkit-scrollbar-thumb,
+  .fp-scroll::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+  }
+
+  .rail-scroll:hover::-webkit-scrollbar-thumb,
+  .note-scroll:hover::-webkit-scrollbar-thumb,
+  .fp-scroll:hover::-webkit-scrollbar-thumb {
+    background: var(--glass-scroll-thumb);
+  }
+
+  .rail-scroll::-webkit-scrollbar-thumb:hover,
+  .note-scroll::-webkit-scrollbar-thumb:hover,
+  .fp-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--glass-scroll-thumb-hover);
+  }
+}
+
+/* Some overlays already have their own blur in the solid theme. */
+@media screen and (prefers-reduced-transparency: reduce), screen and (prefers-contrast: more) {
+  .desktop .floating-view-controls,
+  .desktop .fp-overlay {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: var(--menu);
+  }
+}

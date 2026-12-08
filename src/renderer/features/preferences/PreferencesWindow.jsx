@@ -1,0 +1,77 @@
+import { feedback, tr, useLanguage } from '../../lib/locale';
+import { fold as api } from '../../lib/bridge';
+import React, { useEffect, useState } from 'react';
+import Preferences from './Preferences';
+export default function PreferencesWindow() {
+  const locale = useLanguage();
+  useEffect(() => {
+    document.title = tr('Preferences');
+  }, [locale]);
+  const [plugins, setPlugins] = useState([]);
+  const [db, setDB] = useState(null),
+    [error, setError] = useState(''),
+    [tab, setTab] = useState(new URLSearchParams(location.hash.split('?')[1]).get('tab') || 'general');
+  const [osDark, setOsDark] = useState(matchMedia('(prefers-color-scheme:dark)').matches);
+  async function refresh() {
+    const [state, items] = await Promise.all([api.load(), api.service('plugins:list')]);
+    setDB(state);
+    setPlugins(items);
+  }
+  useEffect(() => {
+    refresh().catch((e) => setError(e.message));
+    const off = api.onChanged(() => refresh().catch((e) => setError(e.message)));
+    const offAction = api.onCommand((a) => {
+      if (a.name === 'preferences') setTab(a.payload?.tab || 'general');
+    });
+    const m = matchMedia('(prefers-color-scheme:dark)'),
+      change = (e) => setOsDark(e.matches);
+    m.addEventListener('change', change);
+    return () => {
+      off();
+      offAction();
+      m.removeEventListener('change', change);
+    };
+  }, []);
+  async function save(patch) {
+    for (const [key, value] of Object.entries(patch)) await api.command('prefs.set', { key, value });
+    await refresh();
+  }
+  async function action(name) {
+    try {
+      if (name === 'openClipper' || name === 'openData') await api.system(name);
+      else if (['backup', 'restoreBackup'].includes(name)) {
+        await api.file(name);
+        await refresh();
+      }
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  const theme = db?.prefs.theme || 'kanagawa';
+  return (
+    <div className={'desktop prefs-host theme-' + (theme === 'system' ? (osDark ? 'dark' : 'light') : theme)}>
+      {plugins
+        .filter((p) => p.enabled && p.css)
+        .map((p) => (
+          <style key={p.id}>{p.css}</style>
+        ))}
+      {db && (
+        <Preferences
+          nativeWindow
+          initialTab={tab}
+          onClose={() => api.system('closePreferences')}
+          prefs={db.prefs}
+          books={db.books}
+          onPrefs={save}
+          notify={setError}
+          onAction={action}
+        />
+      )}
+      {error && (
+        <div className="toast" role="status" onClick={() => setError('')}>
+          {feedback(error)}
+        </div>
+      )}
+    </div>
+  );
+}

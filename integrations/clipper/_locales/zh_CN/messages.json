@@ -1,0 +1,128 @@
+{
+  "name": {
+    "message": "T-Note 网页剪藏"
+  },
+  "description": {
+    "message": "将文章、选中文字和 Kindle 划线保存到本机的 T-Note 笔记本。"
+  },
+  "saveTo": {
+    "message": "保存到 T-Note"
+  },
+  "connect": {
+    "message": "连接设置…"
+  },
+  "book": {
+    "message": "笔记本"
+  },
+  "connecting": {
+    "message": "正在连接…"
+  },
+  "capture": {
+    "message": "剪藏内容"
+  },
+  "article": {
+    "message": "文章正文"
+  },
+  "selection": {
+    "message": "选中文字"
+  },
+  "link": {
+    "message": "仅链接"
+  },
+  "kindle": {
+    "message": "此页中的 Kindle 划线"
+  },
+  "clippings": {
+    "message": "Kindle 划线文件 My Clippings.txt"
+  },
+  "title": {
+    "message": "标题"
+  },
+  "markdown": {
+    "message": "Markdown"
+  },
+  "file": {
+    "message": "划线文件"
+  },
+  "save": {
+    "message": "保存"
+  },
+  "connectionTitle": {
+    "message": "T-Note 连接设置"
+  },
+  "connectMac": {
+    "message": "连接这台 Mac 上的 T-Note"
+  },
+  "instructions": {
+    "message": "打开 T-Note 的偏好设置，启用本地 API 并允许写入，然后在此填写端口和访问令牌。"
+  },
+  "port": {
+    "message": "本地 API 端口"
+  },
+  "token": {
+    "message": "访问令牌"
+  },
+  "storage": {
+    "message": "设置保存在当前浏览器配置中，扩展只连接到 127.0.0.1。"
+  },
+  "saveConnection": {
+    "message": "保存连接"
+  },
+  "savedConnection": {
+    "message": "连接已保存。现在可以回到要剪藏的页面。"
+  },
+  "chooseFile": {
+    "message": "请选择从 Kindle 导出的划线文件。"
+  },
+  "saved": {
+    "message": "已保存到 T-Note。"
+  },
+  "found": {
+    "message": "找到 $count$ 条划线，仅导入新增内容。",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "added": {
+    "message": "已保存 $count$ 条新划线。",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "inbox": {
+    "message": "收件箱"
+  },
+  "badConnection": {
+    "message": "请打开连接设置并填写本地 API 端口和令牌。"
+  },
+  "unavailable": {
+    "message": "无法连接 T-Note。请打开应用并检查本地 API 设置。"
+  },
+  "noHighlights": {
+    "message": "文件中没有可读取的 Kindle 划线。"
+  },
+  "badPage": {
+    "message": "此页面无法剪藏。"
+  },
+  "openKindle": {
+    "message": "请先在 Amazon Kindle 笔记页面打开一本书。"
+  },
+  "selectText": {
+    "message": "请先在页面中选中要剪藏的文字。"
+  },
+  "noText": {
+    "message": "未找到正文。请选择文字或改用“仅链接”。"
+  },
+  "uiLanguage": {
+    "message": "zh-CN"
+  },
+  "unavailableKindle": {
+    "message": "这本书没有可见的划线。请在 Kindle 笔记页面选择该书，或导入 My Clippings.txt。"
+  }
+}

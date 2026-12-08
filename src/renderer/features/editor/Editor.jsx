@@ -1,0 +1,1589 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { closeSearchPanel, openSearchPanel } from '@codemirror/search';
+import { FileText, Minimize2 } from 'lucide-react';
+import { fold } from '../../lib/bridge';
+import { renderDiagrams } from '../../lib/diagrams';
+import { onEditorEvent } from '../../lib/events';
+import { getLocale, tr } from '../../lib/locale';
+import { headingSlug, parseNote, parseNoteLink } from '../../lib/markdown';
+import { updateImageSizeInAlt } from '../../lib/markdown-helpers';
+import { useControlKeys } from '../../components/ControlKeys';
+import { FloatingViewActions } from '../../components/MotionSurfaces';
+import { imageAtCursor, linkAtCursor } from './cm-extensions';
+import {
+  acceptSuggestion,
+  applyFormatting,
+  changeTable,
+  createExtensions,
+  dismissSuggestion,
+  displayExtensions,
+  displaySettings,
+  languageExtensions,
+  languageSettings,
+  noteMarkdownLink,
+  setSuggestion,
+  tableAt,
+} from './commands';
+import { decoded, statuses } from './constants';
+import { EditorHeader } from './EditorHeader';
+import { EditorDialogs, EditorMenus } from './EditorOverlays';
+import { Button } from './EditorPrimitives';
+import { runEditorKeyCommand } from './keymap';
+import { setPreviewHighlights } from './preview-highlights';
+import { PreviewMetadata } from './PreviewMetadata';
+import {
+  getEditorTopLine,
+  getPreviewTopLine,
+  scrollEditorToLine,
+  scrollPreviewToLine,
+} from './scroll-sync';
+import { closeTransientVimPanel, scrollVimPreview } from './vim-mode';
+import '../../styles/editor.css';
+
+const savedEditors = new Map();
+
+export default function Editor({
+  note,
+  books = [],
+  tags = [],
+  notes = [],
+  mode = 'edit',
+  onMode,
+  onEdit,
+  onAction,
+  addImage,
+  assetUrl,
+  openNote,
+  focusMode,
+  onFocusMode,
+  theme = 'system',
+  prefs = {},
+  onPrefs,
+  readOnly = false,
+}) {
+  const [panel, setPanel] = useState('');
+  const [tagInput, setTagInput] = useState('');
+  const [outlineInput, setOutlineInput] = useState('');
+  const [selectionTools, setSelectionTools] = useState(null);
+  const [linkTool, setLinkTool] = useState(null);
+  const [imageTool, setImageTool] = useState(null);
+  const [tableTool, setTableTool] = useState(null);
+  const [findQuery, setFindQuery] = useState('');
+  const [findIndex, setFindIndex] = useState(0);
+  const [findCount, setFindCount] = useState(0);
+  const [previewRegex, setPreviewRegex] = useState(false);
+  const [previewCase, setPreviewCase] = useState(false);
+  const [linkForm, setLinkForm] = useState(null);
+  const [message, setMessage] = useState('');
+  const [media, setMedia] = useState(null);
+  const [ai, setAI] = useState(null);
+  const [context, setContext] = useState(null);
+  const [pasted, setPasted] = useState(null);
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
+
+  const host = useRef(null);
+  const pane = useRef(null);
+  const preview = useRef(null);
+  const viewRef = useRef(null);
+  const api = useRef({});
+  const fileInput = useRef(null);
+  const titleInput = useRef(null);
+  const selectionTick = useRef(0);
+  const scrollSync = useRef(false);
+  const idleNesTimer = useRef(null);
+  const pasteTitleSeq = useRef(0);
+
+  const currentId = note?.id;
+  const readonly = readOnly || !!note?.trashed;
+  const dark = theme === 'dark' || theme === 'kanagawa' || (theme === 'system' && systemDark);
+  const locale = getLocale();
+  const parsed = useMemo(
+    () => parseNote(note?.body || '', assetUrl, { notes, tags }),
+    [note?.body, assetUrl, notes, tags, locale],
+  );
+  const previewHTML = useMemo(() => ({ __html: parsed.html }), [parsed.html]);
+  const [statusId, statusName, StatusIcon] = statuses.find(([s]) => s === note?.status) || statuses[0];
+  const book = books.find((b) => b.id === note?.bookId);
+  const backlinks = useMemo(
+    () =>
+      currentId
+        ? notes.filter(
+            (n) =>
+              n.id !== currentId &&
+              !n.trashed &&
+              [currentId, encodeURIComponent(currentId)].some(
+                (id) => n.body?.includes('note/' + id) || n.body?.includes('note:' + id),
+              ),
+          )
+        : [],
+    [notes, currentId],
+  );
+  const chosenTags = (note?.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
+  const matchingTags = tags.filter((t) => t.name.toLocaleLowerCase().includes(tagInput.toLocaleLowerCase()));
+
+  const chipKeys = useControlKeys((cmd, _event, node) => {
+    if (!node.matches('.ed-tag') || readonly) return false;
+    const chips = [...node.closest('.ed-meta').querySelectorAll('.ed-tag:not([inert])')];
+    const i = chips.indexOf(node);
+    if (cmd === 'core:note-tags-bar-item-list-unselect') {
+      node.closest('.ed-meta').querySelector('.ed-add-tag')?.focus();
+      return true;
+    }
+    if (
+      cmd === 'core:note-tags-bar-item-list-select-prev' ||
+      cmd === 'core:note-tags-bar-item-list-select-next'
+    ) {
+      const next = i + (cmd.endsWith('prev') ? -1 : 1);
+      (chips[next] || node.closest('.ed-meta').querySelector('.ed-add-tag'))?.focus();
+      return true;
+    }
+    if (cmd === 'core:note-tags-bar-item-list-remove-item-before') {
+      const tag = chosenTags[i];
+      if (tag) {
+        onEdit({ tagIds: note.tagIds.filter((id) => id !== tag.id) });
+        (chips[i - 1] || node.closest('.ed-meta').querySelector('.ed-add-tag'))?.focus();
+      }
+      return true;
+    }
+    return false;
+  });
+
+  function toast(text) {
+    setMessage(text);
+  }
+
+  function togglePanel(name) {
+    setPanel((p) => (p === name ? '' : name));
+    if (name === 'outline') setOutlineInput('');
+    if (name === 'tags') setTagInput('');
+  }
+
+  function act(name, payload) {
+    setPanel('');
+    onAction?.(name, payload);
+  }
+
+  function goTo(anchor) {
+    const id = decoded(String(anchor || '').replace(/^#/, ''));
+    if (!id || !note) return;
+    const range = id.match(/^L(\d+)(?:-L?(\d+))?$/i);
+    const entry = parsed.outline.find(
+      (h) => !h.task && (h.slug === id || headingSlug(h.label) === headingSlug(id)),
+    );
+    const line = range ? Math.max(1, Number(range[1])) : entry?.line;
+    if (!line) return;
+    const v = viewRef.current;
+    if (v) {
+      const doc = v.state.doc;
+      const from = doc.line(Math.min(doc.lines, line)).from;
+      const end = range ? doc.line(Math.min(doc.lines, Math.max(line, Number(range[2] || line)))).to : from;
+      v.dispatch({
+        selection: { anchor: from, head: end },
+        effects: EditorView.scrollIntoView(from, { y: 'start', yMargin: 20 }),
+      });
+      if (mode !== 'preview') v.focus();
+    }
+    if (mode !== 'edit') {
+      const blocks = [...(preview.current?.querySelectorAll('[data-source-line]') || [])];
+      const block = range
+        ? blocks.filter((b) => Number(b.dataset.sourceLine) <= line).at(-1)
+        : preview.current?.querySelector('[id="' + CSS.escape(entry?.slug || id) + '"]');
+      block?.scrollIntoView({ block: 'start' });
+    }
+    setPanel('');
+  }
+
+  function writeSelection(text) {
+    const v = viewRef.current;
+    if (v && !readonly) {
+      v.dispatch(v.state.replaceSelection(text));
+      v.focus();
+    }
+  }
+
+  async function insertFiles(files, v = viewRef.current) {
+    if (!v || readonly || !files.length) return;
+    const id = currentId;
+    const selection = v.state.selection.main;
+    const originalDoc = v.state.doc;
+    try {
+      const links = [];
+      for (const file of files) {
+        const uri = await addImage(file);
+        if (uri)
+          links.push(
+            '![' +
+              (file.name || 'Image').replace(/[\[\]\\]/g, '') +
+              '](' +
+              String(uri).replace(/[()\s]/g, (c) => '%' + c.charCodeAt(0).toString(16)) +
+              ')',
+          );
+      }
+      if (api.current.note?.id !== id || v !== viewRef.current || !links.length) return;
+      const text = links.join('\n');
+      if (originalDoc === v.state.doc)
+        v.dispatch({
+          changes: { from: selection.from, to: selection.to, insert: text },
+          selection: { anchor: selection.from + text.length },
+        });
+      else v.dispatch(v.state.replaceSelection(text));
+      v.focus();
+    } catch (error) {
+      toast(error.message || String(error));
+    }
+  }
+
+  function selectionChanged(v) {
+    cancelAnimationFrame(selectionTick.current);
+    selectionTick.current = requestAnimationFrame(() => {
+      if (v !== viewRef.current) return;
+      const sel = v.state.selection.main;
+      const rect = pane.current?.getBoundingClientRect();
+      if (!v.hasFocus || api.current.mode === 'preview' || !rect) {
+        setSelectionTools(null);
+        setLinkTool(null);
+        setImageTool(null);
+        setTableTool(null);
+        return;
+      }
+
+      const table = !readonly ? tableAt(v) : null;
+      if (table) {
+        const lineFrom = v.state.doc.line(table.first).from;
+        const coords = v.coordsAtPos(lineFrom);
+        if (coords) {
+          const width = Math.min(rect.width - 16, 360);
+          setTableTool({
+            top: Math.max(4, Math.min(rect.height - 40, coords.top - rect.top - 38)),
+            left: Math.max(8, Math.min(rect.width - width - 8, coords.left - rect.left)),
+          });
+        } else {
+          setTableTool(null);
+        }
+      } else {
+        setTableTool(null);
+      }
+
+      if (!sel.empty) {
+        setLinkTool(null);
+        setImageTool(null);
+        if (readonly) {
+          setSelectionTools(null);
+          return;
+        }
+        const start = v.coordsAtPos(sel.from);
+        const end = v.coordsAtPos(sel.to);
+        if (!start || !end) {
+          setSelectionTools(null);
+          return;
+        }
+        const width = Math.min(rect.width - 16, 300);
+        setSelectionTools({
+          top: Math.max(4, Math.min(rect.height - 40, start.top - rect.top - 42)),
+          left: Math.max(
+            8,
+            Math.min(rect.width - width - 8, (start.left + end.right) / 2 - rect.left - width / 2),
+          ),
+          width,
+        });
+        return;
+      }
+
+      setSelectionTools(null);
+
+      const img = !readonly ? imageAtCursor(v.state) : null;
+      if (img) {
+        const coords = v.coordsAtPos(img.from);
+        setLinkTool(null);
+        if (coords) {
+          const width = Math.min(rect.width - 16, 236);
+          setImageTool({
+            ...img,
+            top: Math.max(4, Math.min(rect.height - 40, coords.top - rect.top - 38)),
+            left: Math.max(8, Math.min(rect.width - width - 8, coords.left - rect.left)),
+          });
+        } else {
+          setImageTool(null);
+        }
+        return;
+      }
+      setImageTool(null);
+
+      const link = linkAtCursor(v.state);
+      if (link && !table) {
+        const coords = v.coordsAtPos(link.from);
+        if (coords) {
+          const width = Math.min(rect.width - 16, 220);
+          setLinkTool({
+            ...link,
+            top: Math.max(4, Math.min(rect.height - 40, coords.top - rect.top - 38)),
+            left: Math.max(8, Math.min(rect.width - width - 8, coords.left - rect.left)),
+          });
+        } else {
+          setLinkTool(null);
+        }
+      } else {
+        setLinkTool(null);
+      }
+    });
+  }
+
+  function resizeCursorImage(preset) {
+    const v = viewRef.current;
+    if (!v || readonly) return false;
+    const img = imageAtCursor(v.state);
+    if (!img) return false;
+    const widthMap = { auto: 'auto', small: '30%', half: '50%', full: '100%' };
+    const width = widthMap[preset] ?? preset;
+    const revised = updateImageSizeInAlt(img.alt, { width });
+    v.dispatch({
+      changes: { from: img.altFrom, to: img.altTo, insert: revised },
+    });
+    v.focus();
+    return true;
+  }
+
+  function copyPreviewSelection() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
+    const text = sel.toString();
+    if (!text) return false;
+    const container = document.createElement('div');
+    for (let i = 0; i < sel.rangeCount; i++) {
+      container.appendChild(sel.getRangeAt(i).cloneContents());
+    }
+    const html = container.innerHTML;
+    if (html.includes('t-note-asset://')) {
+      fold.system('copyRich', { text, html }).catch(() => document.execCommand('copy'));
+      return true;
+    }
+    return document.execCommand('copy');
+  }
+
+  function openAI(suggest = false, silent = false) {
+    if (!note || readonly) return;
+    if (mode === 'preview') onMode('edit');
+    const v = viewRef.current;
+    if (!v) return;
+    const sel = v.state.selection.main;
+    const body = v.state.doc.toString();
+    const item = {
+      id: currentId,
+      from: sel.from,
+      to: sel.to,
+      body,
+      text: body.slice(sel.from, sel.to),
+      prompt: '',
+      loading: false,
+      suggest,
+    };
+    if (!silent) setPanel('');
+    if (suggest) {
+      if (!silent) {
+        setAI(null);
+        toast('Requesting suggestion…');
+      }
+      fold
+        .service('ai:suggest', {
+          text: item.text,
+          before: body.slice(0, item.from),
+          after: body.slice(item.to),
+          title: note.title,
+        })
+        .then((text) => {
+          const live = viewRef.current;
+          if (
+            !live ||
+            api.current.note?.id !== item.id ||
+            live.state.doc.toString() !== body ||
+            live.state.selection.main.from !== item.from ||
+            live.state.selection.main.to !== item.to
+          )
+            return;
+          if (!text) {
+            if (!silent) toast('No suggestion');
+            return;
+          }
+          if (!silent) setMessage('');
+          live.dispatch({ effects: setSuggestion.of({ from: item.from, to: item.to, text: String(text) }) });
+          if (!silent) live.focus();
+        })
+        .catch((error) => {
+          if (!silent) toast(error.message || String(error));
+        });
+    } else setAI(item);
+  }
+
+  async function runAI(item) {
+    const payload = { text: item.text, instruction: item.prompt, context: item.body, title: note?.title };
+    setAI({ ...item, loading: true, error: '' });
+    try {
+      const result = await fold.service('ai:edit', payload);
+      setAI((current) =>
+        current?.id === item.id && current.from === item.from
+          ? { ...item, loading: false, result: typeof result === 'string' ? result : result?.text || '' }
+          : current,
+      );
+    } catch (e) {
+      setAI((current) =>
+        current?.id === item.id ? { ...item, loading: false, error: e.message || String(e) } : current,
+      );
+    }
+  }
+
+  function acceptAI() {
+    const v = viewRef.current;
+    if (!v || ai?.id !== currentId || v.state.doc.toString() !== ai.body) {
+      toast('The note changed. Request a new suggestion.');
+      setAI(null);
+      return;
+    }
+    v.dispatch({
+      changes: { from: ai.from, to: ai.to, insert: ai.result },
+      selection: { anchor: ai.from + ai.result.length },
+    });
+    setAI(null);
+    v.focus();
+  }
+
+  function openLinkDialog() {
+    const view = viewRef.current;
+    if (!view || readonly) return;
+    const { from, to } = view.state.selection.main;
+    const base = {
+      id: currentId,
+      from,
+      to,
+      doc: view.state.doc,
+      title: view.state.sliceDoc(from, to),
+      url: '',
+    };
+    const text = fold.readClipboard();
+    setLinkForm({ ...base, url: /^https?:\/\/[^\s]+$/i.test(text) ? text : '' });
+  }
+
+  function insertURL(values) {
+    const view = viewRef.current;
+    const item = linkForm;
+    setLinkForm(null);
+    if (!item || item.id !== currentId || view?.state.doc !== item.doc) return;
+    const url = values.url.trim();
+    const title = values.title || url;
+    if (!url) return;
+    const markdown =
+      '[' +
+      title.replace(/([\\[\]])/g, '\\$1') +
+      '](' +
+      url.replace(/[()\s]/g, (c) => '%' + c.charCodeAt(0).toString(16)) +
+      ')';
+    view.dispatch({
+      changes: { from: item.from, to: item.to, insert: markdown },
+      selection: { anchor: item.from + markdown.length },
+      userEvent: 'input.link',
+    });
+    view.focus();
+  }
+
+  function editorAction(id, detail) {
+    const view = viewRef.current;
+    const target = detail.target instanceof Element ? detail.target : document.activeElement;
+    const inPreview = mode === 'preview' || Boolean(target?.closest('.ed-preview-scroll,.ed-findbar'));
+    if (id === 'core:copy-preview-selection') {
+      if (!inPreview || !window.getSelection()?.toString()) return false;
+      return copyPreviewSelection();
+    }
+    if (id.startsWith('editor:resize-image-')) {
+      return resizeCursorImage(id.slice('editor:resize-image-'.length));
+    }
+    if (id === 'editor:focus-title') {
+      titleInput.current?.focus();
+      return true;
+    }
+    if (id === 'editor:move-focus-to-next') {
+      if (readonly) {
+        preview.current?.focus();
+        return true;
+      }
+      setPanel('tags');
+      requestAnimationFrame(() => pane.current?.querySelector('[data-tag-input]')?.focus());
+      return true;
+    }
+    if (id === 'editor:focus-and-go-doc-start') {
+      const title = titleInput.current;
+      if (title && title.selectionStart !== title.value.length) {
+        title.setSelectionRange(title.value.length, title.value.length);
+        return true;
+      }
+      if (mode === 'preview') {
+        preview.current?.scrollTo(0, 0);
+        preview.current?.focus();
+      } else if (view) {
+        view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
+        view.focus();
+      }
+      return true;
+    }
+    if (id === 'editor:focus' || id === 'editor:focus-mde' || id === 'editor:focus-preview') {
+      if (id === 'editor:focus-preview' || (id === 'editor:focus' && mode === 'preview'))
+        preview.current?.focus();
+      else {
+        if (mode === 'preview') onMode('edit');
+        requestAnimationFrame(() => viewRef.current?.focus());
+      }
+      return true;
+    }
+    if (!view) return false;
+    if (id === 'editor:refresh') {
+      view.requestMeasure();
+      return true;
+    }
+    if (id === 'editor:copy-line-link' || id === 'editor:copy-section-link') {
+      const sel = view.state.selection.main;
+      const start = view.state.doc.lineAt(sel.from).number;
+      const end = view.state.doc.lineAt(sel.empty ? sel.to : sel.to - 1).number;
+      const heading = parsed.outline.filter((h) => !h.task && h.line <= start).at(-1);
+      if (id === 'editor:copy-section-link' && !heading) return false;
+      copyAnchor(
+        id === 'editor:copy-section-link' ? heading.slug : 'L' + start + (start !== end ? '-L' + end : ''),
+      );
+      return true;
+    }
+    if (
+      id === 'editor:new-table-row-and-continue' ||
+      id === 'editor:move-to-next-table-cell' ||
+      id === 'editor:move-to-previous-table-cell'
+    ) {
+      const action = id.includes('previous')
+        ? 'previous-cell'
+        : id.includes('next')
+          ? 'next-cell'
+          : 'next-row';
+      return runEditorKeyCommand(view, 'table-editor:' + action);
+    }
+    if (
+      ['core:undo', 'core:redo', 'core:select-all'].includes(id) &&
+      !target?.closest('.cm-content,.cm-scroller')
+    )
+      return false;
+    if (id === 'editor:find' || id === 'editor:replace') {
+      if (inPreview && id === 'editor:find') {
+        setPanel('find');
+        setFindIndex(0);
+        requestAnimationFrame(() => pane.current?.querySelector('.ed-findbar input')?.focus());
+        return true;
+      }
+      if (mode === 'preview') onMode('edit');
+      closeSearchPanel(view);
+      openSearchPanel(view);
+      const input = view.dom.querySelector(
+        '.cm-search input[name="' + (id === 'editor:find' ? 'search' : 'replace') + '"]',
+      );
+      input?.focus();
+      input?.select();
+      return true;
+    }
+    if (
+      inPreview &&
+      [
+        'editor:clear-find',
+        'editor:find-next',
+        'editor:find-prev',
+        'editor:toggle-regex',
+        'editor:toggle-case-sensitive',
+      ].includes(id)
+    ) {
+      if (id === 'editor:clear-find') {
+        setPanel('');
+        preview.current?.focus();
+      } else if (id === 'editor:toggle-regex') setPreviewRegex(!previewRegex);
+      else if (id === 'editor:toggle-case-sensitive') setPreviewCase(!previewCase);
+      else {
+        setPanel('find');
+        setFindIndex((i) => i + (id === 'editor:find-next' ? 1 : -1));
+      }
+      return true;
+    }
+    if (id === 'editor:edit-with-ai') {
+      if (!readonly) openAI();
+      return true;
+    }
+    if (id === 'editor:trigger-nes') {
+      if (!readonly) openAI(true);
+      return true;
+    }
+    if (id === 'editor:accept-nes') return acceptSuggestion(view);
+    if (id === 'editor:dismiss-nes') return dismissSuggestion(view);
+    return (
+      runEditorKeyCommand(view, id, {
+        focusTitle: () => titleInput.current?.focus(),
+        followLink,
+        copy: (text) => navigator.clipboard.writeText(text).catch((e) => toast(e.message)),
+        imageDialog: () => fileInput.current?.click(),
+        linkDialog: openLinkDialog,
+        bulletMarker: prefs.bulletListMarker || '-',
+      }) ?? false
+    );
+  }
+
+  function command(name, detail = {}) {
+    if (!note && name !== 'newNote') return;
+    if (prefs.vimMode && scrollVimPreview(preview.current, name)) {
+      detail.handled = true;
+      return;
+    }
+    if (typeof name === 'string' && name.includes(':')) {
+      detail.handled = editorAction(name, detail);
+      return;
+    }
+    switch (name) {
+      case 'find':
+        if (mode === 'preview') {
+          setPanel('find');
+          setFindIndex(0);
+        } else if (viewRef.current) {
+          openSearchPanel(viewRef.current);
+          setPanel('');
+        }
+        break;
+      case 'outline':
+        if (readOnly) togglePanel('outline');
+        else act('telescope', { source: 'toc' });
+        break;
+      case 'actions':
+        togglePanel('actions');
+        break;
+      case 'backlinks':
+        togglePanel('backlinks');
+        break;
+      case 'focus-title':
+        titleInput.current?.focus();
+        break;
+      case 'focus-body':
+        if (mode === 'preview') onMode('edit');
+        requestAnimationFrame(() => viewRef.current?.focus());
+        break;
+      case 'link':
+        if (!readonly) openLinkDialog();
+        break;
+      case 'insert-image':
+        if (!readonly) fileInput.current?.click();
+        break;
+      case 'ai':
+        openAI(false);
+        break;
+      case 'suggest':
+        openAI(true);
+        break;
+      case 'extract-selection':
+        extractSelectionToNote();
+        break;
+      case 'paste-plain':
+        pastePlainText();
+        break;
+      case 'go-to':
+        goTo(detail.anchor);
+        break;
+      case 'get-selection': {
+        const v = viewRef.current;
+        if (v) {
+          const s = v.state.selection.main;
+          detail.reply?.(v.state.sliceDoc(s.from, s.to) || v.state.doc.lineAt(s.head).text);
+        }
+        break;
+      }
+      case 'apply-text':
+        writeSelection(detail.text || '');
+        break;
+      case 'newNote':
+        act('newNote');
+        break;
+      default:
+        if (!readonly) {
+          if (mode === 'preview') {
+            onMode('edit');
+            requestAnimationFrame(() =>
+              applyFormatting(viewRef.current, name, { bulletMarker: prefs.bulletListMarker || '-' }),
+            );
+          } else applyFormatting(viewRef.current, name, { bulletMarker: prefs.bulletListMarker || '-' });
+        }
+    }
+  }
+
+  async function createLinkedNote(v, from, to, title) {
+    const id = currentId;
+    const original = v.state.doc;
+    try {
+      const created = await onAction('createLinked', { title, bookId: note.bookId });
+      const target = typeof created === 'string' ? created : created?.id;
+      if (!target || api.current.note?.id !== id || viewRef.current !== v) return;
+      if (v.state.doc !== original) {
+        toast('The note changed. Insert the new link again.');
+        return;
+      }
+      const link = noteMarkdownLink({ title, id: target });
+      v.dispatch({ changes: { from, to, insert: link }, selection: { anchor: from + link.length } });
+      openNote(target);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function extractSelectionToNote() {
+    const v = viewRef.current;
+    if (!v || readonly) return;
+    const sel = v.state.selection.main;
+    if (sel.empty) {
+      toast('Select some text first.');
+      return;
+    }
+    const raw = v.state.sliceDoc(sel.from, sel.to);
+    const lines = raw.split('\n');
+    const firstNonEmpty = lines.findIndex((l) => l.trim());
+    const headingLine = firstNonEmpty >= 0 ? lines[firstNonEmpty].trim() : '';
+    const title =
+      headingLine
+        .replace(/^#{1,6}\s+/, '')
+        .replace(/[*_`~[\]]/g, '')
+        .trim()
+        .slice(0, 80) || tr('Untitled');
+    const body =
+      firstNonEmpty >= 0 && /^#{1,6}\s+/.test(lines[firstNonEmpty].trim())
+        ? lines.slice(firstNonEmpty + 1).join('\n').replace(/^\n+/, '')
+        : raw;
+    const id = currentId;
+    const original = v.state.doc;
+    try {
+      const created = await onAction('createLinked', { title, body, bookId: note.bookId });
+      const target = typeof created === 'string' ? created : created?.id;
+      if (!target || api.current.note?.id !== id || viewRef.current !== v) return;
+      if (v.state.doc !== original) {
+        toast('The note changed. Insert the new link again.');
+        return;
+      }
+      const link = noteMarkdownLink({ title, id: target });
+      v.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: link },
+        selection: { anchor: sel.from + link.length },
+      });
+      setSelectionTools(null);
+      toast('Created note from selection');
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function pastePlainText() {
+    const v = viewRef.current;
+    if (!v || readonly) return;
+    try {
+      const text = await fold.system('readClipboardText');
+      if (typeof text === 'string' && text.length) {
+        v.dispatch(v.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true });
+        v.focus();
+      }
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function copyImage(img) {
+    if (!img?.src) return;
+    try {
+      await fold.system('copyImage', { src: img.src });
+      setPanel('');
+      toast('Image copied');
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function saveImage(img) {
+    if (!img?.src) return;
+    try {
+      const saved = await fold.file('saveImage', { src: img.src, alt: img.alt });
+      setPanel('');
+      if (saved) toast('Image saved');
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function lookUpSelection() {
+    setPanel('');
+    try {
+      await fold.system('lookUp');
+    } catch {}
+  }
+
+  function speakText(text) {
+    setPanel('');
+    if (!text || typeof window.speechSynthesis === 'undefined') return;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }
+
+  function stopSpeaking() {
+    setPanel('');
+    if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+  }
+
+  function followLink(href, linkText = '') {
+    if (href.startsWith('t-note://template/')) {
+      act('open', { template: true, id: decoded(href.slice('t-note://template/'.length)) });
+      return;
+    }
+    const link = parseNoteLink(href);
+    if (link) {
+      if (link.id === currentId) {
+        goTo(link.anchor);
+      } else if (!notes.some((n) => n.id === link.id && !n.trashed) && !readonly) {
+        onAction('createBrokenLink', {
+          oldId: link.id,
+          title: (linkText || '').trim() || tr('Untitled'),
+          bookId: note.bookId,
+          sourceId: currentId,
+        });
+      } else {
+        openNote(link.id, link.anchor);
+      }
+    } else if (href.startsWith('#')) {
+      const anchor = decoded(href.slice(1));
+      if (parsed.outline.some((h) => h.slug === anchor) || /^L\d+(?:-L?\d+)?$/i.test(anchor)) goTo(anchor);
+      else preview.current?.querySelector('#' + CSS.escape(anchor))?.scrollIntoView({ block: 'center' });
+    } else if (/^(https?:|mailto:)/i.test(href)) window.open(href, '_blank', 'noopener');
+  }
+
+  function showContext(e) {
+    const gutter = e.target.closest('.cm-gutterElement');
+    const h = e.target.closest('.ed-preview :is(h1,h2,h3,h4,h5,h6)');
+    const img = e.target.closest('.ed-preview img, .cm-inline-image img');
+    const anchorEl = e.target.closest('.ed-preview a');
+    const bookBtn = e.target.closest('[data-book-pill]');
+    const inEditor = Boolean(e.target.closest('.ed-cm'));
+    const inPreview = Boolean(e.target.closest('.ed-preview-scroll'));
+    const v = viewRef.current;
+    const editorSelText =
+      inEditor && v && !v.state.selection.main.empty
+        ? v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to)
+        : '';
+    const previewSelText = inPreview ? window.getSelection()?.toString() || '' : '';
+    const hasEditorContext = inEditor && !readonly;
+    const hasPreviewSel = Boolean(previewSelText.trim());
+    if (!gutter && !h && !img && !anchorEl && !bookBtn && !hasEditorContext && !hasPreviewSel) return;
+    const rect = pane.current.getBoundingClientRect();
+    const left = Math.max(5, Math.min(e.clientX - rect.left, rect.width - 240));
+    const top = Math.max(4, Math.min(e.clientY - rect.top, rect.height - 220));
+    if (bookBtn && bookBtn.dataset.bookPill) {
+      e.preventDefault();
+      setContext({ left, top, type: 'book', bookId: bookBtn.dataset.bookPill });
+      setPanel('context');
+      return;
+    }
+    if (img) {
+      e.preventDefault();
+      setContext({
+        left,
+        top,
+        type: 'img',
+        img: {
+          src: img.currentSrc || img.src,
+          original: img.dataset.originalSrc,
+          naturalWidth: img.naturalWidth,
+          alt: img.alt,
+        },
+      });
+      setPanel('context');
+      return;
+    }
+    if (anchorEl) {
+      e.preventDefault();
+      const href = anchorEl.getAttribute('href') || '';
+      const parsedLink = parseNoteLink(href);
+      const isBroken = Boolean(
+        parsedLink && !notes.some((n) => n.id === parsedLink.id && !n.trashed),
+      );
+      setContext({
+        left,
+        top,
+        type: 'link',
+        href,
+        linkText: anchorEl.textContent?.trim() || '',
+        brokenId: isBroken ? parsedLink.id : null,
+      });
+      setPanel('context');
+      return;
+    }
+    if (gutter || h) {
+      const line = gutter ? Number(gutter.textContent) : null;
+      if (gutter && (!v || !Number.isFinite(line) || line < 1 || line > v.state.doc.lines)) return;
+      const activeHeading = h
+        ? parsed.outline.find((x) => x.slug === h.id)
+        : parsed.outline.filter((x) => !x.task && x.line <= line).at(-1);
+      let anchor = h ? h.id : 'L' + line;
+      if (gutter && !v.state.selection.main.empty) {
+        const { from, to } = v.state.selection.main;
+        const first = v.state.doc.lineAt(from).number;
+        const last = v.state.doc.lineAt(Math.max(from, to - 1)).number;
+        if (first <= line && line <= last) anchor = first === last ? 'L' + first : 'L' + first + '-L' + last;
+      }
+      e.preventDefault();
+      setContext({ left, top, type: 'anchor', anchor, slug: activeHeading?.slug });
+      setPanel('context');
+      return;
+    }
+    e.preventDefault();
+    setContext({
+      left,
+      top,
+      type: inEditor ? 'editor' : 'preview',
+      selection: inEditor ? editorSelText : previewSelText,
+      speaking: typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking,
+    });
+    setPanel('context');
+  }
+
+  async function copyAnchor(anchor) {
+    const uri = 't-note://note/' + encodeURIComponent(currentId) + '#' + encodeURIComponent(anchor);
+    try {
+      await navigator.clipboard.writeText(uri);
+      toast('Note link copied');
+    } catch (e) {
+      toast(e.message);
+    }
+    setPanel('');
+  }
+
+  function resizeImage(item, preset) {
+    if (!item?.original || !note || readonly) return;
+    const widthMap = { auto: 'auto', small: '30%', half: '50%', full: '100%' };
+    const width = widthMap[preset] ?? preset;
+    const body = note.body || '';
+    const expr = /!\[((?:\\.|[^\]\n])*)\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\)/g;
+    let match;
+    while ((match = expr.exec(body))) {
+      if (match[2] !== item.original && match[3] !== item.original) continue;
+      if (match[1] !== item.alt) continue;
+      const revised = updateImageSizeInAlt(match[1], { width });
+      const next =
+        body.slice(0, match.index) +
+        '![' +
+        revised +
+        match[0].slice(2 + match[1].length) +
+        body.slice(expr.lastIndex);
+      onEdit({ body: next });
+      break;
+    }
+    setPanel('');
+  }
+
+  function offerPastedLink(item) {
+    const token = ++pasteTitleSeq.current;
+    setPasted({ ...item, loadingTitle: true, fetchedTitle: '' });
+    setPanel('paste');
+    fold
+      .service('url:title', { url: item.url })
+      .then((res) => {
+        if (pasteTitleSeq.current !== token) return;
+        setPasted((prev) =>
+          prev && prev.id === item.id && prev.url === item.url
+            ? { ...prev, loadingTitle: false, fetchedTitle: res?.title || '' }
+            : prev,
+        );
+      })
+      .catch(() => {
+        if (pasteTitleSeq.current !== token) return;
+        setPasted((prev) =>
+          prev && prev.id === item.id && prev.url === item.url ? { ...prev, loadingTitle: false } : prev,
+        );
+      });
+  }
+
+  async function formatPasted(item, asSnippet) {
+    setPanel('');
+    if (!item || item.id !== currentId) return;
+    let replacement;
+    try {
+      if (asSnippet) {
+        toast('Loading GitHub snippet…');
+        const result = await fold.service('github:snippet', { url: item.url });
+        replacement = result.markdown;
+        setMessage('');
+      } else {
+        let title = item.fetchedTitle || '';
+        if (!title && item.loadingTitle) {
+          try {
+            const res = await fold.service('url:title', { url: item.url });
+            title = res?.title || '';
+          } catch {}
+        }
+        if (!title) {
+          const url = new URL(item.url);
+          title =
+            url.pathname === '/'
+              ? url.hostname
+              : decoded(url.pathname.split('/').filter(Boolean).at(-1) || url.hostname);
+        }
+        replacement =
+          '[' +
+          title.replace(/([\[\]])/g, '\\$1') +
+          '](' +
+          item.url.replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29')) +
+          ')';
+      }
+      const v = viewRef.current;
+      if (!v || api.current.note?.id !== item.id || v.state.sliceDoc(item.from, item.to) !== item.url) {
+        toast('The pasted link has changed.');
+        return;
+      }
+      v.dispatch({
+        changes: { from: item.from, to: item.to, insert: replacement },
+        selection: { anchor: item.from + replacement.length },
+      });
+      v.focus();
+    } catch (e) {
+      toast(e.message || String(e));
+    }
+  }
+
+  const lastApi = api.current;
+  api.current = {
+    ...lastApi,
+    note,
+    notes,
+    books,
+    tags,
+    prefs,
+    assetUrl,
+    onEdit,
+    onAction,
+    openMedia: setMedia,
+    vimMessage: toast,
+    selectionChanged,
+    insertFiles,
+    createLinkedNote,
+    followLink,
+    offerPastedLink,
+    command,
+    mode,
+    dark,
+    readonly,
+  };
+
+  useEffect(() => {
+    const matcher = matchMedia('(prefers-color-scheme:dark)');
+    const listener = (e) => setSystemDark(e.matches);
+    matcher.addEventListener('change', listener);
+    return () => matcher.removeEventListener('change', listener);
+  }, []);
+
+  useEffect(() => {
+    if (message) {
+      const t = setTimeout(() => setMessage(''), 4000);
+      return () => clearTimeout(t);
+    }
+  }, [message]);
+
+  useEffect(() => onEditorEvent((cmd, detail) => api.current.command(cmd, detail)), []);
+
+  useEffect(() => {
+    const listener = (e) => {
+      if (e.isComposing || !note || e.defaultPrevented) return;
+      if (e.key === 'Escape') {
+        setPanel('');
+        setMedia(null);
+        setAI(null);
+      }
+    };
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  });
+
+  useEffect(() => {
+    if (!panel) return;
+    const outside = (e) => {
+      if (!e.target.closest('.ed-menu,.ed-menu-trigger,.ed-findbar')) setPanel('');
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [panel]);
+
+  useLayoutEffect(() => {
+    setPanel('');
+    setAI(null);
+    setMedia(null);
+    setSelectionTools(null);
+    setLinkTool(null);
+    setImageTool(null);
+    setTableTool(null);
+    setMessage('');
+    if (!note || !host.current) return;
+    const key = note.id + (readonly ? ':readonly' : '');
+    const saved = savedEditors.get(key);
+    const body = note.body || '';
+    const state =
+      saved?.state?.doc.toString() === body
+        ? saved.state
+        : EditorState.create({
+            doc: body,
+            extensions: [
+              createExtensions(api),
+              EditorState.readOnly.of(readonly),
+              EditorView.editable.of(!readonly),
+            ],
+          });
+    const v = new EditorView({ state, parent: host.current });
+    viewRef.current = v;
+    if (saved && saved.state !== state) {
+      const p = Math.min(saved.state.selection.main.head, body.length);
+      v.dispatch({ selection: { anchor: p } });
+    }
+    const frame = requestAnimationFrame(() => {
+      if (saved) v.scrollDOM.scrollTop = saved.scroll;
+      if (preview.current) preview.current.scrollTop = saved?.preview || 0;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(selectionTick.current);
+      closeTransientVimPanel(v);
+      savedEditors.delete(key);
+      savedEditors.set(key, {
+        state: v.state,
+        scroll: v.scrollDOM.scrollTop,
+        preview: preview.current?.scrollTop || 0,
+      });
+      if (savedEditors.size > 24) savedEditors.delete(savedEditors.keys().next().value);
+      viewRef.current = null;
+      v.destroy();
+    };
+  }, [currentId, readonly]);
+
+  useLayoutEffect(() => {
+    const v = viewRef.current;
+    const body = note?.body ?? '';
+    if (!v || v.state.doc.toString() === body) return;
+    api.current.applyingExternal = true;
+    try {
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: body } });
+    } finally {
+      api.current.applyingExternal = false;
+    }
+  }, [currentId, note?.body]);
+
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const field = view.dom.querySelector('.cm-search')?.contains(document.activeElement)
+      ? document.activeElement.name
+      : null;
+    const wasOpen = !!view.dom.querySelector('.cm-search') && view.state.phrase('Find') !== tr('Find');
+    if (wasOpen) closeSearchPanel(view);
+    view.dispatch({ effects: languageSettings.reconfigure(languageExtensions()) });
+    if (wasOpen) {
+      openSearchPanel(view);
+      if (field) view.dom.querySelector('.cm-search [name="' + CSS.escape(field) + '"]')?.focus();
+    }
+  }, [currentId, readonly, locale]);
+
+  useLayoutEffect(() => {
+    const v = viewRef.current;
+    if (v) v.dispatch({ effects: displaySettings.reconfigure(displayExtensions(prefs, api)) });
+  }, [
+    currentId,
+    dark,
+    prefs.wrapLines,
+    prefs.unwrapAtCursor,
+    prefs.showLineNumbers,
+    prefs.editorTabSize,
+    prefs.scrollPastEnd,
+    prefs.inlineImageWidgets,
+    prefs.showInvisibleChars,
+    prefs.highlightTrailingWhitespace,
+    prefs.spellcheck,
+    prefs.vimMode,
+    prefs.vimRelativeLineNumbers,
+    prefs.vimMappings,
+    prefs.vimUseSystemClipboard,
+  ]);
+
+  useEffect(() => {
+    clearTimeout(idleNesTimer.current);
+    if (!prefs.nesTriggerOnIdle || readonly || mode === 'preview' || !note?.body) return;
+    idleNesTimer.current = setTimeout(() => {
+      const v = viewRef.current;
+      if (!v || !v.hasFocus) return;
+      const sel = v.state.selection.main;
+      if (!sel.empty) return;
+      const line = v.state.doc.lineAt(sel.head);
+      if (sel.head !== line.to || !line.text.trim()) return;
+      openAI(true, true);
+    }, 1500);
+    return () => clearTimeout(idleNesTimer.current);
+  }, [note?.body, currentId, readonly, mode, prefs.nesTriggerOnIdle]);
+
+  useEffect(() => {
+    viewRef.current?.requestMeasure();
+    setSelectionTools(null);
+    setLinkTool(null);
+    setImageTool(null);
+    setTableTool(null);
+  }, [mode, focusMode]);
+
+  useEffect(() => {
+    if (mode === 'edit' || !preview.current) return;
+    let stopped = false;
+    renderDiagrams(preview.current, dark, () => stopped);
+    return () => {
+      stopped = true;
+    };
+  }, [parsed.html, mode, dark]);
+
+  useEffect(() => {
+    const { ranges, current } = setPreviewHighlights(
+      preview.current,
+      panel === 'find' ? findQuery : '',
+      findIndex,
+      previewRegex,
+      previewCase,
+    );
+    setFindCount(ranges.length);
+    current?.startContainer?.parentElement?.scrollIntoView({ block: 'nearest' });
+    return () => {
+      CSS.highlights?.delete('t-note-found');
+      CSS.highlights?.delete('t-note-selected');
+    };
+  }, [findQuery, findIndex, panel, parsed.html, previewRegex, previewCase]);
+
+  useEffect(() => {
+    if (mode !== 'split' || !viewRef.current || !preview.current) return;
+    const view = viewRef.current;
+    const s = view.scrollDOM;
+    const p = preview.current;
+    let selectedPane = 'source';
+    let releaseFrame = 0;
+    const sourceIntent = () => {
+      selectedPane = 'source';
+    };
+    const previewIntent = () => {
+      selectedPane = 'preview';
+    };
+    const lock = (fn) => {
+      scrollSync.current = true;
+      cancelAnimationFrame(releaseFrame);
+      try {
+        fn();
+      } finally {
+        releaseFrame = requestAnimationFrame(() => {
+          scrollSync.current = false;
+        });
+      }
+    };
+    const onSourceScroll = () => {
+      if (scrollSync.current || selectedPane !== 'source') return;
+      const line = getEditorTopLine(view);
+      if (line != null) lock(() => scrollPreviewToLine(p, line));
+    };
+    const onPreviewScroll = () => {
+      if (scrollSync.current || selectedPane !== 'preview') return;
+      const line = getPreviewTopLine(p);
+      if (line != null) lock(() => scrollEditorToLine(view, line));
+    };
+    s.addEventListener('pointerenter', sourceIntent);
+    s.addEventListener('focusin', sourceIntent);
+    s.addEventListener('wheel', sourceIntent, { passive: true });
+    p.addEventListener('pointerenter', previewIntent);
+    p.addEventListener('wheel', previewIntent, { passive: true });
+    s.addEventListener('scroll', onSourceScroll);
+    p.addEventListener('scroll', onPreviewScroll);
+    return () => {
+      cancelAnimationFrame(releaseFrame);
+      s.removeEventListener('pointerenter', sourceIntent);
+      s.removeEventListener('focusin', sourceIntent);
+      s.removeEventListener('wheel', sourceIntent);
+      p.removeEventListener('pointerenter', previewIntent);
+      p.removeEventListener('wheel', previewIntent);
+      s.removeEventListener('scroll', onSourceScroll);
+      p.removeEventListener('scroll', onPreviewScroll);
+    };
+  }, [currentId, mode]);
+
+  const handlePreview = async (e) => {
+    const target = e.target;
+    const task = target.closest('[data-task-line]');
+    if (task) {
+      if (readonly) {
+        e.preventDefault();
+        return;
+      }
+      const lines = (note.body || '').split('\n');
+      const i = Number(task.dataset.taskLine);
+      lines[i] = lines[i].replace(
+        /^(\s*(?:[-+*]|\d+[.)])\s+\[)[ xX](\])/,
+        (_, a, b) => a + (task.checked ? 'x' : ' ') + b,
+      );
+      onEdit({ body: lines.join('\n') });
+      return;
+    }
+    const copyButton = target.closest('[data-copy-code]');
+    if (copyButton) {
+      e.preventDefault();
+      e.stopPropagation();
+      const text = copyButton.closest('.ed-fence, .ed-inline-code').querySelector('code').textContent;
+      try {
+        await fold.copyText(text);
+        if (copyButton.hasAttribute('data-inline-copy')) {
+          copyButton.dataset.copied = 'true';
+          clearTimeout(copyButton.feedbackTimer);
+          copyButton.feedbackTimer = setTimeout(() => {
+            if (copyButton.isConnected) delete copyButton.dataset.copied;
+          }, 1200);
+        } else {
+          copyButton.textContent = '✓';
+          clearTimeout(copyButton.feedbackTimer);
+          copyButton.feedbackTimer = setTimeout(() => {
+            if (copyButton.isConnected) copyButton.textContent = tr('Copy');
+          }, 1200);
+        }
+      } catch (err) {
+        toast(err.message);
+      }
+      return;
+    }
+    if (target.closest('[data-expand-diagram]')) {
+      const svg = target.closest('.ed-diagram').querySelector('svg');
+      if (svg) setMedia({ svg: svg.outerHTML });
+      return;
+    }
+    const a = target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    followLink(a.getAttribute('href') || '', a.textContent || '');
+  };
+
+  async function addTag(t) {
+    if (t) {
+      const ids = (note.tagIds || []).includes(t.id)
+        ? note.tagIds.filter((id) => id !== t.id)
+        : [...(note.tagIds || []), t.id];
+      onEdit({ tagIds: ids });
+      setTagInput('');
+    } else if (tagInput.trim()) {
+      const name = tagInput.trim();
+      setTagInput('');
+      act('newTag', name);
+    }
+  }
+
+  const themeName = theme === 'kanagawa' ? 'kanagawa' : dark ? 'dark' : 'light';
+  const fontSize = (value, fallback) => Math.min(36, Math.max(9, Number(value) || fallback)) + 'px';
+  const attrs = {
+    'data-editor-theme': themeName,
+    'data-mode': mode,
+    'data-readable': prefs.readableLineLength === true ? 'true' : undefined,
+    style: {
+      '--ed-font-size': fontSize(prefs.editorFontSize, 14),
+      '--ed-preview-size': fontSize(prefs.previewFontSize, 16),
+      '--ed-line-height': String(Math.min(2.4, Math.max(1.2, Number(prefs.editorLineHeight) || 1.65))),
+    },
+  };
+
+  if (!note) {
+    return (
+      <section
+        className={'fold-editor empty' + (focusMode ? ' ed-focus-mode' : '')}
+        {...attrs}
+        aria-label={tr('Note editor')}
+      >
+        {focusMode && (
+          <div className="ed-top ed-empty-top">
+            <Button label={tr('Exit distraction free mode')} onClick={() => onFocusMode(false)}>
+              <Minimize2 />
+            </Button>
+          </div>
+        )}
+        <div className="ed-empty">
+          <FileText size={30} strokeWidth={1.25} />
+          <strong>{tr('No note selected')}</strong>
+          <button type="button" onClick={() => act('newNote')}>
+            {tr('Create a note')} <kbd>⌘ N</kbd>
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className={'fold-editor' + (focusMode ? ' ed-focus-mode' : '')}
+      {...attrs}
+      ref={pane}
+      aria-label={tr('Note editor')}
+      onContextMenu={showContext}
+    >
+      <EditorHeader
+        note={note}
+        books={books}
+        book={book}
+        statusId={statusId}
+        statusName={statusName}
+        StatusIcon={StatusIcon}
+        chosenTags={chosenTags}
+        matchingTags={matchingTags}
+        tagInput={tagInput}
+        setTagInput={setTagInput}
+        addTag={addTag}
+        panel={panel}
+        setPanel={setPanel}
+        togglePanel={togglePanel}
+        mode={mode}
+        onMode={onMode}
+        focusMode={focusMode}
+        onFocusMode={onFocusMode}
+        readonly={readonly}
+        titleInput={titleInput}
+        chipKeys={chipKeys}
+        onEdit={onEdit}
+        act={act}
+        command={command}
+      />
+      <EditorMenus
+        note={note}
+        readonly={readonly}
+        prefs={prefs}
+        panel={panel}
+        setPanel={setPanel}
+        outlineInput={outlineInput}
+        setOutlineInput={setOutlineInput}
+        outline={parsed.outline}
+        backlinks={backlinks}
+        pasted={pasted}
+        context={context}
+        findQuery={findQuery}
+        setFindQuery={setFindQuery}
+        findIndex={findIndex}
+        setFindIndex={setFindIndex}
+        findCount={findCount}
+        previewCase={previewCase}
+        setPreviewCase={setPreviewCase}
+        previewRegex={previewRegex}
+        setPreviewRegex={setPreviewRegex}
+        linkForm={linkForm}
+        setLinkForm={setLinkForm}
+        insertURL={insertURL}
+        goTo={goTo}
+        openNote={openNote}
+        formatPasted={formatPasted}
+        act={act}
+        command={command}
+        setMedia={setMedia}
+        resizeImage={resizeImage}
+        copyAnchor={copyAnchor}
+        copyImage={copyImage}
+        saveImage={saveImage}
+        followLink={followLink}
+        copyText={async (text) => {
+          setPanel('');
+          await fold.copyText(text);
+          toast('Copied');
+        }}
+        extractSelection={extractSelectionToNote}
+        pastePlainText={pastePlainText}
+        lookUpSelection={lookUpSelection}
+        speakText={speakText}
+        stopSpeaking={stopSpeaking}
+        createBrokenLink={(oldId, title) => {
+          setPanel('');
+          onAction('createBrokenLink', { oldId, title, bookId: note.bookId, sourceId: currentId });
+        }}
+      />
+      <div className={'ed-body mode-' + mode}>
+        <div className="ed-source-pane" hidden={mode === 'preview'}>
+          <div className="ed-cm" ref={host} />
+          {!note.body && !readonly && (
+            <span className="ed-placeholder">
+              {tr('Write something, or')}{' '}
+              <button onClick={() => act('templates')}>{tr('choose a template')}</button>…
+            </span>
+          )}
+        </div>
+        <div
+          className="ed-preview-scroll"
+          tabIndex={0}
+          ref={preview}
+          hidden={mode === 'edit'}
+          aria-label={tr('Markdown preview')}
+          onClick={handlePreview}
+          onCopy={(e) => {
+            const sel = window.getSelection();
+            if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+            const container = document.createElement('div');
+            for (let i = 0; i < sel.rangeCount; i++) {
+              container.appendChild(sel.getRangeAt(i).cloneContents());
+            }
+            if (container.innerHTML.includes('t-note-asset://')) {
+              e.preventDefault();
+              fold.system('copyRich', { text: sel.toString(), html: container.innerHTML }).catch(() => {});
+            }
+          }}
+          onDoubleClick={(e) => {
+            if (e.target.tagName === 'IMG')
+              setMedia({ src: e.target.currentSrc || e.target.src, alt: e.target.alt });
+          }}
+        >
+          <div className="ed-preview">
+            <PreviewMetadata
+              note={note}
+              tasks={parsed.tasks}
+              backlinks={backlinks}
+              tags={tags}
+              readonly={readonly}
+              expandBacklinks={Boolean(prefs.expandBacklinks)}
+              onExpandBacklinks={(expandBacklinks) => onPrefs?.({ expandBacklinks })}
+              onEdit={onEdit}
+              openNote={openNote}
+            />
+            <div className="ed-preview-body" dangerouslySetInnerHTML={previewHTML} />
+            {prefs.scrollPastEnd !== false && <div className="ed-preview-scroll-past-end" aria-hidden="true" />}
+          </div>
+        </div>
+      </div>
+      <input
+        hidden
+        type="file"
+        accept="image/*"
+        multiple
+        ref={fileInput}
+        onChange={(e) => {
+          insertFiles([...e.target.files]);
+          e.target.value = '';
+        }}
+      />
+      {prefs.floatingViewControls && <FloatingViewActions pane={pane} mode={mode} onMode={onMode} />}
+      <EditorDialogs
+        selectionTools={selectionTools}
+        linkTool={linkTool}
+        imageTool={imageTool}
+        tableTool={tableTool}
+        mode={mode}
+        onFormat={(name) =>
+          applyFormatting(viewRef.current, name, { bulletMarker: prefs.bulletListMarker || '-' })
+        }
+        onExtractSelection={extractSelectionToNote}
+        onFollowLink={(url) => followLink(url)}
+        onResizeImage={resizeCursorImage}
+        onTableAction={(action) => changeTable(viewRef.current, action)}
+        media={media}
+        setMedia={setMedia}
+        ai={ai}
+        setAI={setAI}
+        runAI={runAI}
+        acceptAI={acceptAI}
+        prefs={prefs}
+        focusEditor={() => viewRef.current?.focus()}
+        message={message}
+        toast={toast}
+      />
+    </section>
+  );
+}

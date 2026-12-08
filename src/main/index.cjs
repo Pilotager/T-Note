@@ -1,0 +1,227 @@
+'use strict';
+
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  dialog,
+  protocol,
+  shell,
+  clipboard,
+  safeStorage,
+  net,
+  globalShortcut,
+  nativeTheme,
+  Tray,
+  nativeImage,
+} = require('electron');
+const path = require('node:path');
+const { CHANNELS } = require('../shared/ipc.cjs');
+const { resolveLanguage, translate } = require('../shared/locale.cjs');
+const { openLibrary } = require('./storage/library.cjs');
+const { seed } = require('./storage/seed.cjs');
+const { createDraftStore } = require('./storage/drafts.cjs');
+const { createKeymapManager } = require('./input/keymap.cjs');
+const { installClipboardReader } = require('./platform/clipboard-bridge.cjs');
+const { createServices } = require('./services/index.cjs');
+const { registerPrivilegedSchemes, isTrustedEvent, installProtocols } = require('./window/protocol.cjs');
+const { createWindowManager } = require('./window/manager.cjs');
+const { createTrayManager } = require('./window/tray.cjs');
+const { installNativeMenu } = require('./window/menu.cjs');
+const { registerIpcHandlers } = require('./ipc/register.cjs');
+
+const { resolveProfile } = require('./storage/profile.cjs');
+const { directory: userDir, identity } = resolveProfile(app.getPath('appData'), process.env.T_NOTE_USER_DATA);
+// macOS uses the startup name to look up an existing profile's Keychain credentials.
+app.setName(identity);
+app.setPath('userData', userDir);
+registerPrivilegedSchemes(protocol);
+
+let appLanguage = 'en';
+let lib = null;
+let services = null;
+let quitting = false;
+let shutdownTask;
+
+const tr = (label, values) => translate(appLanguage, label, values);
+
+const drafts = createDraftStore({
+  getLibrary: () => lib,
+  broadcast: (channel, payload, skipId) => windowManager.broadcast(channel, payload, skipId),
+  onChanged: (detail) => changed(detail),
+});
+
+const windowManager = createWindowManager({
+  app,
+  BrowserWindow,
+  dialog,
+  shell,
+  nativeTheme,
+  bundleDir: __dirname,
+  getLanguage: () => appLanguage,
+  tr,
+  getServices: () => services,
+  flushDrafts: () => drafts.flush(),
+  clearWindowDrafts: (wid) => drafts.clearWindow(wid),
+});
+
+const keymapManager = createKeymapManager({
+  userDir,
+  globalShortcut,
+  shell,
+  getLibrary: () => lib,
+  getOwnerWindow: () => windowManager.owner(),
+  createWindow: (name, payload) => windowManager.createWindow(name, payload),
+});
+
+const trayManager = createTrayManager({
+  app,
+  Tray,
+  Menu,
+  nativeImage,
+  tr,
+  windowManager,
+});
+
+function rebuildMenu() {
+  installNativeMenu({
+    app,
+    Menu,
+    prefs: lib.load().prefs,
+    userKeymap: keymapManager.getState().userKeymap,
+    tr,
+    sendAction: windowManager.sendAction,
+    createWindow: windowManager.createWindow,
+  });
+}
+
+function changed(detail = {}) {
+  if (detail?.type === 'agent' && ['create_note', 'update_note'].includes(detail.action) && detail.id) {
+    const list = lib.load().prefs.agentUnread || [];
+    if (!list.includes(detail.id))
+      lib.command('prefs.set', { key: 'agentUnread', value: [...list, detail.id] });
+  }
+  windowManager.broadcast(CHANNELS.changed, detail);
+  windowManager.notifyPreferencesChanged(detail);
+}
+
+function refreshLanguage(choice) {
+  const next = resolveLanguage(choice, app.getPreferredSystemLanguages());
+  if (next === appLanguage) return;
+  appLanguage = next;
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send(CHANNELS.language, next);
+  }
+  windowManager.syncLanguageTitle();
+  trayManager.refreshMenu();
+  rebuildMenu();
+}
+
+function setup() {
+  app.setName('T-Note');
+  lib = openLibrary(userDir, identity);
+  const prefs = lib.load().prefs;
+  appLanguage = resolveLanguage(prefs.language, app.getPreferredSystemLanguages());
+  seed(lib, appLanguage);
+  installClipboardReader(ipcMain, clipboard, isTrustedEvent);
+  services = createServices({
+    library: lib,
+    userDir,
+    profileName: identity,
+    onChange: changed,
+    safeStorage,
+    shell,
+    dialog,
+    chooseDirectory: (title) => windowManager.chooseDirectory(title || 'Choose Folder'),
+  });
+  windowManager.refreshAppearance(prefs.theme);
+  windowManager.setContentProtection(prefs.contentProtection);
+  windowManager.setRunInBackground(prefs.runInBackground);
+  trayManager.sync(Boolean(prefs.runInBackground));
+  installProtocols({ protocol, net, bundleDir: __dirname, getLibrary: () => lib });
+  registerIpcHandlers({
+    ipcMain,
+    BrowserWindow,
+    clipboard,
+    dialog,
+    shell,
+    userDir,
+    lib,
+    services,
+    drafts,
+    keymapManager,
+    windowManager,
+    trayManager,
+    getLanguage: () => appLanguage,
+    tr,
+    refreshLanguage,
+    rebuildMenu,
+    onChanged: changed,
+  });
+  rebuildMenu();
+  try {
+    keymapManager.reload();
+    rebuildMenu();
+  } catch (err) {
+    console.error(err.message);
+  }
+
+  Promise.resolve(services.start()).catch((error) => windowManager.broadcast(CHANNELS.error, error.message));
+  windowManager.createWindow();
+}
+
+app.on('open-url', (e, url) => {
+  e.preventDefault();
+  windowManager.routeNote(url, windowManager.firstWindow());
+});
+app.on('activate', () => {
+  if (lib) windowManager.showOrCreateWindow();
+});
+app.on('before-quit', (event) => {
+  if (quitting || !lib) return;
+  windowManager.setQuitting(true);
+  event.preventDefault();
+  if (shutdownTask) return;
+  try {
+    drafts.flush();
+  } catch (err) {
+    windowManager.setQuitting(false);
+    dialog.showErrorBox(tr('Save failed'), err.message);
+    return;
+  }
+  shutdownTask = Promise.resolve(services?.close())
+    .catch((e) => console.error(e.message))
+    .then(() => {
+      quitting = true;
+      trayManager.destroy();
+      globalShortcut.unregisterAll();
+      setImmediate(() => app.quit());
+    });
+});
+app.on('will-quit', () => {
+  lib?.close();
+  lib = null;
+});
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const w = windowManager.firstWindow();
+    if (w) {
+      w.show();
+      w.focus();
+    } else if (lib) {
+      windowManager.createWindow();
+    }
+  });
+  app
+    .whenReady()
+    .then(setup)
+    .catch((e) => {
+      console.error(e);
+      dialog.showErrorBox(tr('T-Note could not open'), e.message);
+      app.exit(1);
+    });
+}

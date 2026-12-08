@@ -1,0 +1,336 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { CHANNELS, LANGUAGE_ARG_PREFIX, PAGE_URL, SCHEMES } = require('../../shared/ipc.cjs');
+
+function createWindowManager({
+  app,
+  BrowserWindow,
+  dialog,
+  shell,
+  nativeTheme,
+  bundleDir,
+  getLanguage,
+  tr,
+  getServices,
+  flushDrafts,
+  clearWindowDrafts,
+}) {
+  const windows = new Set();
+  const preloadPath = path.join(bundleDir, 'preload.cjs');
+  let preferencesWindow = null;
+  let openedURL = null;
+  let windowTheme;
+  let contentProtection = false;
+  let runInBackground = false;
+  let quitting = false;
+
+  function sharedWebPreferences(extra = {}) {
+    return {
+      additionalArguments: [LANGUAGE_ARG_PREFIX + getLanguage()],
+      preload: preloadPath,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      ...extra,
+    };
+  }
+
+  function refreshAppearance(theme) {
+    windowTheme = theme || 'kanagawa';
+    const appearance = getServices().themeAppearance(windowTheme);
+    if (nativeTheme.themeSource !== appearance) nativeTheme.themeSource = appearance;
+  }
+
+  function syncAppearance() {
+    refreshAppearance(windowTheme);
+  }
+
+  function syncLanguageTitle() {
+    if (preferencesWindow && !preferencesWindow.isDestroyed())
+      preferencesWindow.setTitle(tr('Preferences'));
+  }
+
+  function setContentProtection(enabled) {
+    contentProtection = Boolean(enabled);
+    for (const w of windows) {
+      if (!w.isDestroyed()) w.setContentProtection(contentProtection);
+    }
+    if (preferencesWindow && !preferencesWindow.isDestroyed()) {
+      preferencesWindow.setContentProtection(contentProtection);
+    }
+  }
+
+  function setRunInBackground(enabled) {
+    runInBackground = Boolean(enabled);
+  }
+
+  function setQuitting(value) {
+    quitting = Boolean(value);
+  }
+
+  function showOrCreateWindow() {
+    const w = firstWindow();
+    if (w && !w.isDestroyed()) {
+      w.show();
+      w.focus();
+      return w;
+    }
+    return createWindow();
+  }
+
+  function broadcast(channel, payload, skipWebContentsId) {
+    for (const w of windows) {
+      if (!w.isDestroyed() && w.webContents.id !== skipWebContentsId) w.webContents.send(channel, payload);
+    }
+  }
+
+  function notifyPreferencesChanged(detail) {
+    if (preferencesWindow && !preferencesWindow.isDestroyed())
+      preferencesWindow.webContents.send(CHANNELS.changed, detail);
+  }
+
+  function owner() {
+    const w = BrowserWindow.getFocusedWindow();
+    return windows.has(w) ? w : [...windows][0];
+  }
+
+  function firstWindow() {
+    return [...windows][0];
+  }
+
+  function hasWindow(win) {
+    return windows.has(win);
+  }
+
+  function hasAnyWindow() {
+    return windows.size > 0;
+  }
+
+  function clipperFolder() {
+    return path.join(
+      app.isPackaged ? process.resourcesPath : app.getAppPath(),
+      app.isPackaged ? 'clipper' : 'integrations/clipper',
+    );
+  }
+
+  function openPreferences(tab = 'general') {
+    if (preferencesWindow && !preferencesWindow.isDestroyed()) {
+      preferencesWindow.show();
+      preferencesWindow.focus();
+      preferencesWindow.webContents.send(CHANNELS.action, { name: 'preferences', payload: { tab } });
+      return;
+    }
+    const w = new BrowserWindow({
+      width: 870,
+      height: 650,
+      minWidth: 665,
+      minHeight: 470,
+      show: false,
+      title: tr('Preferences'),
+      vibrancy: 'hud',
+      visualEffectState: 'active',
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 14, y: 14 },
+      webPreferences: sharedWebPreferences(),
+    });
+    preferencesWindow = w;
+    if (contentProtection) w.setContentProtection(true);
+    w.on('closed', () => {
+      preferencesWindow = null;
+    });
+    w.once('ready-to-show', () => w.show());
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e) => e.preventDefault());
+    w.loadURL(PAGE_URL + '#preferences?tab=' + encodeURIComponent(tab));
+  }
+
+  function closePreferencesFor(sender) {
+    if (BrowserWindow.fromWebContents(sender) === preferencesWindow) preferencesWindow?.close();
+  }
+
+  function routeNote(href, targetWindow) {
+    try {
+      const u = new URL(href);
+      if (u.protocol !== `${SCHEMES.app}:` || !['note', 'template'].includes(u.host)) return;
+      const args = {
+        template: u.host === 'template',
+        id: decodeURIComponent(u.pathname.slice(1)),
+        anchor: decodeURIComponent(u.hash.slice(1)),
+      };
+      if (!targetWindow) {
+        openedURL = args;
+        return;
+      }
+      targetWindow.show();
+      targetWindow.webContents.send(CHANNELS.action, { name: 'open', payload: args });
+    } catch {}
+  }
+
+  function consumeInitialAction(sender) {
+    const w = BrowserWindow.fromWebContents(sender);
+    const action = w.foldInitial ?? (openedURL ? { name: 'open', payload: openedURL } : null);
+    w.foldInitial = null;
+    openedURL = null;
+    return action;
+  }
+
+  function createWindow(name, payload) {
+    const w = new BrowserWindow({
+      title: 'T-Note',
+      width: 1200,
+      height: 833,
+      minWidth: 640,
+      minHeight: 400,
+      show: false,
+      vibrancy: 'hud',
+      visualEffectState: 'active',
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 14, y: 14 },
+      webPreferences: sharedWebPreferences(),
+    });
+    windows.add(w);
+    if (contentProtection) w.setContentProtection(true);
+    // Workspace shortcuts depend on renderer focus. Native menus still support mouse selection.
+    w.webContents.setIgnoreMenuShortcuts(true);
+    w.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+      else routeNote(url, w);
+      return { action: 'deny' };
+    });
+    w.webContents.on('will-navigate', (event, url) => {
+      if (url !== PAGE_URL) {
+        event.preventDefault();
+        if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+        else routeNote(url, w);
+      }
+    });
+    w.on('close', (e) => {
+      try {
+        flushDrafts();
+      } catch (error) {
+        e.preventDefault();
+        dialog.showErrorBox(tr('Save failed'), error.message);
+        return;
+      }
+      if (runInBackground && !quitting && windows.size === 1) {
+        e.preventDefault();
+        w.hide();
+      }
+    });
+    const wid = w.webContents.id;
+    w.on('closed', () => {
+      windows.delete(w);
+      clearWindowDrafts(wid);
+    });
+    w.once('ready-to-show', () => w.show());
+    w.loadURL(PAGE_URL);
+    if (name) w.foldInitial = { name, payload };
+    return w;
+  }
+
+  function sendAction(name, payload) {
+    if (name === 'preferences') {
+      openPreferences(payload?.tab);
+      return;
+    }
+    if (name === 'openClipper') {
+      shell.openPath(clipperFolder());
+      return;
+    }
+    const w = owner();
+    if (w) w.webContents.send(CHANNELS.action, { name, payload });
+    else createWindow(name, payload);
+  }
+
+  async function chooseDirectory(title) {
+    const r = await dialog.showOpenDialog({
+      title: tr(title),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return r.canceled ? null : r.filePaths[0];
+  }
+
+  async function printNote(note, asPdf, parentWindow, options = {}) {
+    if (!note) throw Error('Select a note first.');
+    const printWindow = new BrowserWindow({
+      show: false,
+      webPreferences: sharedWebPreferences(),
+    });
+    try {
+      const params = new URLSearchParams({
+        note: note.id,
+        title: options.includeTitle === false ? '0' : '1',
+        meta: options.includeMeta ? '1' : '0',
+      });
+      await printWindow.loadURL(PAGE_URL + '#print?' + params.toString());
+      await printWindow.webContents.executeJavaScript(`new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>{clearInterval(check);reject(Error('Print preview timed out'))},18000)
+   const check=setInterval(()=>{const root=document.querySelector('[data-print-ready]');if(!root||root.dataset.printReady==='pending')return
+    clearTimeout(timeout);clearInterval(check);root.dataset.printReady==='yes'?resolve(true):reject(Error(root.dataset.error||'Print preview failed'))
+   },40)
+  })`);
+      if (asPdf) {
+        const out = await dialog.showSaveDialog(parentWindow, {
+          defaultPath: (note.title || 'Note').replace(/[/:]/g, '-') + '.pdf',
+          filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        });
+        if (out.canceled) return;
+        const marginMap = {
+          default: { marginType: 'default' },
+          compact: { margins: { top: 0.35, bottom: 0.35, left: 0.35, right: 0.35 } },
+          wide: { margins: { top: 0.9, bottom: 0.9, left: 0.9, right: 0.9 } },
+          none: { margins: { top: 0, bottom: 0, left: 0, right: 0 } },
+        };
+        const pageSize = ['A4', 'Letter', 'Legal', 'A5'].includes(options.pageSize)
+          ? options.pageSize
+          : 'A4';
+        await fs.promises.writeFile(
+          out.filePath,
+          await printWindow.webContents.printToPDF({
+            printBackground: true,
+            pageSize,
+            landscape: Boolean(options.landscape),
+            ...(marginMap[options.margins] || marginMap.default),
+          }),
+        );
+      } else {
+        await new Promise((resolve, reject) =>
+          printWindow.webContents.print({}, (ok, why) =>
+            ok || /cancel/i.test(why) ? resolve() : reject(Error(why)),
+          ),
+        );
+      }
+    } finally {
+      printWindow.destroy();
+    }
+  }
+
+  return {
+    refreshAppearance,
+    syncAppearance,
+    syncLanguageTitle,
+    setContentProtection,
+    setRunInBackground,
+    setQuitting,
+    showOrCreateWindow,
+    broadcast,
+    notifyPreferencesChanged,
+    owner,
+    firstWindow,
+    hasWindow,
+    hasAnyWindow,
+    clipperFolder,
+    openPreferences,
+    closePreferencesFor,
+    routeNote,
+    consumeInitialAction,
+    createWindow,
+    sendAction,
+    chooseDirectory,
+    printNote,
+  };
+}
+
+module.exports = { createWindowManager };

@@ -1,0 +1,7 @@
+.fold-editor .cm-scroller.cm-vimMode .cm-fat-cursor {
+  background: var(--ed-fg) !important;
+}
+.fold-editor .cm-editor:not(.cm-focused) .cm-scroller.cm-vimMode .cm-fat-cursor {
+  background: transparent !important;
+  outline: 1px solid var(--ed-fg) !important;
+}

@@ -1,0 +1,227 @@
+'use strict';
+
+const { nativeImage } = require('electron');
+const { CHANNELS } = require('../../shared/ipc.cjs');
+const { choices: languageChoices, diagnostic } = require('../../shared/locale.cjs');
+const { detachTemplate, finalizeTrash } = require('../storage/template-actions.cjs');
+const { runNativeKey } = require('../input/macos-keycommands.cjs');
+const { isTrustedEvent } = require('../window/protocol.cjs');
+const { handleFileAction } = require('./file-handlers.cjs');
+const { resolveImageData } = require('./image-io.cjs');
+
+function registerIpcHandlers({
+  ipcMain,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  shell,
+  userDir,
+  lib,
+  services,
+  drafts,
+  keymapManager,
+  windowManager,
+  trayManager,
+  getLanguage,
+  tr,
+  refreshLanguage,
+  rebuildMenu,
+  onChanged,
+}) {
+  function handle(channel, fn) {
+    ipcMain.handle(channel, async (e, ...args) => {
+      if (!isTrustedEvent(e)) throw Error('Invalid app window');
+      try {
+        return await fn(e, ...args);
+      } catch (err) {
+        throw Error(diagnostic(getLanguage(), err.message || String(err)));
+      }
+    });
+  }
+
+  ipcMain.on(CHANNELS.edit, (e, payload) => {
+    if (!isTrustedEvent(e) || typeof payload?.id !== 'string') return;
+    drafts.enqueue(e.sender, payload);
+  });
+
+  handle(CHANNELS.load, () => {
+    const db = lib.load();
+    const { userKeymap, userKeymapError } = keymapManager.getState();
+    return { ...db, prefs: { ...db.prefs, userKeymap, userKeymapError } };
+  });
+
+  handle(CHANNELS.command, (e, name, p = {}) => {
+    if (name === 'prefs.set' && p.key === 'language' && !languageChoices.includes(p.value))
+      throw Error('Unsupported language.');
+    drafts.flush();
+    let r;
+    if (name === 'book.createTree') {
+      r = lib.transaction(() => {
+        const parent = lib.command('book.create', p);
+        for (const childName of p.children) lib.command('book.create', { name: childName, parentId: parent.id });
+        for (const n of p.pages) lib.command('note.create', { ...n, bookId: parent.id });
+        return parent;
+      });
+    } else if (name === 'book.reorder') {
+      r = lib.transaction(() => {
+        const books = lib.load().books;
+        const other = books.find((b) => b.id === p.sibling);
+        if (!other) throw Error('Notebook not found.');
+        const peers = books.filter((b) => b.parentId === other.parentId && b.id !== p.id);
+        peers.splice(peers.findIndex((b) => b.id === other.id) + (p.after ? 1 : 0), 0, { id: p.id });
+        peers.forEach((b, position) =>
+          lib.command('book.update', { id: b.id, parentId: other.parentId, position }),
+        );
+        return true;
+      });
+    } else if (name === 'template.detach') {
+      r = detachTemplate(lib, p);
+    } else if (['note.restore', 'note.delete'].includes(name)) {
+      r = finalizeTrash(lib, name, p);
+    } else if (name === 'note.markRead') {
+      r = lib.command('prefs.set', {
+        key: 'agentUnread',
+        value: (lib.load().prefs.agentUnread || []).filter((id) => id !== p.id),
+      });
+    } else {
+      r = lib.command(name, p);
+    }
+
+    if (name === 'prefs.set') {
+      if (p.key === 'language') refreshLanguage(p.value);
+      if (p.key === 'theme') windowManager.refreshAppearance(p.value);
+      if (p.key === 'contentProtection') windowManager.setContentProtection(p.value);
+      if (p.key === 'runInBackground') {
+        windowManager.setRunInBackground(p.value);
+        trayManager?.sync(Boolean(p.value));
+      }
+      if (['keybindings', 'shortcutOverrides', 'userKeymap', 'sublimeKeymap'].includes(p.key)) rebuildMenu();
+      if (p.key === 'globalQuickNote') {
+        try {
+          keymapManager.configureQuickNote();
+        } catch (err) {
+          lib.command('prefs.set', { key: p.key, value: false });
+          onChanged();
+          throw err;
+        }
+      }
+    }
+    if (!['revision.list', 'note.get', 'note.backlinks', 'note.search'].includes(name)) {
+      const detail =
+        ['note.update', 'note.create', 'note.duplicate', 'revision.restore'].includes(name) && r?.id
+          ? { type: 'note', note: r }
+          : {};
+      windowManager.broadcast(CHANNELS.changed, detail, e.sender.id);
+    }
+    return r;
+  });
+
+  handle(CHANNELS.service, async (_e, name, p) => {
+    if (!['settings:get', 'plugins:list', 'url:title', 'mcp:logs', 'mcp:clearLogs', 'sync:diagnose'].includes(name))
+      drafts.flush();
+    const r = await services.call(name, p);
+    if (['plugins:install', 'plugins:reload', 'plugins:toggle'].includes(name)) {
+      windowManager.syncAppearance();
+      onChanged({ type: 'settings' });
+    }
+    return r;
+  });
+
+  handle(CHANNELS.system, (e, name, p = {}) => {
+    if (name === 'language') return getLanguage();
+    if (name === 'openKeymap') return keymapManager.openFile();
+    if (name === 'reloadKeymap') {
+      keymapManager.reload();
+      rebuildMenu();
+      onChanged({ type: 'settings' });
+      return true;
+    }
+    if (name === 'keyCommand') return runNativeKey(p.command, e.sender, windowManager.createWindow, drafts.flush);
+    if (name === 'recordShortcut') {
+      e.sender.setIgnoreMenuShortcuts(
+        !!p.enabled || windowManager.hasWindow(BrowserWindow.fromWebContents(e.sender)),
+      );
+      return;
+    }
+    if (name === 'preferences') {
+      windowManager.openPreferences(p.tab);
+      return;
+    }
+    if (name === 'closePreferences') {
+      windowManager.closePreferencesFor(e.sender);
+      return;
+    }
+    if (name === 'openClipper') return shell.openPath(windowManager.clipperFolder());
+    if (name === 'ready') return windowManager.consumeInitialAction(e.sender);
+    if (name === 'copy') return clipboard.writeText(String(p.text));
+    if (name === 'readClipboardText') return clipboard.readText();
+    if (name === 'copyRich') {
+      const html = String(p.html || '').replace(
+        /t-note-asset:\/\/file\/([a-f0-9]{16,128})/gi,
+        (match, id) => {
+          const item = lib.attachment(id);
+          if (!item) return match;
+          return 'data:' + item.mime + ';base64,' + item.data.toString('base64');
+        },
+      );
+      clipboard.write({ text: String(p.text || ''), html });
+      return true;
+    }
+    if (name === 'copyImage') {
+      return resolveImageData(p.src, lib).then(({ buffer }) => {
+        const img = nativeImage.createFromBuffer(buffer);
+        if (img.isEmpty()) throw Error('Could not decode image.');
+        clipboard.writeImage(img);
+        return true;
+      });
+    }
+    if (name === 'lookUp') {
+      if (typeof e.sender.showDefinitionForSelection === 'function') {
+        e.sender.showDefinitionForSelection();
+        return true;
+      }
+      return false;
+    }
+    if (name === 'zoom') {
+      const current = e.sender.getZoomFactor();
+      const next =
+        p.action === 'reset'
+          ? 1
+          : Math.max(0.6, Math.min(2.4, Math.round((current + (p.action === 'in' ? 0.1 : -0.1)) * 10) / 10));
+      e.sender.setZoomFactor(next);
+      return next;
+    }
+    if (name === 'newWindow') {
+      windowManager.createWindow(p.id ? 'open' : 'newNote', { id: p.id, template: !!p.template });
+      return;
+    }
+    if (name === 'external') {
+      if (/^https?:\/\//i.test(p.url)) return shell.openExternal(p.url);
+      return;
+    }
+    if (name === 'openData') return shell.openPath(userDir);
+    if (name === 'flush') {
+      drafts.flush();
+      return;
+    }
+    throw Error('Unknown system action');
+  });
+
+  handle(CHANNELS.file, async (e, name, p = {}) => {
+    drafts.flush();
+    return handleFileAction({
+      name,
+      payload: p,
+      window: BrowserWindow.fromWebContents(e.sender),
+      lib,
+      userDir,
+      dialog,
+      tr,
+      windowManager,
+      refreshLanguage,
+      onChanged,
+    });
+  });
+}
+
+module.exports = { registerIpcHandlers };

@@ -1,0 +1,85 @@
+import React from 'react';
+import { motion, useIsPresent } from 'motion/react';
+import { useReducedWorkspaceMotion } from '../../components/MotionSurfaces';
+
+export const initDB = { notes: [], books: [], tags: [], prefs: {} };
+
+export const commandCatalog = [
+  ['newNote', 'New Note', '⌘ N'],
+  ['newBook', 'New Notebook…'],
+  ['templates', 'Choose a Template…', '⌘ T'],
+  ['globalSearch', 'Search All Notes…', '⌘ ⌥ ⇧ F'],
+  ['filter', 'Filter Current List…'],
+  ['sidebar', 'Toggle Sidebar', '⌘ /'],
+  ['focus', 'Toggle Distraction Free Mode', '⌘ ⇧ D'],
+  ['togglePreview', 'Toggle Preview', '⌘ E'],
+  ['toggleSplit', 'Toggle Side by Side', '⌘ P'],
+  ['outline', 'Show Table of Contents'],
+  ['duplicate', 'Duplicate Note', '⌘ D'],
+  ['pin', 'Pin or Unpin Note'],
+  ['move', 'Move to Notebook…'],
+  ['setTags', 'Add Tags…'],
+  ['setStatus', 'Change Status…'],
+  ['history', 'Revision History…'],
+  ['copyLink', 'Copy Note Link'],
+  ['backlinks', 'Linked to This Note'],
+  ['export', 'Export Note…'],
+  ['pdf', 'Save Note as PDF…'],
+  ['importHtml', 'Import HTML Files…'],
+  ['share', 'Share on Web…'],
+  ['extractSelection', 'New Note from Selection'],
+  ['pastePlain', 'Paste as Plain Text', '⌘ ⌥ ⇧ V'],
+  ['zoomIn', 'Zoom In', '⌘ +'],
+  ['zoomOut', 'Zoom Out', '⌘ -'],
+  ['zoomReset', 'Reset Zoom', '⌘ 0'],
+  ['ai', 'Edit with AI…'],
+  ['trash', 'Move to Trash'],
+  ['stats', 'Activity Stats'],
+  ['gettingStarted', 'Getting Started…'],
+  ['preferences', 'Preferences…', '⌘ ,'],
+];
+
+export function savedLayout() {
+  try {
+    return JSON.parse(localStorage.getItem('t-note-layout') || '{}');
+  } catch {
+    return {};
+  }
+}
+
+export function focusListNote(noteId, index) {
+  const list = document.querySelector('.note-scroll');
+  if (!list) return;
+  const selector = noteId ? '[data-note-id="' + CSS.escape(noteId) + '"]' : '.note-row.selected';
+  const focus = () => {
+    const row = list.querySelector(selector) || list.querySelector('.note-row');
+    if (row) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'nearest' });
+    } else list.focus();
+  };
+  if (list.dataset.rowHeight && index >= 0 && !list.querySelector(selector)) {
+    list.scrollTop = Number(list.dataset.rowHeight) * index;
+    requestAnimationFrame(() => requestAnimationFrame(focus));
+  } else focus();
+}
+
+export function PaneSlot({ ref, layoutDependency, children }) {
+  const present = useIsPresent();
+  const reduced = useReducedWorkspaceMotion();
+  return (
+    <motion.div
+      ref={ref}
+      className="pane-slot"
+      layout={reduced ? false : 'position'}
+      layoutDependency={layoutDependency}
+      initial={reduced ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={reduced ? undefined : { opacity: 0 }}
+      inert={!present}
+      aria-hidden={present ? undefined : true}
+    >
+      {children}
+    </motion.div>
+  );
+}

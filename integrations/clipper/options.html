@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title data-i18n="connectionTitle">T-Note connection</title>
+    <link rel="stylesheet" href="clip.css" />
+  </head>
+  <body>
+    <main>
+      <h1 data-i18n="connectMac">Connect to T-Note on this Mac</h1>
+      <p data-i18n="instructions">
+        Open T-Note preferences, enable the local API and allow writing. Copy its port and bearer token
+        here.
+      </p>
+      <form id="connection">
+        <label for="port" data-i18n="port">Local API port</label
+        ><input type="number" id="port" required min="1" max="65535" step="1" /><label
+          for="token"
+          data-i18n="token"
+          >Bearer token</label
+        ><input id="token" required type="password" autocomplete="off" spellcheck="false" /><small
+          data-i18n="storage"
+          >Saved in this browser profile. The extension only connects to 127.0.0.1.</small
+        >
+        <div class="actions">
+          <button class="primary" type="submit" data-i18n="saveConnection">Save connection</button>
+        </div>
+      </form>
+      <p id="message" role="status"></p>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

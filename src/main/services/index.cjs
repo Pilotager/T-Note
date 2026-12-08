@@ -1,0 +1,379 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { startServer } = require('./http.cjs');
+const {
+  syncLibrary,
+  serviceURL,
+  atomicFile,
+  resetSyncCheckpoint,
+  diagnoseEndpoints,
+} = require('./sync.cjs');
+const { runAI } = require('./ai.cjs');
+const { fetchGithubSnippet } = require('./github-snippet.cjs');
+const { fetchPageTitle } = require('./page-title.cjs');
+const { listPlugins, importPlugin, resolveThemeAppearance } = require('./plugins.cjs');
+const { publishNote } = require('./share.cjs');
+
+const defaults = {
+  couchURL: '',
+  couchUser: '',
+  autoSync: false,
+  mcpEnabled: false,
+  mcpWritable: false,
+  mcpPort: 19845,
+  aiProvider: 'compatible',
+  aiURL: 'https://api.openai.com/v1',
+  aiModel: '',
+  aiEnabled: false,
+  backupDirectory: '',
+  autoBackup: false,
+  davURL: '',
+  publicURL: '',
+  davUser: '',
+  disabledPlugins: [],
+};
+const secretNames = ['couchPassword', 'syncKey', 'aiKey', 'davPassword', 'githubToken'];
+
+function createServices({
+  library,
+  userDir,
+  profileName = 'T-Note',
+  onChange = () => {},
+  safeStorage,
+  chooseDirectory,
+  shell,
+  fetcher = fetch,
+}) {
+  if (!library || !userDir) throw Error('A library and a user data directory are required.');
+  fs.mkdirSync(userDir, { recursive: true });
+  const file = path.join(userDir, 'desktop-services.json');
+  const pluginDir = path.join(userDir, 'plugins');
+  fs.mkdirSync(pluginDir, { recursive: true });
+  const stored = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  let config = { ...defaults, ...stored.config };
+  let sealed = { ...stored.sealed };
+  let server = null;
+  let syncJob = null;
+  let lastSync = stored.lastSync || 0;
+  let lastBackup = 0;
+  let lastBackupDigest = '';
+  let timer;
+  let lastError = '';
+  let activity = [];
+  let writes = Promise.resolve();
+  let closed = false;
+  let syncEpoch = 0;
+  const sessionSecrets = {};
+
+  function readSecret(k) {
+    if (Object.hasOwn(sessionSecrets, k)) return sessionSecrets[k];
+    if (!sealed[k]) return '';
+    if (!safeStorage?.isEncryptionAvailable()) throw Error('macOS credential storage is unavailable.');
+    return safeStorage.decryptString(Buffer.from(sealed[k], 'base64'));
+  }
+
+  function seal(k, value) {
+    if (typeof value !== 'string') throw Error('Invalid credential.');
+    if (!value) {
+      delete sealed[k];
+      delete sessionSecrets[k];
+      return;
+    }
+    if (!safeStorage?.isEncryptionAvailable())
+      throw Error('macOS credential storage is unavailable. The secret was not saved.');
+    sealed[k] = safeStorage.encryptString(value).toString('base64');
+    sessionSecrets[k] = value;
+  }
+
+  function persist() {
+    atomicFile(file, { config, sealed, lastSync });
+  }
+
+  function state() {
+    return {
+      ...config,
+      ...Object.fromEntries(secretNames.map((k) => [k + 'Set', Boolean(sealed[k])])),
+      mcpRunning: !!server,
+      mcpSessions: server?.sessions() || [],
+      mcpAddress: server ? 'http://127.0.0.1:' + server.port + '/mcp' : '',
+      lastSync,
+      syncing: Boolean(syncJob),
+      lastBackup,
+      lastError,
+      activity: activity.slice(),
+    };
+  }
+
+  function changed(event) {
+    if (!closed) onChange(event);
+  }
+
+  function noteActivity(action, id, client) {
+    const event = { type: 'agent', action, id, client, time: Date.now() };
+    activity = [event, ...activity].slice(0, 30);
+    changed(event);
+  }
+
+  async function restartServer() {
+    if (server) {
+      await server.close();
+      server = null;
+    }
+    if (closed || !config.mcpEnabled) return;
+    if (!readSecret('mcpToken')) {
+      seal('mcpToken', crypto.randomBytes(32).toString('base64url'));
+      persist();
+    }
+    server = await startServer({
+      library,
+      port: config.mcpPort,
+      token: readSecret('mcpToken'),
+      writable: () => config.mcpWritable,
+      onChange: changed,
+      onActivity: noteActivity,
+    });
+  }
+
+  function serial(fn) {
+    const run = writes.then(fn, fn);
+    writes = run.catch(() => {});
+    return run;
+  }
+
+  async function configure(p) {
+    if (!p || typeof p !== 'object') throw Error('Invalid settings.');
+    const before = config;
+    const oldSealed = { ...sealed };
+    const oldSecrets = { ...sessionSecrets };
+    const next = { ...config };
+    for (const [k, v] of Object.entries(p)) {
+      if (secretNames.includes(k)) continue;
+      if (!Object.hasOwn(defaults, k)) throw Error('Unknown preference ' + k);
+      if (k === 'mcpPort') {
+        if (!Number.isInteger(v) || v < 1024 || v > 65535)
+          throw Error('Port must be between 1024 and 65535.');
+      } else if (k === 'disabledPlugins') {
+        if (!Array.isArray(v) || v.some((s) => typeof s !== 'string')) throw Error('Invalid plugin list.');
+      } else if (typeof v !== typeof defaults[k]) throw Error('Invalid preference ' + k);
+      if (['couchURL', 'aiURL', 'davURL', 'publicURL'].includes(k) && v) serviceURL(v);
+      if (k === 'aiProvider' && !['compatible', 'anthropic'].includes(v))
+        throw Error('Unsupported AI provider.');
+      if (k === 'backupDirectory' && v && (!path.isAbsolute(v) || !fs.statSync(v).isDirectory()))
+        throw Error('Choose an existing backup folder.');
+      next[k] = v;
+    }
+    if (syncJob && ['couchURL', 'couchUser', 'couchPassword', 'syncKey'].some((k) => Object.hasOwn(p, k)))
+      throw Error('Wait for the current sync to finish before changing its connection.');
+    const serverChanged =
+      (next.mcpEnabled && !server) || ['mcpPort', 'mcpEnabled'].some((k) => next[k] !== before[k]);
+    try {
+      for (const [urlKey, secretKey] of [
+        ['aiURL', 'aiKey'],
+        ['couchURL', 'couchPassword'],
+        ['davURL', 'davPassword'],
+      ]) {
+        if (
+          before[urlKey] &&
+          next[urlKey] &&
+          new URL(before[urlKey]).origin !== new URL(next[urlKey]).origin &&
+          !Object.hasOwn(p, secretKey)
+        )
+          seal(secretKey, '');
+      }
+      for (const k of secretNames) if (Object.hasOwn(p, k)) seal(k, p[k]);
+      config = next;
+      if (serverChanged) await restartServer();
+      if (next.autoSync && !next.couchURL) throw Error('Enter your CouchDB database URL first.');
+      if (next.autoBackup && !next.backupDirectory) throw Error('Select a backup folder first.');
+      persist();
+      syncEpoch = 0;
+      lastError = '';
+      changed({ type: 'settings' });
+      return state();
+    } catch (e) {
+      config = before;
+      sealed = oldSealed;
+      for (const k of Object.keys(sessionSecrets)) delete sessionSecrets[k];
+      Object.assign(sessionSecrets, oldSecrets);
+      if (serverChanged) await restartServer().catch(() => {});
+      persist();
+      throw e;
+    }
+  }
+
+  async function runSync() {
+    if (syncJob) return syncJob;
+    if (!config.couchURL) throw Error('Configure a CouchDB database before syncing.');
+    syncEpoch = Date.now();
+    const opts = {
+      library,
+      settings: { ...config },
+      secrets: { syncKey: readSecret('syncKey'), couchPassword: readSecret('couchPassword') },
+      directory: userDir,
+      fetcher,
+    };
+    syncJob = syncLibrary(opts)
+      .then((result) => {
+        lastSync = result.time;
+        lastError = '';
+        persist();
+        return result;
+      })
+      .catch((error) => {
+        lastError = error.message;
+        throw error;
+      })
+      .finally(() => {
+        syncJob = null;
+        changed({ type: 'sync', time: lastSync });
+      });
+    changed({ type: 'sync', time: lastSync });
+    return syncJob;
+  }
+
+  function backup() {
+    if (!config.backupDirectory) throw Error('Choose a backup folder first.');
+    const target = path.join(config.backupDirectory, 'T-Note-backup.json');
+    const snapshot = library.dump();
+    const digest = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+    if (lastBackupDigest !== digest || !fs.existsSync(target)) {
+      atomicFile(target, snapshot);
+      lastBackupDigest = digest;
+    }
+    lastBackup = Date.now();
+    return { path: target, time: lastBackup };
+  }
+
+  async function folder(title) {
+    const result = chooseDirectory
+      ? await chooseDirectory(title)
+      : await require('electron').dialog.showOpenDialog({
+          title,
+          properties: ['openDirectory', 'createDirectory'],
+        });
+    return typeof result === 'string' ? result : Array.isArray(result) ? result[0] : result?.filePaths?.[0];
+  }
+
+  const plugins = () => listPlugins(pluginDir, config.disabledPlugins);
+
+  async function call(name, p = {}) {
+    if (closed) throw Error('Services are closed.');
+    switch (name) {
+      case 'settings:get':
+        return state();
+      case 'settings:set':
+        return serial(() => configure(p));
+      case 'sync:run':
+        return runSync();
+      case 'sync:fullResync':
+        resetSyncCheckpoint(userDir, config.couchURL);
+        return runSync();
+      case 'sync:diagnose':
+        return diagnoseEndpoints({
+          settings: config,
+          secrets: {
+            couchPassword: readSecret('couchPassword'),
+            aiKey: readSecret('aiKey'),
+            davPassword: readSecret('davPassword'),
+          },
+          fetcher,
+        });
+      case 'ai:edit':
+        return runAI({ action: 'edit', payload: p, config, readSecret, fetcher });
+      case 'ai:suggest':
+        return runAI({ action: 'suggest', payload: p, config, readSecret, fetcher });
+      case 'github:snippet':
+        return fetchGithubSnippet({ payload: p, readSecret, fetcher });
+      case 'url:title':
+        return fetchPageTitle({ payload: p, fetcher });
+      case 'mcp:credentials':
+        if (!server) throw Error('Start the local server first.');
+        return { url: 'http://127.0.0.1:' + server.port + '/mcp', token: readSecret('mcpToken') };
+      case 'mcp:logs':
+        return server ? server.logs() : [];
+      case 'mcp:clearLogs':
+        server?.clearLogs();
+        return [];
+      case 'mcp:rotate':
+        return serial(async () => {
+          seal('mcpToken', crypto.randomBytes(32).toString('base64url'));
+          persist();
+          await restartServer();
+          return state();
+        });
+      case 'backup:choose': {
+        const dir = await folder('Select a folder for continuous backups');
+        return dir ? serial(() => configure({ backupDirectory: dir })) : state();
+      }
+      case 'backup:run':
+        return backup();
+      case 'plugins:list':
+      case 'plugins:reload':
+        return plugins();
+      case 'plugins:install':
+        return serial(() =>
+          importPlugin({
+            pluginDir,
+            disabledPlugins: config.disabledPlugins,
+            chooseFolder: folder,
+            onChanged: changed,
+          }),
+        );
+      case 'plugins:toggle':
+        return serial(async () => {
+          if (!plugins().some((x) => x.id === p.id)) throw Error('Plugin not found.');
+          const ids = new Set(config.disabledPlugins);
+          p.enabled ? ids.delete(p.id) : ids.add(p.id);
+          await configure({ disabledPlugins: [...ids] });
+          return plugins();
+        });
+      case 'plugins:folder':
+        return shell?.openPath(pluginDir);
+      case 'share:publish':
+        return publishNote({ payload: p, remove: false, config, library, readSecret, fetcher, profileName });
+      case 'share:unpublish':
+        return publishNote({ payload: p, remove: true, config, library, readSecret, fetcher, profileName });
+      default:
+        throw Error('Unknown desktop service: ' + name);
+    }
+  }
+
+  function start() {
+    if (timer || closed) return;
+    serial(restartServer).catch((e) => {
+      lastError = e.message;
+    });
+    timer = setInterval(() => {
+      if (config.autoBackup)
+        try {
+          backup();
+        } catch (e) {
+          lastError = e.message;
+        }
+      if (config.autoSync && Date.now() - syncEpoch > 55000) runSync().catch(() => {});
+    }, 10000);
+    timer.unref();
+  }
+
+  async function close() {
+    closed = true;
+    if (timer) clearInterval(timer);
+    await writes;
+    if (server) {
+      await server.close();
+      server = null;
+    }
+    await syncJob?.catch(() => {});
+  }
+
+  function themeAppearance(id) {
+    return resolveThemeAppearance(id, plugins());
+  }
+
+  return { call, start, close, themeAppearance };
+}
+
+module.exports = { createServices };

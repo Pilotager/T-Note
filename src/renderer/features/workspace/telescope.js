@@ -1,0 +1,172 @@
+import { dispatchEditorEvent } from '../../lib/events';
+import { focusScopes, keySymbol } from '../../lib/key-router';
+import { parseNote } from '../../lib/markdown';
+import { getPluginRuntimeCommands } from '../../lib/plugin-runtime';
+import { notebookPath } from '../../lib/notebooks';
+import { shellActions } from '../../lib/workspace-commands';
+import { commandCatalog } from './layout';
+
+export function buildTelescopeModal({
+  source,
+  db,
+  note,
+  target,
+  plugins,
+  keyRows,
+  shortcutState,
+  bulk,
+  prefs,
+  openNotebook,
+  reveal,
+  choose,
+  setQuery,
+  act,
+}) {
+  const origin = document.activeElement;
+  const contexts = focusScopes(origin);
+  const bound = new Map();
+  for (const row of keyRows) {
+    if (
+      !row.sequence ||
+      row.shadowed ||
+      !contexts.includes(row.scope) ||
+      row.source === 'native' ||
+      row.command.endsWith('!')
+    )
+      continue;
+    if (!bound.has(row.command) || row.scope !== 'global') bound.set(row.command, row);
+  }
+
+  const items = [
+    ...db.notes
+      .filter((n) => !n.trashed)
+      .map((n) => ({
+        key: 'note-' + n.id,
+        noteId: n.id,
+        label: n.title || 'Untitled',
+        labelKey: n.title ? undefined : 'Untitled',
+        detail: notebookPath(db.books, n.bookId),
+        status: n.status,
+        source: 'n',
+      })),
+    ...commandCatalog.map(([key, label, shortcut]) => {
+      const mapped = [...bound.values()].find((row) => shellActions[row.command] === key);
+      return {
+        key,
+        label,
+        labelKey: label,
+        detail: mapped ? keySymbol(mapped.sequence) : shortcut || 'Command',
+        detailKey: !mapped && !shortcut ? 'Command' : undefined,
+        source: '>',
+      };
+    }),
+    ...[...bound.values()]
+      .filter((row) => !commandCatalog.some(([key]) => shellActions[row.command] === key))
+      .map((row) => ({
+        key: 'binding-' + row.command,
+        commandId: row.command,
+        label: row.command,
+        detail: keySymbol(row.sequence),
+        source: '>',
+      })),
+    ...db.books.map((b) => ({
+      key: b.id,
+      label: notebookPath(db.books, b.id),
+      source: 'b',
+      detail: 'Notebook',
+      detailKey: 'Notebook',
+    })),
+    ...db.tags.map((t) => ({ key: t.id, label: t.name, source: 't', detail: 'Tag', detailKey: 'Tag' })),
+    ...(note ? parseNote(note.body, (url) => url).outline : []).map((h) => ({
+      key: 'outline-' + h.line,
+      label: h.label,
+      detail: h.task ? 'Task' : 'Heading',
+      detailKey: h.task ? 'Task' : 'Heading',
+      source: '#',
+      anchor: 'L' + h.line,
+    })),
+    ...[
+      ['kanagawa', 'Kanagawa Wave'],
+      ['light', 'Default Light'],
+      ['dark', 'Default Dark'],
+      ['system', 'Follow macOS'],
+      ...plugins.filter((p) => p.kind === 'theme' && p.enabled).map((p) => [p.id, p.name]),
+    ].map(([id, label]) => ({
+      key: 'theme-' + id,
+      label,
+      labelKey: plugins.some((p) => p.id === id) ? undefined : label,
+      source: 'h',
+      detail: 'Theme',
+      detailKey: 'Theme',
+      theme: id,
+    })),
+    ...plugins
+      .filter((p) => p.enabled)
+      .flatMap((p) =>
+        (p.commands || []).map((c) => ({
+          key: p.id + c.id,
+          label: c.title,
+          detail: p.name,
+          source: '>',
+          insert: c.insert,
+        })),
+      ),
+    ...getPluginRuntimeCommands().map((c) => ({
+      key: 'runtime-' + c.id,
+      label: c.title,
+      detail: c.pluginName,
+      source: '>',
+      run: c.run,
+    })),
+  ];
+
+  return {
+    kind: 'picker',
+    title: 'Telescope',
+    items,
+    initial:
+      source === 'books'
+        ? 'b '
+        : source === 'tags'
+          ? 't '
+          : source === 'toc'
+            ? '# '
+            : source === 'notes'
+              ? 'n '
+              : '',
+    fn: (item, e) => {
+      if (item.source === 'n' && item.noteId) return reveal?.(item.noteId);
+      if (item.commandId) {
+        requestAnimationFrame(() => {
+          if (origin?.isConnected) origin.focus({ preventScroll: true });
+          shortcutState.current.dispatch(
+            item.commandId,
+            null,
+            origin?.isConnected ? origin : document.body,
+            null,
+          );
+        });
+        return;
+      }
+      if (item.run) return item.run({ note, db, act });
+      if (item.insert !== undefined) return dispatchEditorEvent('apply-text', { text: item.insert });
+      if (item.source === '#') return dispatchEditorEvent('go-to', { anchor: item.anchor });
+      if (item.source === 'h') return prefs({ theme: item.theme });
+      if (item.source === 'b') {
+        if (e?.shiftKey && target) return bulk({ bookId: item.key });
+        return e?.metaKey || e?.ctrlKey ? openNotebook(item.key) : choose('book:' + item.key);
+      }
+      if (item.source === 't') {
+        if (e?.shiftKey && target) return bulk({ addTagIds: [item.key] });
+        if (e?.metaKey || e?.ctrlKey) {
+          const tag = db.tags.find((t) => t.id === item.key);
+          if (tag)
+            setQuery((q) => (q + ' tag:"' + tag.name.replace(/["\\]/g, (ch) => '\\' + ch) + '"').trim());
+          return;
+        }
+        return choose('tag:' + item.key);
+      }
+      return act(item.key);
+    },
+  };
+}

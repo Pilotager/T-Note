@@ -1,0 +1,52 @@
+{
+  "name": "t-note",
+  "productName": "T-Note",
+  "version": "0.1.0",
+  "description": "Local-first Markdown notebooks for macOS",
+  "private": true,
+  "type": "module",
+  "main": "build/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "start": "npm run build && electron .",
+    "package:mac": "npm run build && node scripts/package.cjs",
+    "test": "node --test tests/unit/*.test.cjs",
+    "test:mac": "npm run build && npm run test:desktop-flows",
+    "test:desktop-flows": "node tests/e2e/macos-flow.cjs && node tests/e2e/mac-shortcuts.cjs && node tests/e2e/editor-keymap.cjs && node tests/e2e/vim-parity.cjs && node tests/e2e/workspace-motion.cjs && node tests/e2e/macos-language.cjs && node tests/e2e/mac-glass.cjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.18.0",
+    "@codemirror/commands": "^6.8.0",
+    "@codemirror/lang-markdown": "^6.3.0",
+    "@codemirror/language": "^6.10.0",
+    "@codemirror/search": "^6.5.0",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.36.0",
+    "@lezer/highlight": "^1.2.0",
+    "@replit/codemirror-vim": "^6.4.0",
+    "@susisu/mte-kernel": "2.1.1",
+    "diff": "^8.0.4",
+    "highlight.js": "^11.11.1",
+    "json5": "2.2.3",
+    "katex": "^0.16.22",
+    "lucide-react": "0.468.0",
+    "markdown-it": "^14.1.0",
+    "markdown-it-emoji": "^3.1.0",
+    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-sub": "^2.0.0",
+    "markdown-it-sup": "^2.0.0",
+    "mermaid": "^11.7.0",
+    "motion": "15.0.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "turndown": "^7.2.0",
+    "turndown-plugin-gfm": "^1.0.2",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.0.0",
+    "electron": "44.11.4",
+    "esbuild": "^0.28.0",
+    "playwright-core": "^1.59.0"
+  }
+}
