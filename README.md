@@ -149,11 +149,11 @@ npm test
 # 运行 Electron 桌面端 E2E 测试
 npm run test:mac
 
-# 打包通用 macOS 应用（Apple Silicon + Intel）
+# 打包通用 macOS DMG 安装包（Apple Silicon + Intel）
 npm run package:mac
 ```
 
-`npm run package:mac` 会生成通用架构并经本机 ad-hoc 签名的 `dist/T-Note-darwin-universal/T-Note.app`。开发或测试时可通过环境变量 `T_NOTE_USER_DATA=/abs/path` 指定独立的数据目录。
+`npm run package:mac` 会生成通用架构并经本机 ad-hoc 签名的 `dist/T-Note-darwin-universal/T-Note.app`，以及可直接拖拽到「应用程序」安装的 `dist/T-Note-<version>-universal.dmg`。开发或测试时可通过环境变量 `T_NOTE_USER_DATA=/abs/path` 指定独立的数据目录。
 
 ---
 

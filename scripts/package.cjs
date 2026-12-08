@@ -2,9 +2,49 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
+
+function createDmg({ application, productName, version, outDir, iconPath }) {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-dmg-'));
+  const dmgPath = path.join(outDir, `${productName}-${version}-universal.dmg`);
+  try {
+    execFileSync('/usr/bin/ditto', [application, path.join(staging, `${productName}.app`)], { stdio: 'pipe' });
+    fs.symlinkSync('/Applications', path.join(staging, 'Applications'));
+    if (iconPath && fs.existsSync(iconPath)) {
+      fs.copyFileSync(iconPath, path.join(staging, '.VolumeIcon.icns'));
+      try {
+        execFileSync('/usr/bin/SetFile', ['-a', 'C', staging], { stdio: 'pipe' });
+      } catch {}
+    }
+    fs.rmSync(dmgPath, { force: true });
+    execFileSync(
+      '/usr/bin/hdiutil',
+      [
+        'create',
+        '-volname',
+        productName,
+        '-srcfolder',
+        staging,
+        '-ov',
+        '-format',
+        'UDZO',
+        '-imagekey',
+        'zlib-level=9',
+        dmgPath,
+      ],
+      { stdio: 'pipe' },
+    );
+    execFileSync('/usr/bin/hdiutil', ['verify', dmgPath], { stdio: 'pipe' });
+    return dmgPath;
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const { packager } = await import('@electron/packager');
   const source = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-package-'));
+  const outDir = path.resolve('dist');
+  const iconPath = path.resolve('assets/T-Note.icns');
   try {
     fs.cpSync('build', path.join(source, 'build'), { recursive: true });
     const { name, productName, version, description, main } = require('../package.json');
@@ -20,11 +60,11 @@ async function main() {
       electronVersion: require('electron/package.json').version,
       platform: 'darwin',
       arch: 'universal',
-      out: path.resolve('dist'),
+      out: outDir,
       overwrite: true,
       asar: true,
       prune: false,
-      icon: path.resolve('assets/T-Note.icns'),
+      icon: iconPath,
       extendInfo: {
         CFBundleURLTypes: [{ CFBundleURLName: 'T-Note Note', CFBundleURLSchemes: ['t-note'] }],
         NSHighResolutionCapable: true,
@@ -36,7 +76,8 @@ async function main() {
       const application = path.join(dir, productName + '.app');
       execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', application], { stdio: 'pipe' });
       execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', application]);
-      console.log(application);
+      const dmgPath = createDmg({ application, productName, version, outDir, iconPath });
+      console.log(dmgPath);
     }
   } finally {
     fs.rmSync(source, { recursive: true, force: true });
