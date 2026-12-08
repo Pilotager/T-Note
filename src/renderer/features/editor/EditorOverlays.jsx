@@ -37,7 +37,6 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
       ['Move to Notebook…', 'move', 'core:move-to-notebook', 'global'],
       ['Duplicate Note', 'duplicate'],
       [note.pinned ? 'Unpin Note' : 'Pin to Top', 'pin'],
-      ['Choose a Template…', 'templates', 'core:choose-template', 'document'],
     ],
     [
       ['Copy Note Link', 'copyLink'],

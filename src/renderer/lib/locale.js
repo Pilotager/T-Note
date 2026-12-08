@@ -37,17 +37,5 @@ export function commandLabel(id) {
   const label = id.split(':').at(-1).replaceAll('-', ' ');
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
-export function localizedTemplate(template) {
-  return {
-    ...template,
-    builtinName: template.name,
-    builtinCategory: template.category,
-    name: tr(template.name),
-    category: tr(template.category),
-    body: template.body
-      .replace(/^## (.+)$/gm, (_line, s) => '## ' + tr(s))
-      .replace(' - Daily Report"', ' - ' + tr('Daily Report') + '"'),
-  };
-}
 
 export const feedback = (message) => messages.diagnostic(current, message);

@@ -830,10 +830,6 @@ export default function Editor({
   }
 
   function followLink(href, linkText = '') {
-    if (href.startsWith('t-note://template/')) {
-      act('open', { template: true, id: decoded(href.slice('t-note://template/'.length)) });
-      return;
-    }
     const link = parseNoteLink(href);
     if (link) {
       if (link.id === currentId) {
@@ -1501,10 +1497,7 @@ export default function Editor({
         <div className="ed-source-pane" hidden={mode === 'preview'}>
           <div className="ed-cm" ref={host} />
           {!note.body && !readonly && (
-            <span className="ed-placeholder">
-              {tr('Write something, or')}{' '}
-              <button onClick={() => act('templates')}>{tr('choose a template')}</button>…
-            </span>
+            <span className="ed-placeholder">{tr('Write something…')}</span>
           )}
         </div>
         <div

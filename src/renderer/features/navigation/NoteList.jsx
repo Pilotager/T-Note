@@ -3,7 +3,6 @@ import { AnimatePresence } from 'motion/react';
 import {
   ArrowDown,
   ArrowUp,
-  ClipboardList,
   Filter,
   Notebook,
   PanelLeft,
@@ -53,13 +52,12 @@ export function NoteList({
   onGlobal,
   sort,
   context,
-  renderTemplates,
   activity = [],
 }) {
   const scrollRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(800);
-  const large = rows.length > 120 && scope !== 'templates';
+  const large = rows.length > 120;
   const rowHeight = scope.startsWith('book:') ? 82 : 100;
   const start = large ? Math.max(0, Math.min(rows.length - 1, Math.floor(scrollTop / rowHeight) - 6)) : 0;
   const end = large ? Math.min(rows.length, start + Math.ceil(height / rowHeight) + 13) : rows.length;
@@ -134,7 +132,7 @@ export function NoteList({
             layoutDependency={sidebar}
             className="scope-title-label"
           >
-            {scope.startsWith('book:') ? <Notebook /> : scope === 'templates' ? <ClipboardList /> : null}
+            {scope.startsWith('book:') ? <Notebook /> : null}
             <span>{scopeName}</span>
           </MotionSurface>
         </button>
@@ -142,7 +140,7 @@ export function NoteList({
           className="icon-button"
           aria-label={tr('New Note')}
           title={tr('New Note (⌘ N)')}
-          onClick={() => action(scope === 'templates' ? 'newTemplate' : 'newNote')}
+          onClick={() => action('newNote')}
         >
           <SquarePen />
         </button>
@@ -169,18 +167,15 @@ export function NoteList({
           </button>
         )}
       </div>
-      {scope !== 'templates' && (
-        <div className="sortbar">
-          <button className="sort-chip" onClick={(e) => context(e, { type: 'sort' })}>
-            {tr({ updatedAt: 'Date Updated', createdAt: 'Date Created', title: 'Title' }[sort.field])}{' '}
-            {sort.desc ? <ArrowDown /> : <ArrowUp />}
-          </button>
-        </div>
-      )}
+      <div className="sortbar">
+        <button className="sort-chip" onClick={(e) => context(e, { type: 'sort' })}>
+          {tr({ updatedAt: 'Date Updated', createdAt: 'Date Created', title: 'Title' }[sort.field])}{' '}
+          {sort.desc ? <ArrowDown /> : <ArrowUp />}
+        </button>
+      </div>
       <div
         className="note-scroll"
         data-row-height={large ? rowHeight : undefined}
-        data-templates={String(scope === 'templates')}
         tabIndex={0}
         ref={scrollRef}
         onScroll={large ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}
@@ -191,9 +186,7 @@ export function NoteList({
           mode="popLayout"
           key={JSON.stringify([scope, global, query, sort.field, sort.desc, large ? start : 0])}
         >
-          {scope === 'templates' ? (
-            renderTemplates()
-          ) : rows.length ? (
+          {rows.length ? (
             (() => {
               const now = new Date();
               return rows.slice(start, end).map((n, offset) => {

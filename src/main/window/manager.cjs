@@ -153,9 +153,8 @@ function createWindowManager({
   function routeNote(href, targetWindow) {
     try {
       const u = new URL(href);
-      if (u.protocol !== `${SCHEMES.app}:` || !['note', 'template'].includes(u.host)) return;
+      if (u.protocol !== `${SCHEMES.app}:` || u.host !== 'note') return;
       const args = {
-        template: u.host === 'template',
         id: decodeURIComponent(u.pathname.slice(1)),
         anchor: decodeURIComponent(u.hash.slice(1)),
       };

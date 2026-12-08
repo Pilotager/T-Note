@@ -164,8 +164,7 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
   }
   if (search) scored.sort((a, b) => b.score - a.score);
   const rows = scored.map((entry) => entry.item);
-  const scope =
-    title === 'Telescope' ? 'telescope' : title === 'Choose a Template' ? 'templatePicker' : 'notebookPicker';
+  const scope = title === 'Telescope' ? 'telescope' : 'notebookPicker';
   const control = useControlKeys((cmd, e) => {
     const move = moveIndex(cmd, index, rows.length);
     if (move !== null) {

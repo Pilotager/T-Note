@@ -134,7 +134,6 @@ function importJsonBackup(library, directory) {
     books: 0,
     tags: 0,
     attachments: 0,
-    templates: 0,
     duplicates: 0,
     skipped: 0,
     unresolved: 0,
@@ -149,8 +148,6 @@ function importJsonBackup(library, directory) {
     const existingNotes = new Set(snapshot.notes.map((n) => n.id));
     const existingBooks = new Set(snapshot.books.map((b) => b.id));
     const existingTags = new Map(snapshot.tags.map((t) => [t.id, t]));
-    const templateList = [...(snapshot.prefs.templates || [])];
-    const existingTemplates = new Set(templateList.map((t) => t.id));
     const oldMarker = Object.keys(snapshot.prefs).find(key => key.endsWith('SourceRecordsV1'));
     const saved = snapshot.prefs[marker] || snapshot.prefs[oldMarker] || {};
     const maps = { books: { ...saved.books }, tags: { ...saved.tags }, files: { ...saved.files } };
@@ -287,11 +284,7 @@ function importJsonBackup(library, directory) {
         id = raw.startsWith(type + ':') ? raw : type + ':' + raw;
       const suffix = m[3] || '';
       if (type === 'file' && maps.files[id]) return 't-note-asset://file/' + maps.files[id] + suffix;
-      if (
-        type === 'note' &&
-        (existingNotes.has(noteId(id)) ||
-          (validNotes.has(id) && validNotes.get(id).doc.bookId !== 'template'))
-      )
+      if (type === 'note' && (existingNotes.has(noteId(id)) || validNotes.has(id)))
         return 't-note://note/' + noteId(id) + suffix;
       unresolved('An internal link or attachment has no imported target. The original URL was retained.');
       return url;
@@ -299,7 +292,7 @@ function importJsonBackup(library, directory) {
     for (const [id, item] of validNotes) {
       const d = item.doc,
         stableId = noteId(id);
-      if (existingNotes.has(stableId) || existingTemplates.has(stableId)) {
+      if (existingNotes.has(stableId)) {
         stats.duplicates++;
         continue;
       }
@@ -308,19 +301,6 @@ function importJsonBackup(library, directory) {
       if (tagIds.length !== sourceTags.length) unresolved('One or more referenced tags were missing.');
       const status = statuses.has(d.status) ? d.status : 'none';
       const body = rewriteLinks(d.body, remap);
-      if (d.bookId === 'template') {
-        templateList.push({
-          id: stableId,
-          name: d.title || 'Untitled',
-          category: 'Custom',
-          body,
-          status,
-          tags: tagIds.map((k) => existingTags.get(k).name),
-        });
-        existingTemplates.add(stableId);
-        stats.templates++;
-        continue;
-      }
       const mapped = maps.books[d.bookId];
       const trashed = d.bookId === 'trash',
         bookId = mapped && existingBooks.has(mapped) ? mapped : 'inbox';
@@ -347,7 +327,6 @@ function importJsonBackup(library, directory) {
       existingNotes.add(stableId);
       stats.notes++;
     }
-    if (stats.templates) library.command('prefs.set', { key: 'templates', value: templateList });
     if (JSON.stringify(maps) !== JSON.stringify(saved))
       library.command('prefs.set', { key: marker, value: maps });
     return stats;

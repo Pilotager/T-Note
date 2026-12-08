@@ -6,9 +6,8 @@ import { filterNotes } from '../../lib/catalog';
 import { dispatchEditorEvent, onPluginsChanged } from '../../lib/events';
 import { disposeAllPlugins, syncPluginRuntime } from '../../lib/plugin-runtime';
 import { catalog as bindingCatalog, installKeyRouter } from '../../lib/key-router';
-import { bookName, feedback, getLocale, localizedTemplate, tr } from '../../lib/locale';
+import { bookName, feedback, getLocale, tr } from '../../lib/locale';
 import { bookBranch, notebookPath } from '../../lib/notebooks';
-import { builtinTemplates, expandTemplate } from '../../lib/templates';
 import { dispatchWorkspaceKey } from '../../lib/workspace-commands';
 import { Fields, Picker } from '../../components/Dialogs';
 import { MotionSurface, useReducedWorkspaceMotion, workspaceSpring } from '../../components/MotionSurfaces';
@@ -26,7 +25,7 @@ const initial = savedLayout();
 export default function WorkspaceApp() {
   const [db, setDB] = useState(initDB);
   const [ready, setReady] = useState(false);
-  const [scope, setScope] = useState(initial.scope || 'all');
+  const [scope, setScope] = useState(initial.scope && initial.scope !== 'templates' ? initial.scope : 'all');
   const [workspace, setWorkspace] = useState(initial.workspace || null);
   const [id, setId] = useState(initial.id || null);
   const [selected, setSelected] = useState([]);
@@ -41,7 +40,6 @@ export default function WorkspaceApp() {
   const [modal, setModal] = useState(null);
   const [menu, setMenu] = useState(null);
   const [notice, setNotice] = useState('');
-  const [templateId, setTemplateId] = useState(null);
   const [plugins, setPlugins] = useState([]);
   const [syncLabel, setSyncLabel] = useState('');
   const [activity, setActivity] = useState([]);
@@ -60,11 +58,6 @@ export default function WorkspaceApp() {
   const shortcutState = useRef(null);
 
   const note = db.notes.find((n) => n.id === id);
-  const locale = getLocale();
-  const templates = useMemo(
-    () => [...builtinTemplates.map(localizedTemplate), ...(db.prefs.templates || [])],
-    [locale, db.prefs.templates],
-  );
   const theme = db.prefs.theme || 'kanagawa';
   const actualTheme = theme === 'system' ? (osDark ? 'dark' : 'light') : theme;
 
@@ -104,13 +97,11 @@ export default function WorkspaceApp() {
       ? tr('All Notes')
       : scope === 'trash'
         ? tr('Trash')
-        : scope === 'templates'
-          ? tr('Note Templates')
-          : scope.startsWith('book:')
-            ? bookName(db.books.find((b) => b.id === scope.slice(5)))
-            : scope.startsWith('tag:')
-              ? db.tags.find((t) => t.id === scope.slice(4))?.name
-              : tr(statuses[scope.slice(7)]);
+        : scope.startsWith('book:')
+          ? bookName(db.books.find((b) => b.id === scope.slice(5)))
+          : scope.startsWith('tag:')
+            ? db.tags.find((t) => t.id === scope.slice(4))?.name
+            : tr(statuses[scope.slice(7)]);
 
   current.current = { id, selected, db, rows, scope };
 
@@ -228,7 +219,7 @@ export default function WorkspaceApp() {
   }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort]);
 
   useEffect(() => {
-    if (!ready || scope === 'templates') return;
+    if (!ready) return;
     if (!rows.some((n) => n.id === id)) {
       setId(rows[0]?.id || null);
       setSelected([]);
@@ -306,7 +297,7 @@ export default function WorkspaceApp() {
       return;
     }
     if (remember) track(target);
-    if (!current.current.rows.some((entry) => entry.id === target) || scope === 'templates') {
+    if (!current.current.rows.some((entry) => entry.id === target)) {
       setScope(n.trashed ? 'trash' : 'book:' + n.bookId);
       setWorkspace(null);
       setGlobal(false);
@@ -367,7 +358,6 @@ export default function WorkspaceApp() {
       ...extra,
     });
     if (
-      scope === 'templates' ||
       scope === 'trash' ||
       (scope.startsWith('book:') && scope.slice(5) !== n.bookId)
     )
@@ -422,36 +412,6 @@ export default function WorkspaceApp() {
       (item) => fn(item.value),
     );
 
-  async function applyTemplate(t) {
-    const builtin = builtinTemplates.find((item) => item.id === t.id);
-    const x = expandTemplate(builtin ? localizedTemplate(builtin) : t, new Date());
-    const tagIds = [];
-    for (const name of x.tags || []) {
-      const tag = await fold.command('tag.create', { name });
-      tagIds.push(tag.id);
-    }
-    const book = db.books.find((b) => b.name === x.book || b.id === x.book);
-    if (note && !note.title && !note.body && scope !== 'templates') {
-      await command('note.update', {
-        id: note.id,
-        title: x.title || '',
-        body: x.body,
-        tagIds: [...new Set([...note.tagIds, ...tagIds])],
-        ...(x.status ? { status: x.status } : {}),
-        ...(book ? { bookId: book.id } : {}),
-      });
-      setModal(null);
-      return;
-    }
-    await newNote({
-      title: x.title || '',
-      body: x.body,
-      ...(x.status ? { status: x.status } : {}),
-      tagIds,
-      ...(book ? { bookId: book.id } : {}),
-    });
-  }
-
   const shortcutSignature = JSON.stringify([
     db.prefs.keybindings,
     db.prefs.shortcutOverrides,
@@ -471,8 +431,6 @@ export default function WorkspaceApp() {
       scope,
       global,
       query,
-      templates,
-      templateId,
       plugins,
       activity,
       keyRows,
@@ -484,7 +442,6 @@ export default function WorkspaceApp() {
       setFocus,
       setMode,
       setModal,
-      setTemplateId,
       setQuery,
       setShowGuide,
       reload,
@@ -503,7 +460,6 @@ export default function WorkspaceApp() {
       chooseItem,
       form,
       pickSimple,
-      applyTemplate,
       act,
     });
   }
@@ -523,7 +479,7 @@ export default function WorkspaceApp() {
         workspace,
         bookParent: db.books.find((b) => b.id === workspace)?.parentId,
         selectAll: () => {
-          if (scope !== 'templates') setSelected(rows.map((n) => n.id));
+          setSelected(rows.map((n) => n.id));
         },
         closeSearch: () => {
           setQuery('');
@@ -542,33 +498,6 @@ export default function WorkspaceApp() {
 
   const showRail = sidebar && !focus;
   const showList = !focus;
-  const template = templates.find((t) => t.id === templateId) || templates[0];
-
-  function templateRows() {
-    let last = '';
-    return templates
-      .filter((t) => (t.name + ' ' + t.body).toLowerCase().includes(query.toLowerCase()))
-      .map((t) => {
-        const category = t.category !== last ? t.category : '';
-        last = t.category;
-        return (
-          <React.Fragment key={t.id}>
-            {category && (
-              <div className="pin-strip">{category === 'My Templates' ? tr('My Templates') : category}</div>
-            )}
-            <button
-              data-template-id={t.id}
-              data-official-template={String(!(db.prefs.templates || []).some((row) => row.id === t.id))}
-              className={'note-row ' + (t.id === template?.id ? 'selected' : '')}
-              onClick={() => setTemplateId(t.id)}
-            >
-              <strong>{t.name}</strong>
-              <div className="excerpt">{t.body.slice(0, 150)}</div>
-            </button>
-          </React.Fragment>
-        );
-      });
-  }
 
   async function addImage(file) {
     const data = new Uint8Array(await file.arrayBuffer());
@@ -663,7 +592,6 @@ export default function WorkspaceApp() {
                 sort={sort}
                 context={context}
                 activity={activity}
-                renderTemplates={templateRows}
               />
               <div
                 className="resize-handle"
@@ -678,58 +606,7 @@ export default function WorkspaceApp() {
             layout={reduceMotion ? false : 'position'}
             layoutDependency={paneLayout}
           >
-            {scope === 'templates' && template ? (
-              <div className="template-work">
-                <Editor
-                  {...editorProps}
-                  readOnly
-                  note={{
-                    id: 'template-' + template.id,
-                    title: template.name,
-                    body: template.body,
-                    tagIds: [],
-                    status: 'none',
-                  }}
-                  onEdit={() => {}}
-                  onAction={(k, p) =>
-                    ['newNote', 'templates'].includes(k)
-                      ? applyTemplate(template).catch(fail)
-                      : actions.current(k, p)
-                  }
-                />
-                <footer className="template-actions">
-                  <span>{template.category === 'My Templates' ? tr('My Templates') : template.category}</span>
-                  <button
-                    onClick={() =>
-                      (db.prefs.templates || []).some((t) => t.id === template.id)
-                        ? act('editTemplate', { id: template.id })
-                        : form(
-                            'Customize Template',
-                            [
-                              { key: 'name', label: 'Template name', value: template.name, required: true },
-                              {
-                                key: 'body',
-                                label: 'Markdown template',
-                                multiline: true,
-                                value: template.body,
-                              },
-                            ],
-                            async (v) => {
-                              const t = { ...v, id: crypto.randomUUID(), category: 'My Templates' };
-                              await prefs({ templates: [...(db.prefs.templates || []), t] });
-                              setTemplateId(t.id);
-                            },
-                          )
-                    }
-                  >
-                    {tr('Customize…')}
-                  </button>
-                  <button className="primary" onClick={() => applyTemplate(template).catch(fail)}>
-                    {tr('Use Template')}
-                  </button>
-                </footer>
-              </div>
-            ) : selected.length > 1 || note?.trashed ? (
+            {selected.length > 1 || note?.trashed ? (
               <section className="selection-tools">
                 <div className="macbar" />
                 <ClipboardList size={29} />

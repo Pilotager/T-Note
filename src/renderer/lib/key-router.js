@@ -29,11 +29,8 @@ export function focusScopes(el) {
   else if (el.closest('.ed-tag')) scopes.push('tagList');
   else if (el.closest('.ed-ai textarea,.ed-ai input')) scopes.push('ai');
   else if (el.id === 'note-search') scopes.push('filter');
-  else if (el.closest('.note-scroll')) {
-    if (el.closest('[data-official-template="true"]')) scopes.push('officialTemplate');
-    if (el.closest('[data-templates="true"]')) scopes.push('templateList');
-    scopes.push('list');
-  } else if (el.closest('.rail-scroll'))
+  else if (el.closest('.note-scroll')) scopes.push('list');
+  else if (el.closest('.rail-scroll'))
     scopes.push(el.closest('.rail-scroll').querySelector('.workspace-heading') ? 'workspace' : 'sidebar');
   if (el.matches('input,textarea,[contenteditable=true]') && !el.closest('.cm-scroller'))
     scopes.push('native');
@@ -50,11 +47,9 @@ function exactBinding(rows, sequence) {
   const blocked = new Set();
   for (const row of rows) {
     if (row.sequence !== sequence) continue;
-    const node = ['officialTemplate', 'templateList', 'list'].includes(row.scope)
-      ? 'list'
-      : ['completion', 'suggestion', 'table', 'selection', 'text'].includes(row.scope)
-        ? 'text'
-        : row.scope;
+    const node = ['completion', 'suggestion', 'table', 'selection', 'text'].includes(row.scope)
+      ? 'text'
+      : row.scope;
     if (blocked.has(node)) continue;
     if (row.command === 'unset!') {
       blocked.add(node);

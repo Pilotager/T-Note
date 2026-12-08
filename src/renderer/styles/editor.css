@@ -480,11 +480,6 @@
   color: var(--ed-muted);
   font: 13px/1.65 var(--ed-mono);
 }
-.ed-placeholder button {
-  pointer-events: auto;
-  text-decoration: underline !important;
-  padding: 0 !important;
-}
 .ed-preview-scroll {
   overflow: auto;
   scroll-padding: 10px;

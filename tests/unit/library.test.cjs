@@ -19,7 +19,7 @@ function fixture(t) {
   };
   return { root, lib, folder };
 }
-test('a previous profile and its backup keep note links, attachments, templates and code examples', (t) => {
+test('a previous profile and its backup keep note links, attachments and code examples', (t) => {
   const { root, lib } = fixture(t);
   const { resolveProfile } = require('../../src/main/storage/profile.cjs');
   const dir = path.join(root, 'SampleNote');
@@ -29,7 +29,6 @@ test('a previous profile and its backup keep note links, attachments, templates 
   const expected = '[next](t-note://note/next) ![pic](t-note-asset://file/abc)\n' +
     't-note://note/next#L2 and `samplenote://note/keep`';
   previous.command('note.create', { body });
-  previous.command('prefs.set', { key: 'templates', value: [{ body }] });
   const backup = previous.dump();
   previous.close();
   const profile = resolveProfile(root);
@@ -39,7 +38,6 @@ test('a previous profile and its backup keep note links, attachments, templates 
   assert.equal(reopened.load().notes[0].body, expected);
   lib.restore({ ...backup, format: 'samplenote-library' });
   assert.equal(lib.load().notes[0].body, expected);
-  assert.equal(lib.load().prefs.templates[0].body, expected);
 });
 
 test('writes, bulk operations and notebook moves are atomic', (t) => {

@@ -114,11 +114,6 @@ async function main() {
     async (id) => !(await window.fold.load()).notes.find((n) => n.id === id).trashed,
     saved.id,
   );
-  await page.locator('.railitem').filter({ hasText: 'Note Templates' }).click();
-  await page.getByRole('button', { name: 'Use Template', exact: true }).click();
-  await page.waitForFunction(
-    () => !!document.querySelector('.ed-title') && !document.querySelector('.template-work'),
-  );
   // A second window edits the same base revision. Both versions must survive.
   await page.evaluate((id) => window.fold.system('newWindow', { id }), saved.id);
   const second = await session
@@ -160,7 +155,7 @@ async function main() {
   assert.ok((await state()).notes.some((n) => n.id === saved.id && n.pinned && n.status === 'completed'));
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: native windows and menus, notebooks, editor, split view, tasks, search, pins, statuses, revisions, preferences, export, trash, templates, multi-window conflicts and relaunch.',
+    'PASS: native windows and menus, notebooks, editor, split view, tasks, search, pins, statuses, revisions, preferences, export, trash, multi-window conflicts and relaunch.',
   );
 }
 main()

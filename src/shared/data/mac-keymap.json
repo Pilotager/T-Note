@@ -71,9 +71,6 @@
       "enter": "editor:move-focus-to-next",
       "down": "editor:focus-and-go-doc-start"
     },
-    ".editor-layout": {
-      "cmd-t": "core:choose-template"
-    },
     ".cm-editor .cm-scroller": {
       "ctrl-shift-up": "editor:select-lines-upward",
       "ctrl-shift-down": "editor:select-lines-downward",
@@ -282,23 +279,10 @@
       "cmd-d": "core:duplicate-note",
       "/": "core:find-focus"
     },
-    ".query-context-mode-template .note-list-bar": {
-      "p": "unset!"
-    },
-    ".note-list-bar:has(.note-list-item-view.is-official-template.focused)": {
-      "m": "unset!",
-      "cmd-backspace": "unset!"
-    },
     ".note-list-search-bar input": {
       "enter": "core:focus-note-list-bar",
       "cmd-enter": "editor:focus",
       "escape": "core:find-clear"
-    },
-    ".editor-template-picker input": {
-      "up": "core:select-prev-item",
-      "down": "core:select-next-item",
-      "enter": "core:submit",
-      "escape": "core:cancel"
     },
     ".notebook-list-bar input": {
       "up": "core:select-prev-item",

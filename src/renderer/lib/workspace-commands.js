@@ -9,7 +9,6 @@ export const shellActions = {
   'core:copy-note-link': 'copyLink',
   'core:copy-note-uri': 'copyURI',
   'core:move-to-notebook': 'move',
-  'core:choose-template': 'templates',
   'core:toggle-telescope': 'telescope',
   'core:show-editor-action-menu': 'actions',
   'core:navigate-back': 'back',

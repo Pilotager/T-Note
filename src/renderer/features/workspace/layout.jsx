@@ -7,7 +7,6 @@ export const initDB = { notes: [], books: [], tags: [], prefs: {} };
 export const commandCatalog = [
   ['newNote', 'New Note', '⌘ N'],
   ['newBook', 'New Notebook…'],
-  ['templates', 'Choose a Template…', '⌘ T'],
   ['globalSearch', 'Search All Notes…', '⌘ ⌥ ⇧ F'],
   ['filter', 'Filter Current List…'],
   ['sidebar', 'Toggle Sidebar', '⌘ /'],

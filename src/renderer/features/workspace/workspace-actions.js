@@ -7,52 +7,6 @@ import { statuses } from '../navigation';
 import { focusListNote } from './layout';
 import { buildTelescopeModal } from './telescope';
 
-const TEMPLATE_LIST_ACTIONS = [
-  'pin',
-  'duplicate',
-  'copyURI',
-  'copyLink',
-  'newWindow',
-  'move',
-  'trash',
-  'changeStatus',
-];
-
-async function runTemplateListAction(name, p, ctx) {
-  const { db, templates, templateId, setTemplateId, prefs, command, pickSimple, locateBooks } = ctx;
-  const t = templates.find((item) => item.id === templateId) || templates[0];
-  if (!t) return;
-  const custom = db.prefs.templates || [];
-  const owned = custom.some((item) => item.id === t.id);
-  if (name === 'copyURI' || name === 'copyLink') {
-    const url = 't-note://template/' + encodeURIComponent(t.id);
-    return fold.system('copy', { text: name === 'copyURI' ? url : '[' + t.name + '](' + url + ')' });
-  }
-  if (name === 'newWindow') return fold.system('newWindow', { id: t.id, template: true });
-  if (name === 'duplicate') {
-    const copy = { ...t, category: 'My Templates', id: crypto.randomUUID() };
-    await prefs({ templates: [...custom, copy] });
-    setTemplateId(copy.id);
-    return;
-  }
-  if (!owned) return;
-  if (name === 'move') {
-    pickSimple('Move to Notebook', locateBooks(), async (bookId) => {
-      await command('template.detach', { id: t.id, bookId });
-      setTemplateId(null);
-    });
-    return;
-  }
-  if (name === 'trash') {
-    await command('template.detach', { id: t.id, trash: true });
-    setTemplateId(null);
-    return;
-  }
-  if (name === 'changeStatus') {
-    return prefs({ templates: custom.map((x) => (x.id === t.id ? { ...x, status: p.status } : x)) });
-  }
-}
-
 export async function runWorkspaceAction(name, p, ctx) {
   const {
     db,
@@ -63,8 +17,6 @@ export async function runWorkspaceAction(name, p, ctx) {
     scope,
     global,
     query,
-    templates,
-    templateId,
     plugins,
     activity,
     keyRows,
@@ -76,7 +28,6 @@ export async function runWorkspaceAction(name, p, ctx) {
     setFocus,
     setMode,
     setModal,
-    setTemplateId,
     setQuery,
     setShowGuide,
     reload,
@@ -95,7 +46,6 @@ export async function runWorkspaceAction(name, p, ctx) {
     chooseItem,
     form,
     pickSimple,
-    applyTemplate,
     act,
   } = ctx;
 
@@ -106,11 +56,6 @@ export async function runWorkspaceAction(name, p, ctx) {
   const target = db.notes.find((n) => n.id === (p.id || id));
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
-  // A template has its own identity; list shortcuts must never target the last open regular note.
-  if (scope === 'templates' && !p.id && TEMPLATE_LIST_ACTIONS.includes(name)) {
-    return runTemplateListAction(name, p, ctx);
-  }
-
   switch (name) {
     case 'workspace-command': {
       const routed = shortcutState.current.dispatch(p.command, null, document.activeElement, null);
@@ -120,21 +65,6 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'nextNote':
     case 'prevNote': {
       const delta = name === 'prevNote' ? -1 : 1;
-      if (scope === 'templates') {
-        const items = templates.filter((t) =>
-          (t.name + ' ' + t.body).toLowerCase().includes(query.toLowerCase()),
-        );
-        const i = items.findIndex((t) => t.id === (templateId || items[0]?.id));
-        const next = items[i + delta];
-        if (next) {
-          setTemplateId(next.id);
-          if (p.focusList)
-            requestAnimationFrame(() =>
-              document.querySelector('[data-template-id="' + CSS.escape(next.id) + '"]')?.focus(),
-            );
-        }
-        return;
-      }
       const index = rows.findIndex((n) => n.id === id);
       const next = rows[index + delta];
       if (!next) return;
@@ -229,11 +159,6 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'extractSelection':
       return dispatchEditorEvent('extract-selection');
     case 'open':
-      if (p.template) {
-        setTemplateId(p.id);
-        choose('templates');
-        return;
-      }
       return reveal(p.id, p.anchor);
     case 'back':
       return crossHistory(-1);
@@ -493,44 +418,6 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     case 'newWindow':
       return fold.system('newWindow', { id: p.id || id });
-    case 'newTemplate':
-    case 'editTemplate': {
-      const old = name === 'editTemplate' ? templates.find((x) => x.id === p.id) : null;
-      form(
-        old ? 'Edit Template' : 'New Template',
-        [
-          { key: 'name', label: 'Template name', value: old?.name || '', required: true },
-          {
-            key: 'body',
-            label: 'Markdown template',
-            multiline: true,
-            value: old?.body || target?.body || '',
-          },
-        ],
-        async (v) => {
-          const list = db.prefs.templates || [];
-          const item = { ...v, id: old?.id || crypto.randomUUID(), category: 'My Templates' };
-          await prefs({ templates: [...list.filter((x) => x.id !== item.id), item] });
-          setTemplateId(item.id);
-          choose('templates');
-        },
-      );
-      return;
-    }
-    case 'templates':
-      chooseItem(
-        'Choose a Template',
-        templates.map((t) => ({
-          key: t.id,
-          label: t.name,
-          detail: t.category,
-          labelKey: t.id.startsWith('builtin-') ? t.builtinName : undefined,
-          detailKey: t.id.startsWith('builtin-') ? t.builtinCategory : undefined,
-          template: t,
-        })),
-        (r) => applyTemplate(r.template),
-      );
-      return;
     case 'telescope':
       setModal(
         buildTelescopeModal({

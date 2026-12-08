@@ -4,7 +4,6 @@ import {
   BookOpen,
   ChevronRight,
   CirclePlus,
-  ClipboardList,
   Cloud,
   Command,
   Search,
@@ -223,7 +222,6 @@ export function Rail({
                 </button>
               )}
               {row('all', 'All Notes', <SquareMenu />, notes.length)}
-              {!workspace && row('templates', 'Note Templates', <ClipboardList />)}
               {heading(
                 'books',
                 'Notebooks',

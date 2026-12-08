@@ -79,7 +79,7 @@ function rewriteLinks(markdown, rewrite, { bareLinks = false } = {}) {
       };
       // Inline code is one token here, so links in a code span are left alone.
       return line.replace(
-        /(`+)([^\n]*?)\1|(!?\[[^\]\n]*(?:\\\][^\]\n]*)*\]\(\s*)(<[^>\n]+>|(?:[^\s()\\]+|\\.|\([^()\n]*\))+)|^( {0,3}\[[^\]\n]+\]:\s*)(<[^>\n]+>|\S+)|(\b[a-z][a-z0-9+.-]*:\/\/(?:note[/:]|template\/|file[/:])[^\s<>()]+)/gi,
+        /(`+)([^\n]*?)\1|(!?\[[^\]\n]*(?:\\\][^\]\n]*)*\]\(\s*)(<[^>\n]+>|(?:[^\s()\\]+|\\.|\([^()\n]*\))+)|^( {0,3}\[[^\]\n]+\]:\s*)(<[^>\n]+>|\S+)|(\b[a-z][a-z0-9+.-]*:\/\/(?:note[/:]|file[/:])[^\s<>()]+)/gi,
         (all, ticks, _code, prefix, url, ref, refurl, bare) => {
           if (bare) return bareLinks ? rewrite(bare, false) : bare;
           if (ticks) return all;

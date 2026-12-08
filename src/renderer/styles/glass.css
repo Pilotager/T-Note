@@ -556,11 +556,6 @@
     padding: 8px 24px 36px;
   }
 
-  .template-actions {
-    border-top: 1px solid var(--glass-hairline);
-    background: var(--glass-paper-bg);
-  }
-
   /* ---- Native Preferences window (System Settings / Raycast style) ---- */
   .fp-native .fp-window {
     --fp-nav-w: 164px;

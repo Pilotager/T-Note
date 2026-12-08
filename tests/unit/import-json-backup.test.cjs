@@ -25,7 +25,7 @@ function fixture(t) {
   }
   return { lib, dir, data, write };
 }
-test('JSON backup import preserves hierarchy, metadata, images, anchored cross-links, trash and custom templates', (t) => {
+test('JSON backup import preserves hierarchy, metadata, images, anchored cross-links and trash', (t) => {
   const { lib, dir, data, write } = fixture(t);
   write('book', 'a', { _id: 'book:child', name: 'Client', parentBookId: 'book:parent', order: 2 });
   write('book', 'b', { _id: 'book:parent', name: 'Project', order: 1 });
@@ -62,7 +62,6 @@ test('JSON backup import preserves hierarchy, metadata, images, anchored cross-l
   });
   write('note', 'b', { ...note, _id: 'note:beta', title: 'Next' });
   write('note', 'c', { ...note, _id: 'note:trash', title: 'Deleted task', bookId: 'trash' });
-  write('note', 'd', { ...note, _id: 'note:t', title: 'Daily', bookId: 'template' });
   write('', 'config', { _id: 'config', version: '6.4' });
   write('note', 'bad', '{not json}');
   const result = importJsonBackup(lib, dir);
@@ -71,12 +70,11 @@ test('JSON backup import preserves hierarchy, metadata, images, anchored cross-l
       result.books,
       result.tags,
       result.notes,
-      result.templates,
       result.attachments,
       result.duplicates,
       result.skipped,
     ],
-    [2, 1, 3, 1, 1, 0, 2],
+    [2, 1, 3, 1, 0, 2],
   );
   const s = lib.load(),
     a = s.notes.find((n) => n.title === 'Task'),
@@ -96,13 +94,11 @@ test('JSON backup import preserves hierarchy, metadata, images, anchored cross-l
   const asset = a.body.match(/t-note-asset:\/\/file\/([a-f0-9]{64})/)[1];
   assert.deepEqual(lib.attachment(asset).data, bytes);
   assert.equal(s.notes.find((n) => n.title === 'Deleted task').trashed, true);
-  assert.equal(s.prefs.templates[0].category, 'Custom');
-  assert.deepEqual(s.prefs.templates[0].tags, ['Bug']);
   lib.command('note.update', { id: a.id, title: 'My personal edits' });
   const again = importJsonBackup(lib, data);
   assert.deepEqual(
-    [again.notes, again.books, again.tags, again.attachments, again.templates, again.duplicates],
-    [0, 0, 0, 0, 0, 8],
+    [again.notes, again.books, again.tags, again.attachments, again.duplicates],
+    [0, 0, 0, 0, 7],
   );
   assert.equal(lib.load().notes.find((n) => n.id === a.id).title, 'My personal edits');
 });

@@ -246,7 +246,7 @@ export function linkAtCursor(state) {
     const end = start + m[0].length;
     if (offset >= start && offset <= end) {
       const url = m[2] || m[3] || '';
-      if (/^(?:https?:|mailto:|#|t-note:\/\/(?:note[/:]|template\/))/i.test(url)) {
+      if (/^(?:https?:|mailto:|#|t-note:\/\/note[/:])/i.test(url)) {
         return {
           from: line.from + start,
           to: line.from + end,

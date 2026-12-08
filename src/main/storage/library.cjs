@@ -21,17 +21,12 @@ function requiredName(value) {
 function translateNoteLinks(record, source, target = 't-note') {
   if (!source || source === target || !record?.body?.includes(source)) return record;
   const body = rewriteLinks(record.body, (url) => {
-    if (url.startsWith(source + '://note/') || url.startsWith(source + '://note:') || url.startsWith(source + '://template/'))
+    if (url.startsWith(source + '://note/') || url.startsWith(source + '://note:'))
       return target + url.slice(source.length);
     if (url.startsWith(source + '-asset://file/')) return target + url.slice(source.length);
     return url;
   }, { bareLinks: true });
   return { ...record, body };
-}
-
-function currentPrefs(prefs, source) {
-  if (Array.isArray(prefs.templates)) prefs.templates = prefs.templates.map(item => translateNoteLinks(item, source));
-  return prefs;
 }
 
 function openLibrary(directory, profileName = 'T-Note') {
@@ -237,7 +232,7 @@ function openLibrary(directory, profileName = 'T-Note') {
         .all()
         .map((p) => [p.key, JSON.parse(p.value)]),
     );
-    return { notes, books, tags, prefs: currentPrefs(prefs, profileScheme) };
+    return { notes, books, tags, prefs };
   }
   function validStatus(value) {
     if (!STATUS.has(value)) throw new Error('Unknown note status.');
@@ -652,7 +647,7 @@ function openLibrary(directory, profileName = 'T-Note') {
           JSON.stringify(translateNoteLinks(r.snapshot, source)),
         );
       }
-      for (const [key, value] of Object.entries(currentPrefs({ ...data.prefs }, source)))
+      for (const [key, value] of Object.entries({ ...data.prefs }))
         sql('INSERT INTO prefs(key,value) VALUES(?,?)').run(key, JSON.stringify(value));
     });
     return load();

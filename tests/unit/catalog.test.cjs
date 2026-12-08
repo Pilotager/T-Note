@@ -22,24 +22,6 @@ test('range search combines notebook paths, quoted phrases, exclusions and tags'
   assert.deepEqual(filterNotes(notes, 'title:"case b"', books, tags), [notes[1]]);
   assert.equal(filterNotes(notes, '', books, tags), notes);
 });
-
-test('template metadata, custom date, UUID and author-only instructions', async () => {
-  const { expandTemplate, builtinTemplates } = await import('../../src/renderer/lib/templates.js');
-  assert.ok(new Set(builtinTemplates.map((t) => t.category)).size === 8);
-  const template = {
-    name: '日记',
-    tags: ['alpha'],
-    body: "---\nother: keep\n_template:\n  title: \"{{ 'now' | date: '%Y-%m-%d %H:%M' }}\"\n  tags: [alpha, beta]\n  notebook: Journal\n  status: onHold\n---\n\n> # !Instructions\n> Internal text\n\n## {% uuid %}",
-  };
-  const n = expandTemplate(template, new Date(2024, 10, 9, 3, 2));
-  assert.equal(n.title, '2024-11-09 03:02');
-  assert.equal(n.book, 'Journal');
-  assert.deepEqual(n.tags, ['alpha', 'beta']);
-  assert.equal(n.status, 'onHold');
-  assert.match(n.body, /other: keep/);
-  assert.match(n.body, /## [a-f0-9-]{36}/);
-  assert.doesNotMatch(n.body, /Internal text|_template/);
-});
 test('Kindle import remembers passages and merges additional passages with user edits', async () => {
   const { parseClippings, saveHighlights } = await import('../../integrations/clipper/kindle.js');
   const raw =

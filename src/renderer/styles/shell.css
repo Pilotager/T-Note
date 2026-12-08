@@ -646,7 +646,6 @@ textarea:focus-visible,
   margin-top: 16px;
 }
 .fieldform footer button,
-.template-header button,
 .selection-tools button,
 .rev-view button {
   border: 1px solid var(--line);
@@ -772,8 +771,7 @@ textarea:focus-visible,
   padding: 12px;
   overflow: auto;
 }
-.rev-view pre,
-.template-page pre {
+.rev-view pre {
   font:
     13px/1.7 ui-monospace,
     SFMono-Regular,
@@ -807,23 +805,6 @@ textarea:focus-visible,
 }
 .selection-tools button {
   margin: 2px;
-}
-.template-page {
-  height: 100%;
-  padding: 0 16px 25px;
-  overflow: auto;
-}
-.template-header {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.template-header h1 {
-  font-size: 20px;
-  flex: 1;
-}
-.template-page pre {
-  color: var(--dim);
 }
 .stats {
   padding: 0 16px 15px;
@@ -864,36 +845,6 @@ textarea:focus-visible,
 }
 .agent-status small {
   margin-left: auto;
-}
-.template-work {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-.template-work > .fold-editor {
-  flex: 1;
-  min-height: 0;
-  height: 0;
-}
-.template-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  border-top: 1px solid var(--line);
-  padding: 6px 10px;
-}
-.template-actions > span {
-  font-size: 12px;
-  color: var(--muted);
-  margin-right: auto;
-}
-.template-actions button {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 3px 8px;
-  font-size: 12px;
 }
 body:has(.print-note),
 body:has(.print-note) #root,

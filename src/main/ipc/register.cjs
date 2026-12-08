@@ -3,7 +3,6 @@
 const { nativeImage } = require('electron');
 const { CHANNELS } = require('../../shared/ipc.cjs');
 const { choices: languageChoices, diagnostic } = require('../../shared/locale.cjs');
-const { detachTemplate, finalizeTrash } = require('../storage/template-actions.cjs');
 const { runNativeKey } = require('../input/macos-keycommands.cjs');
 const { isTrustedEvent } = require('../window/protocol.cjs');
 const { handleFileAction } = require('./file-handlers.cjs');
@@ -74,10 +73,6 @@ function registerIpcHandlers({
         );
         return true;
       });
-    } else if (name === 'template.detach') {
-      r = detachTemplate(lib, p);
-    } else if (['note.restore', 'note.delete'].includes(name)) {
-      r = finalizeTrash(lib, name, p);
     } else if (name === 'note.markRead') {
       r = lib.command('prefs.set', {
         key: 'agentUnread',
@@ -192,7 +187,7 @@ function registerIpcHandlers({
       return next;
     }
     if (name === 'newWindow') {
-      windowManager.createWindow(p.id ? 'open' : 'newNote', { id: p.id, template: !!p.template });
+      windowManager.createWindow(p.id ? 'open' : 'newNote', { id: p.id });
       return;
     }
     if (name === 'external') {
