@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ClipboardList } from 'lucide-react';
 import { fold } from '../../lib/bridge';
@@ -79,29 +79,43 @@ export default function WorkspaceApp() {
     return () => q.removeEventListener('change', fn);
   }, []);
 
-  const workspaceBooks = workspace ? bookBranch(db.books, workspace) : null;
-  const localRows = db.notes.filter((n) => {
-    if (!global && scope === 'trash') return n.trashed;
-    if (n.trashed) return false;
-    if (global) return true;
-    if (workspaceBooks && !workspaceBooks.has(n.bookId)) return false;
-    if (scope.startsWith('book:')) {
-      const key = scope.slice(5);
-      return collapsed[scope] ? bookBranch(db.books, key).has(n.bookId) : n.bookId === key;
-    }
-    if (scope.startsWith('tag:')) return n.tagIds.includes(scope.slice(4));
-    if (scope.startsWith('status:')) return n.status === scope.slice(7);
-    return true;
-  });
-  const rows = filterNotes(localRows, query, db.books, db.tags)
-    .slice()
-    .sort(
-      (a, b) =>
-        Number(b.pinned) - Number(a.pinned) ||
-        (typeof a[sort.field] === 'string'
-          ? a[sort.field].localeCompare(b[sort.field])
-          : a[sort.field] - b[sort.field]) * (sort.desc ? -1 : 1),
-    );
+  const deferredQuery = useDeferredValue(query);
+  const workspaceBooks = useMemo(
+    () => (workspace ? bookBranch(db.books, workspace) : null),
+    [workspace, db.books],
+  );
+  const localRows = useMemo(() => {
+    const scopeBranch =
+      !global && scope.startsWith('book:') && collapsed[scope]
+        ? bookBranch(db.books, scope.slice(5))
+        : null;
+    return db.notes.filter((n) => {
+      if (!global && scope === 'trash') return n.trashed;
+      if (n.trashed) return false;
+      if (global) return true;
+      if (workspaceBooks && !workspaceBooks.has(n.bookId)) return false;
+      if (scope.startsWith('book:')) {
+        const key = scope.slice(5);
+        return scopeBranch ? scopeBranch.has(n.bookId) : n.bookId === key;
+      }
+      if (scope.startsWith('tag:')) return n.tagIds.includes(scope.slice(4));
+      if (scope.startsWith('status:')) return n.status === scope.slice(7);
+      return true;
+    });
+  }, [db.notes, db.books, global, scope, workspaceBooks, collapsed]);
+  const rows = useMemo(
+    () =>
+      filterNotes(localRows, deferredQuery, db.books, db.tags)
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(b.pinned) - Number(a.pinned) ||
+            (typeof a[sort.field] === 'string'
+              ? a[sort.field].localeCompare(b[sort.field])
+              : a[sort.field] - b[sort.field]) * (sort.desc ? -1 : 1),
+        ),
+    [localRows, deferredQuery, db.books, db.tags, sort.field, sort.desc],
+  );
   const scopeName = global
     ? tr('Search')
     : scope === 'all'
@@ -174,6 +188,11 @@ export default function WorkspaceApp() {
               : [info.note, ...prev.notes];
             return { ...prev, notes: merged };
           });
+        } else if (
+          info?.type === 'settings' ||
+          (info?.type === 'agent' && ['read_note', 'get_attachment'].includes(info.action))
+        ) {
+          // Non-mutating service/agent events do not require a full library reload.
         } else {
           reload().catch(fail);
         }

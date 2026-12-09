@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   ArrowDown,
@@ -105,6 +105,154 @@ export function NoteList({
     return [...pieces, text.slice(last)];
   }
 
+  const tagById = useMemo(() => new Map(db.tags.map((t) => [t.id, t])), [db.tags]);
+  const latestActivityByNote = useMemo(() => {
+    const map = new Map();
+    for (const event of activity) {
+      if (
+        event.id &&
+        !map.has(event.id) &&
+        ['read_note', 'create_note', 'update_note', 'patch_note'].includes(event.action)
+      ) {
+        map.set(event.id, event);
+      }
+    }
+    return map;
+  }, [activity]);
+  const metricsCache = useRef(new WeakMap());
+  function noteMetrics(n) {
+    if (
+      typeof n.excerpt === 'string' &&
+      Number.isFinite(n.numOfTasks) &&
+      Number.isFinite(n.numOfCheckedTasks)
+    ) {
+      return { total: n.numOfTasks, checked: n.numOfCheckedTasks, excerpt: n.excerpt };
+    }
+    const cached = metricsCache.current.get(n);
+    if (cached) return cached;
+    const { total, checked } = countMarkdownTasks(n.body);
+    const excerpt = String(n.body || '')
+      .split('\n')
+      .filter((s) => s.trim())
+      .join(' ')
+      .slice(0, 250);
+    const computed = { total, checked, excerpt };
+    metricsCache.current.set(n, computed);
+    return computed;
+  }
+
+  const now = new Date();
+  const renderRow = (n, offset) => {
+    const i = start + offset;
+    const { total, checked, excerpt } = noteMetrics(n);
+    const section = !large ? sectionLabelForNote(n, sort.field, now) : '';
+    const prevSection = !large && i > 0 ? sectionLabelForNote(rows[i - 1], sort.field, now) : '';
+    const showSection = !large && !n.pinned && section && section !== prevSection;
+    const latest = latestActivityByNote.get(n.id);
+    const since = latest ? Date.now() - latest.time : Infinity;
+    const content = (
+      <>
+        {!large && n.pinned && (i === 0 || !rows[i - 1].pinned) && (
+          <div className="pin-strip">
+            <Pin size={11} /> {tr('Pinned')}
+          </div>
+        )}
+        {showSection && <div className="note-section-header">{section}</div>}
+        <button
+          className={'note-row ' + (selected.includes(n.id) || activeId === n.id ? 'selected' : '')}
+          data-note-id={n.id}
+          data-draft={n.isDraft ? 'true' : undefined}
+          style={large ? { height: rowHeight } : undefined}
+          aria-current={activeId === n.id ? 'page' : undefined}
+          draggable={!n.isDraft}
+          onDragStart={(e) => {
+            if (n.isDraft) return;
+            e.dataTransfer.setData(
+              'application/x-t-note-notes',
+              JSON.stringify(selected.includes(n.id) ? selected : [n.id]),
+            );
+            e.dataTransfer.setData(
+              'text/plain',
+              '[' + (n.title || 'Untitled') + '](t-note://note/' + n.id + ')',
+            );
+          }}
+          onClick={(e) => chooseNote(n.id, e)}
+          onContextMenu={(e) => {
+            if (n.isDraft) {
+              e.preventDefault();
+              return;
+            }
+            if (!selected.includes(n.id)) chooseNote(n.id, {});
+            context(e, { type: 'note', id: n.id });
+          }}
+        >
+          {since >= 0 && since < 1600 && (
+            <i
+              key={latest.action + latest.time}
+              aria-hidden="true"
+              className={'agent-flash ' + (latest.action === 'read_note' ? 'read' : 'write')}
+              style={{ animationDelay: -since + 'ms' }}
+            />
+          )}
+          {!scope.startsWith('book:') && (
+            <div className="note-book">
+              <Notebook />
+              {notebookPath(db.books, n.bookId)}
+            </div>
+          )}
+          <strong>
+            {db.prefs.agentUnread?.includes(n.id) && (
+              <i className="unread" title={tr('Updated by an agent')} />
+            )}
+            {n.status !== 'none' && <StateIcon status={n.status} />}
+            <span>{n.title ? highlight(n.title) : ''}</span>
+          </strong>
+          <div className="note-meta">
+            <time title={new Date(n.updatedAt).toLocaleString(getLocale())}>
+              {formatRelativeTime(n.updatedAt)}
+            </time>
+            {total > 0 && (
+              <small className={'list-task-progress' + (checked === total ? ' completed' : '')}>
+                <span className="list-task-bar" aria-hidden="true">
+                  <span className="progress" style={{ width: (checked / total) * 28 + 'px' }} />
+                  <span className="progress-remaining" />
+                </span>
+                {tr('{done} of {total}', { done: checked, total })}
+              </small>
+            )}
+            {n.tagIds.map((tagId) => {
+              const tag = tagById.get(tagId);
+              return tag ? (
+                <span className="mini-tag" key={tagId} style={{ '--tag': tag.color }}>
+                  {tag.name}
+                </span>
+              ) : null;
+            })}
+          </div>
+          <div className="excerpt">{excerpt ? highlight(excerpt) : ''}</div>
+        </button>
+      </>
+    );
+    if (large) {
+      return (
+        <div key={n.sessionKey || n.id} className="note-motion-row">
+          {content}
+        </div>
+      );
+    }
+    return (
+      <MotionSurface
+        key={n.sessionKey || n.id}
+        effect="note"
+        layout="position"
+        layoutDependency={i}
+        className="note-motion-row"
+      >
+        {content}
+      </MotionSurface>
+    );
+  };
+
   return (
     <section className="notepane pane" aria-label={tr('Note list')}>
       <header className={'macbar list-top ' + (!sidebar ? 'lights' : '')}>
@@ -181,133 +329,25 @@ export function NoteList({
         onScroll={large ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}
       >
         {large && start > 0 && <div aria-hidden="true" style={{ height: start * rowHeight }} />}
-        <AnimatePresence
-          initial={false}
-          mode="popLayout"
-          key={JSON.stringify([scope, global, query, sort.field, sort.desc, large ? start : 0])}
-        >
-          {rows.length ? (
-            (() => {
-              const now = new Date();
-              return rows.slice(start, end).map((n, offset) => {
-                const i = start + offset;
-                const { total, checked } = countMarkdownTasks(n.body);
-                const section = !large ? sectionLabelForNote(n, sort.field, now) : '';
-                const prevSection = !large && i > 0 ? sectionLabelForNote(rows[i - 1], sort.field, now) : '';
-                const showSection = !large && !n.pinned && section && section !== prevSection;
-                const excerpt = n.body
-                  .split('\n')
-                  .filter((s) => s.trim())
-                  .join(' ')
-                  .slice(0, 250);
-                const latest = activity.find(
-                  (event) =>
-                    event.id === n.id &&
-                    ['read_note', 'create_note', 'update_note', 'patch_note'].includes(event.action),
-                );
-                const since = latest ? Date.now() - latest.time : Infinity;
-                return (
-                  <MotionSurface
-                    key={n.sessionKey || n.id}
-                    effect="note"
-                    layout="position"
-                    layoutDependency={i}
-                    className="note-motion-row"
-                  >
-                    {!large && n.pinned && (i === 0 || !rows[i - 1].pinned) && (
-                      <div className="pin-strip">
-                        <Pin size={11} /> {tr('Pinned')}
-                      </div>
-                    )}
-                    {showSection && <div className="note-section-header">{section}</div>}
-                    <button
-                      className={'note-row ' + (selected.includes(n.id) || activeId === n.id ? 'selected' : '')}
-                      data-note-id={n.id}
-                      data-draft={n.isDraft ? 'true' : undefined}
-                      style={large ? { height: rowHeight } : undefined}
-                      aria-current={activeId === n.id ? 'page' : undefined}
-                      draggable={!n.isDraft}
-                      onDragStart={(e) => {
-                        if (n.isDraft) return;
-                        e.dataTransfer.setData(
-                          'application/x-t-note-notes',
-                          JSON.stringify(selected.includes(n.id) ? selected : [n.id]),
-                        );
-                        e.dataTransfer.setData(
-                          'text/plain',
-                          '[' + (n.title || 'Untitled') + '](t-note://note/' + n.id + ')',
-                        );
-                      }}
-                      onClick={(e) => chooseNote(n.id, e)}
-                      onContextMenu={(e) => {
-                        if (n.isDraft) {
-                          e.preventDefault();
-                          return;
-                        }
-                        if (!selected.includes(n.id)) chooseNote(n.id, {});
-                        context(e, { type: 'note', id: n.id });
-                      }}
-                    >
-                      {since >= 0 && since < 1600 && (
-                        <i
-                          key={latest.action + latest.time}
-                          aria-hidden="true"
-                          className={'agent-flash ' + (latest.action === 'read_note' ? 'read' : 'write')}
-                          style={{ animationDelay: -since + 'ms' }}
-                        />
-                      )}
-                      {!scope.startsWith('book:') && (
-                        <div className="note-book">
-                          <Notebook />
-                          {notebookPath(db.books, n.bookId)}
-                        </div>
-                      )}
-                      <strong>
-                        {db.prefs.agentUnread?.includes(n.id) && (
-                          <i className="unread" title={tr('Updated by an agent')} />
-                        )}
-                        {n.status !== 'none' && <StateIcon status={n.status} />}
-                        <span>{n.title ? highlight(n.title) : ''}</span>
-                      </strong>
-                      <div className="note-meta">
-                        <time title={new Date(n.updatedAt).toLocaleString(getLocale())}>
-                          {formatRelativeTime(n.updatedAt)}
-                        </time>
-                        {total > 0 && (
-                          <small
-                            className={
-                              'list-task-progress' + (checked === total ? ' completed' : '')
-                            }
-                          >
-                            <span className="list-task-bar" aria-hidden="true">
-                              <span
-                                className="progress"
-                                style={{ width: (checked / total) * 28 + 'px' }}
-                              />
-                              <span className="progress-remaining" />
-                            </span>
-                            {tr('{done} of {total}', { done: checked, total })}
-                          </small>
-                        )}
-                        {n.tagIds.map((tagId) => {
-                          const tag = db.tags.find((t) => t.id === tagId);
-                          return tag ? (
-                            <span className="mini-tag" key={tagId} style={{ '--tag': tag.color }}>
-                              {tag.name}
-                            </span>
-                          ) : null;
-                        })}
-                      </div>
-                      <div className="excerpt">{excerpt ? highlight(excerpt) : ''}</div>
-                    </button>
-                  </MotionSurface>
-                );
-              });
-            })()
+        {large ? (
+          rows.length ? (
+            rows.slice(start, end).map(renderRow)
           ) : (
             <div className="list-empty">{query ? tr('No matching notes') : tr('No notes')}</div>
-          )}
-        </AnimatePresence>
+          )
+        ) : (
+          <AnimatePresence
+            initial={false}
+            mode="popLayout"
+            key={JSON.stringify([scope, global, query, sort.field, sort.desc])}
+          >
+            {rows.length ? (
+              rows.slice(start, end).map(renderRow)
+            ) : (
+              <div className="list-empty">{query ? tr('No matching notes') : tr('No notes')}</div>
+            )}
+          </AnimatePresence>
+        )}
         {large && end < rows.length && (
           <div aria-hidden="true" style={{ height: (rows.length - end) * rowHeight }} />
         )}

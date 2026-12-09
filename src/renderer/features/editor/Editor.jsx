@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { closeSearchPanel, openSearchPanel } from '@codemirror/search';
@@ -104,12 +104,14 @@ export default function Editor({
   const dark = theme === 'dark' || theme === 'kanagawa' || (theme === 'system' && systemDark);
   const locale = getLocale();
   const needsParsed = mode !== 'edit' || panel === 'outline';
+  const deferredBody = useDeferredValue(note?.body || '');
+  const previewBody = mode === 'split' ? deferredBody : note?.body || '';
   const parsed = useMemo(
     () =>
       needsParsed
-        ? parseNote(note?.body || '', assetUrl, { notes, tags })
+        ? parseNote(previewBody, assetUrl, { notes, tags })
         : { html: '', outline: [], tasks: { total: 0, checked: 0 } },
-    [needsParsed, note?.body, assetUrl, notes, tags, locale, mdRevision],
+    [needsParsed, previewBody, assetUrl, notes, tags, locale, mdRevision],
   );
   const getOutline = () =>
     needsParsed ? parsed.outline : parseNote(note?.body || '', assetUrl, { notes, tags }).outline;
