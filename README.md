@@ -153,7 +153,7 @@ npm run test:mac
 npm run package:mac
 ```
 
-`npm run package:mac` 会生成通用架构并经本机 ad-hoc 签名的 `dist/T-Note-darwin-universal/T-Note.app`，以及可直接拖拽到「应用程序」安装的 `dist/T-Note-<version>-universal.dmg`。开发或测试时可通过环境变量 `T_NOTE_USER_DATA=/abs/path` 指定独立的数据目录。
+`npm run package:mac` 会生成通用架构、经本机 ad-hoc 签名并可直接拖拽到「应用程序」安装的 `dist/T-Note-<version>-universal.dmg`。开发或测试时可通过环境变量 `T_NOTE_USER_DATA=/abs/path` 指定独立的数据目录。
 
 ---
 

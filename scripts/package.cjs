@@ -43,9 +43,11 @@ function createDmg({ application, productName, version, outDir, iconPath }) {
 async function main() {
   const { packager } = await import('@electron/packager');
   const source = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-package-'));
+  const appOut = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-app-'));
   const outDir = path.resolve('dist');
   const iconPath = path.resolve('assets/T-Note.icns');
   try {
+    fs.mkdirSync(outDir, { recursive: true });
     fs.cpSync('build', path.join(source, 'build'), { recursive: true });
     const { name, productName, version, description, main } = require('../package.json');
     fs.writeFileSync(path.join(source, 'package.json'), JSON.stringify({ name, version, description, main }));
@@ -60,7 +62,7 @@ async function main() {
       electronVersion: require('electron/package.json').version,
       platform: 'darwin',
       arch: 'universal',
-      out: outDir,
+      out: appOut,
       overwrite: true,
       asar: true,
       prune: false,
@@ -81,6 +83,7 @@ async function main() {
     }
   } finally {
     fs.rmSync(source, { recursive: true, force: true });
+    fs.rmSync(appOut, { recursive: true, force: true });
   }
 }
 main().catch((e) => {
