@@ -68,6 +68,67 @@ export const tableCardDecorationsPlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
+const inlineCodeDeco = Decoration.mark({ class: 'md-inline-code' });
+const listMarkDecos = [
+  Decoration.mark({ class: 'md-list-mark md-list-mark-1' }),
+  Decoration.mark({ class: 'md-list-mark md-list-mark-2' }),
+  Decoration.mark({ class: 'md-list-mark md-list-mark-3' }),
+];
+
+function listDepth(node) {
+  let depth = 0;
+  for (let cur = node.parent; cur; cur = cur.parent) {
+    if (cur.name === 'BulletList' || cur.name === 'OrderedList') depth++;
+  }
+  return Math.max(1, depth);
+}
+
+function buildMarkdownSyntaxDecorations(view) {
+  const entries = [];
+  const tree = syntaxTree(view.state);
+
+  for (const { from, to } of view.visibleRanges) {
+    tree.iterate({
+      from,
+      to,
+      enter(node) {
+        if (node.name === 'InlineCode' && node.to > node.from) {
+          entries.push({ from: node.from, to: node.to, deco: inlineCodeDeco });
+          return false;
+        }
+        if (node.name === 'ListMark' && node.to > node.from) {
+          const depth = listDepth(node.node);
+          const deco = listMarkDecos[(depth - 1) % listMarkDecos.length];
+          entries.push({ from: node.from, to: node.to, deco });
+        }
+      },
+    });
+  }
+
+  entries.sort((a, b) => a.from - b.from || a.to - b.to);
+  const builder = new RangeSetBuilder();
+  for (const e of entries) builder.add(e.from, e.to, e.deco);
+  return builder.finish();
+}
+
+export const markdownSyntaxDecorationsPlugin = ViewPlugin.fromClass(
+  class {
+    constructor(view) {
+      this.decorations = buildMarkdownSyntaxDecorations(view);
+    }
+    update(update) {
+      if (
+        update.docChanged ||
+        update.viewportChanged ||
+        syntaxTree(update.startState) !== syntaxTree(update.state)
+      ) {
+        this.decorations = buildMarkdownSyntaxDecorations(update.view);
+      }
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
 const taskMarkerDeco = Decoration.mark({ class: 'md-task-marker' });
 const taskDoneDeco = Decoration.mark({ class: 'md-task-done-text' });
 const TASK_LINE_RE = /^(\s*(?:[-+*]|\d+[.)])\s+)(\[([ xX])\])(\s+.*)?$/;

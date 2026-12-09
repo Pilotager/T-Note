@@ -13,9 +13,21 @@
   --ed-highlight-match: rgb(106 168 255 / 22%);
   --ed-bracket-match: rgb(15 23 42 / 9%);
   --ed-heading: #da297b;
+  --ed-strong: #c93b4b;
+  --ed-emphasis: #2f7d57;
+  --ed-mark: #4f7752;
+  --ed-meta-token: #c93b4b;
+  --ed-separator: #c93b4b;
   --ed-link: #13998c;
-  --ed-code: #b65112;
+  --ed-url: #13998c;
+  --ed-code: #4b5563;
+  --ed-quote: #686c72;
   --ed-punctuation: #4775ad;
+  --md-inline-code-bg: rgb(148 163 184 / 14%);
+  --md-inline-code-border: rgb(148 163 184 / 42%);
+  --md-list-mark-1: #4f46e5;
+  --md-list-mark-2: #ea580c;
+  --md-list-mark-3: #059669;
   --ed-metadata-bg: rgb(0 0 0 / 5%);
   --ed-task-bar-border: rgb(3 7 18 / 30%);
   --ed-task-bar-bg: rgb(3 7 18 / 26%);
@@ -52,9 +64,21 @@
   --ed-highlight-match: rgb(56 96 140 / 34%);
   --ed-bracket-match: rgb(255 255 255 / 12%);
   --ed-heading: #f174b4;
-  --ed-link: #39b6aa;
-  --ed-code: #f0ad69;
+  --ed-strong: #ff6b72;
+  --ed-emphasis: #7cc47f;
+  --ed-mark: #7cc47f;
+  --ed-meta-token: #ff6b72;
+  --ed-separator: #ff6b72;
+  --ed-link: #5ca8f6;
+  --ed-url: #5ec2d1;
+  --ed-code: #d4d4d8;
+  --ed-quote: #aaa;
   --ed-punctuation: #95c1d1;
+  --md-inline-code-bg: rgb(82 82 91 / 28%);
+  --md-inline-code-border: rgb(191 219 254 / 16%);
+  --md-list-mark-1: #6366f1;
+  --md-list-mark-2: #f97316;
+  --md-list-mark-3: #10b981;
   --ed-metadata-bg: rgb(255 255 255 / 6%);
   --ed-task-bar-border: rgb(249 250 251 / 12%);
   --ed-task-bar-bg: rgb(3 7 18 / 42%);
@@ -66,28 +90,40 @@
   --md-codeblock-info: #ff5d62;
 }
 .fold-editor[data-editor-theme='kanagawa'] {
-  --ed-bg: #23232b;
-  --ed-fg: #dcd8be;
-  --ed-muted: #a6a69c;
-  --ed-dim: #85857c;
-  --ed-line: #393941;
-  --ed-surface: #2a2a33;
-  --ed-active: #393943;
-  --ed-highlight: rgb(37 64 94 / 86%);
-  --ed-highlight-inactive: rgb(37 64 94 / 48%);
-  --ed-highlight-match: rgb(62 94 132 / 36%);
-  --ed-bracket-match: rgb(255 255 255 / 12%);
-  --ed-heading: #d27e99;
-  --ed-link: #7fb4ca;
-  --ed-code: #ffa066;
-  --ed-punctuation: #7e9cd8;
+  --ed-bg: #1f1f28;
+  --ed-fg: #dcd7ba;
+  --ed-muted: #c8c093;
+  --ed-dim: #727169;
+  --ed-line: #2a2a37;
+  --ed-surface: #1a1a22;
+  --ed-active: #2a2a37;
+  --ed-highlight: #223249;
+  --ed-highlight-inactive: #363646;
+  --ed-highlight-match: rgb(106 149 137 / 35%);
+  --ed-bracket-match: rgb(127 180 202 / 20%);
+  --ed-heading: #e6c384;
+  --ed-strong: #ff5d62;
+  --ed-emphasis: #98bb6c;
+  --ed-mark: #98bb6c;
+  --ed-meta-token: #e46876;
+  --ed-separator: #ff5d62;
+  --ed-link: #7e9cd8;
+  --ed-url: #7fb4ca;
+  --ed-code: #c8c093;
+  --ed-quote: #c8c093;
+  --ed-punctuation: #9cabca;
+  --md-inline-code-bg: rgb(42 42 55 / 50%);
+  --md-inline-code-border: rgb(84 84 109 / 50%);
+  --md-list-mark-1: #7fb4ca;
+  --md-list-mark-2: #ffa066;
+  --md-list-mark-3: #98bb6c;
   --ed-metadata-bg: rgb(255 255 255 / 6%);
   --ed-task-bar-border: rgb(249 250 251 / 12%);
   --ed-task-bar-bg: rgb(3 7 18 / 38%);
   --ed-task-bar-fg: rgb(249 250 251 / 62%);
-  --ed-task-bar-completed: #22c55e;
-  --md-codeblock-bg: rgb(18 18 24 / 42%);
-  --md-codeblock-border: rgb(191 219 254 / 12%);
+  --ed-task-bar-completed: #98bb6c;
+  --md-codeblock-bg: rgb(26 26 34 / 50%);
+  --md-codeblock-border: #2a2a37;
   --md-codeblock-fence: #98bb6c;
   --md-codeblock-info: #ff5d62;
 }
@@ -668,8 +704,14 @@
   line-height: 1.28;
   margin: 24px 0 10px;
   font-weight: 650;
-  color: inherit;
+  color: var(--ed-heading);
   letter-spacing: -0.015em;
+}
+.ed-preview strong {
+  color: var(--ed-strong);
+}
+.ed-preview em {
+  color: var(--ed-emphasis);
 }
 .ed-preview h1,
 .ed-preview h2 {
@@ -693,6 +735,15 @@
   padding-left: 1.7em;
   margin: 0 0 13px;
 }
+.ed-preview li::marker {
+  color: var(--md-list-mark-1);
+}
+.ed-preview :is(ul, ol) :is(ul, ol) > li::marker {
+  color: var(--md-list-mark-2);
+}
+.ed-preview :is(ul, ol) :is(ul, ol) :is(ul, ol) > li::marker {
+  color: var(--md-list-mark-3);
+}
 .ed-preview li {
   margin: 2px 0;
 }
@@ -709,10 +760,12 @@
   font-family: var(--ed-mono);
 }
 .ed-preview :not(pre) > code {
-  font-size: 0.85em;
-  padding: 0.12em 0.32em;
-  border-radius: 4px;
-  background: var(--ed-active);
+  font-size: 0.88em;
+  padding: 0.1em 0.36em;
+  border-radius: 0.4em;
+  color: var(--ed-code);
+  background: var(--md-inline-code-bg);
+  border: 1px solid var(--md-inline-code-border);
 }
 .ed-preview pre {
   white-space: pre;
@@ -1461,6 +1514,29 @@
 .fold-editor .cm-content .md-task-done-text {
   opacity: 0.52;
   text-decoration: line-through;
+}
+.fold-editor .cm-line .md-inline-code {
+  padding: 1px 2px;
+  background-color: var(--md-inline-code-bg);
+  outline: 1px solid var(--md-inline-code-border);
+  border-radius: 0.4em;
+  color: var(--ed-code);
+}
+.fold-editor .cm-line.md-table .md-inline-code {
+  padding: 0;
+  outline: 0;
+}
+.fold-editor .cm-line .md-list-mark-1,
+.fold-editor .cm-line .md-list-mark-1 * {
+  color: var(--md-list-mark-1);
+}
+.fold-editor .cm-line .md-list-mark-2,
+.fold-editor .cm-line .md-list-mark-2 * {
+  color: var(--md-list-mark-2);
+}
+.fold-editor .cm-line .md-list-mark-3,
+.fold-editor .cm-line .md-list-mark-3 * {
+  color: var(--md-list-mark-3);
 }
 .fold-editor .cm-line.cm-unwrap-line {
   white-space: pre !important;

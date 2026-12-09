@@ -19,7 +19,7 @@ body,
   overflow: hidden;
 }
 body {
-  background: #23232b;
+  background: #1f1f28;
 }
 button,
 input,
@@ -50,24 +50,24 @@ textarea:focus-visible,
 }
 .desktop {
   position: relative;
-  --ink: #dcd8be;
-  --dim: #b8b49f;
-  --muted: #9996aa;
-  --line: #38383f;
-  --rail: #232329;
-  --list: #29282e;
-  --paper: #23232b;
-  --input: #19191f;
-  --layer: #303039;
-  --menu: #2c2c34;
-  --hover: #35353d;
-  --sel: #263448;
-  --navsel: #383d50;
-  --accent: #9aaeca;
-  --active: #dcc67e;
-  --hold: #dc9b52;
-  --done: #a3aa75;
-  --dropped: #dc7777;
+  --ink: #dcd7ba;
+  --dim: #c8c093;
+  --muted: #938aa9;
+  --line: #2a2a37;
+  --rail: #181820;
+  --list: #1a1a22;
+  --paper: #1f1f28;
+  --input: #16161d;
+  --layer: #2a2a37;
+  --menu: #1a1a22;
+  --hover: #2a2a37;
+  --sel: #223249;
+  --navsel: #2d4f67;
+  --accent: #7e9cd8;
+  --active: #e6c384;
+  --hold: #ffa066;
+  --done: #98bb6c;
+  --dropped: #e46876;
   --shadow: 0 6px 28px #0006;
   display: flex;
   width: 100%;

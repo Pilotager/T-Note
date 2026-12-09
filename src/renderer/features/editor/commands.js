@@ -40,6 +40,7 @@ import { fencedCodeHighlightPlugin, inlineImageWidgetsExtension } from './cm-ext
 import {
   alertCompletion,
   emojiCompletion,
+  markdownSyntaxDecorationsPlugin,
   tableCardDecorationsPlugin,
   taskMarkerExtension,
   unwrapAtCursorPlugin,
@@ -68,17 +69,20 @@ export const insertions = {
 };
 const syntax = HighlightStyle.define([
   { tag: t.heading, color: 'var(--ed-heading)', fontWeight: '700' },
-  { tag: t.heading1, fontSize: '1.2em' },
-  { tag: t.heading2, fontSize: '1.12em' },
-  { tag: t.processingInstruction, color: 'var(--ed-punctuation)' },
-  { tag: [t.link, t.url], color: 'var(--ed-link)', textDecoration: 'underline' },
-  { tag: t.monospace, color: 'var(--ed-code)' },
-  { tag: t.quote, color: 'var(--ed-muted)', fontStyle: 'italic' },
-  { tag: t.emphasis, fontStyle: 'italic' },
-  { tag: t.strong, fontWeight: '700' },
+  { tag: t.heading1, color: 'var(--ed-heading)', fontWeight: '700', fontSize: '1.22em' },
+  { tag: t.heading2, color: 'var(--ed-heading)', fontWeight: '700', fontSize: '1.14em' },
+  { tag: t.heading3, color: 'var(--ed-heading)', fontWeight: '700', fontSize: '1.06em' },
+  { tag: [t.heading4, t.heading5, t.heading6], color: 'var(--ed-heading)', fontWeight: '700' },
+  { tag: t.quote, color: 'var(--ed-quote, var(--ed-muted))', fontStyle: 'italic' },
+  { tag: t.emphasis, color: 'var(--ed-emphasis)', fontStyle: 'italic' },
+  { tag: t.strong, color: 'var(--ed-strong)', fontWeight: '700' },
   { tag: t.strikethrough, textDecoration: 'line-through' },
-  { tag: t.contentSeparator, color: 'var(--ed-muted)' },
-  { tag: t.list, color: 'var(--ed-punctuation)' },
+  { tag: t.contentSeparator, color: 'var(--ed-separator)', fontWeight: '700' },
+  { tag: t.link, color: 'var(--ed-link)', textDecoration: 'underline', textUnderlinePosition: 'under' },
+  { tag: t.url, color: 'var(--ed-url, var(--ed-link))' },
+  { tag: t.monospace, color: 'var(--ed-code)' },
+  { tag: t.meta, color: 'var(--ed-meta-token, var(--ed-mark))' },
+  { tag: t.processingInstruction, color: 'var(--ed-mark)' },
 ]);
 export const noteMarkdownLink = (n) =>
   '[' +
@@ -426,6 +430,7 @@ export function createExtensions(api) {
     markdown({ base: markdownLanguage }),
     codeblockDecorationsPlugin,
     tableCardDecorationsPlugin,
+    markdownSyntaxDecorationsPlugin,
     taskMarkerExtension,
     fencedCodeHighlightPlugin,
     codeblockCopyButtonPlugin,
