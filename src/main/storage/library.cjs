@@ -490,6 +490,15 @@ function openLibrary(directory, profileName = 'T-Note') {
         }
         return ids;
       }
+      case 'note.discardEmpty': {
+        const existing = sql('SELECT * FROM notes WHERE id=?').get(p.id);
+        if (!existing || existing.trashed || existing.pinned) return false;
+        if (String(existing.title || '').trim() || String(existing.body || '').trim()) return false;
+        if (sql('SELECT COUNT(*) AS n FROM note_tags WHERE noteId=?').get(p.id).n > 0) return false;
+        removeNoteIndexes(p.id);
+        sql('DELETE FROM notes WHERE id=?').run(p.id);
+        return true;
+      }
       case 'note.bulk':
         return selectedIds(p).map((id) => {
           const changes = { id };

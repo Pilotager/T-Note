@@ -258,6 +258,34 @@ export default function WorkspaceApp() {
     await reload();
   }
 
+  function isCompletelyEmpty(n) {
+    return (
+      Boolean(n) &&
+      !n.isDraft &&
+      !n.trashed &&
+      !n.pinned &&
+      !String(n.title || '').trim() &&
+      !String(n.body || '').trim() &&
+      !(n.tagIds && n.tagIds.length)
+    );
+  }
+
+  function discardEmptyNote(targetId) {
+    if (!targetId) return;
+    const candidate = current.current?.db?.notes.find((n) => n.id === targetId);
+    if (!isCompletelyEmpty(candidate)) return;
+    pending.current.delete(targetId);
+    setDB((prev) => {
+      const next = { ...prev, notes: prev.notes.filter((n) => n.id !== targetId) };
+      if (current.current) current.current.db = next;
+      return next;
+    });
+    fold
+      .command('note.discardEmpty', { id: targetId })
+      .then(() => reload())
+      .catch(fail);
+  }
+
   function discardDraft() {
     if (draftCommitRef.current) {
       draftCommitRef.current.cancelled = true;
@@ -363,6 +391,7 @@ export default function WorkspaceApp() {
       dispatchEditorEvent('focus-title');
       return;
     }
+    if (activeIdRef.current && activeIdRef.current !== target) discardEmptyNote(activeIdRef.current);
     discardDraft();
     if (db.prefs.agentUnread?.includes(target)) command('note.markRead', { id: target }).catch(fail);
     if (e.shiftKey && anchorId.current) {
@@ -385,6 +414,7 @@ export default function WorkspaceApp() {
   }
 
   function reveal(target, anchor, remember = true) {
+    if (activeIdRef.current && activeIdRef.current !== target) discardEmptyNote(activeIdRef.current);
     discardDraft();
     const n = current.current.db.notes.find((entry) => entry.id === target);
     if (!n) {
@@ -404,6 +434,7 @@ export default function WorkspaceApp() {
   }
 
   function choose(key) {
+    if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     discardDraft();
     setScope(key);
     setSelected([]);
@@ -448,6 +479,7 @@ export default function WorkspaceApp() {
   }
 
   async function newNote(extra = {}) {
+    if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     const bookId = extra.bookId || where();
     const status = extra.status || (scope.startsWith('status:') ? scope.slice(7) : 'none');
     const tagIds = extra.tagIds || (scope.startsWith('tag:') ? [scope.slice(4)] : []);

@@ -60,6 +60,17 @@ async function main() {
   assert.equal((await state()).notes.length, 3);
   await page.locator('.railitem').filter({ hasText: '验收项目' }).click();
   assert.equal(await page.locator('.note-row').count(), 0);
+  // Creating a note then clearing its title and leaving automatically discards the blank shell.
+  await page.getByRole('button', { name: 'New Note', exact: true }).click();
+  await page.locator('.ed-title').fill('临时标题');
+  await page.waitForFunction(
+    async () => (await window.fold.load()).notes.some((n) => n.title === '临时标题'),
+  );
+  await page.locator('.ed-title').fill('');
+  await page.locator('.railitem').filter({ hasText: 'All Notes' }).click();
+  await page.waitForFunction(async () => (await window.fold.load()).notes.length === 3);
+  await page.locator('.railitem').filter({ hasText: '验收项目' }).click();
+  assert.equal(await page.locator('.note-row').count(), 0);
   await page.getByRole('button', { name: 'New Note', exact: true }).click();
   await page.locator('.ed-title').fill('跨窗口验收');
   const body = '## 任务\n\n- [ ] 测试恢复\n\n```js\nconsole.log(42)\n```\n\n## 结果\n\n全文搜索回归';

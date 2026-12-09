@@ -156,3 +156,23 @@ test('explicit createdAt and updatedAt edits persist without clobbering timestam
   assert.throws(() => lib.command('note.update', { id: created.id, createdAt: 'not-a-number' }));
   assert.throws(() => lib.command('note.update', { id: created.id, updatedAt: Number.NaN }));
 });
+
+test('note.discardEmpty removes only completely blank untagged unpinned notes', (t) => {
+  const { lib } = fixture(t);
+  const blank = lib.command('note.create', { title: '   ', body: '\n  ' });
+  const titled = lib.command('note.create', { title: 'Keep', body: '' });
+  const pinned = lib.command('note.create', { title: '', body: '', pinned: true });
+  const tag = lib.command('tag.create', { name: 'Tagged' });
+  const tagged = lib.command('note.create', { title: '', body: '', tagIds: [tag.id] });
+
+  assert.equal(lib.command('note.discardEmpty', { id: blank.id }), true);
+  assert.equal(lib.command('note.discardEmpty', { id: titled.id }), false);
+  assert.equal(lib.command('note.discardEmpty', { id: pinned.id }), false);
+  assert.equal(lib.command('note.discardEmpty', { id: tagged.id }), false);
+
+  const ids = lib.load().notes.map((n) => n.id);
+  assert.ok(!ids.includes(blank.id));
+  assert.ok(ids.includes(titled.id));
+  assert.ok(ids.includes(pinned.id));
+  assert.ok(ids.includes(tagged.id));
+});
