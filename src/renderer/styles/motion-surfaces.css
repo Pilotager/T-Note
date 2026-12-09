@@ -545,25 +545,33 @@
 }
 .ed-inline-code {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  vertical-align: baseline;
+  display: inline;
 }
 .ed-inline-code [data-copy-code] {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border-radius: 4px;
-  background: transparent;
-  border: 1px solid transparent;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-line);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 28%);
   color: var(--ed-muted);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  pointer-events: none;
+  transition:
+    opacity 0.14s ease,
+    scale 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease;
 }
 .ed-inline-code:hover [data-copy-code],
 .ed-inline-code [data-copy-code]:focus-visible,
