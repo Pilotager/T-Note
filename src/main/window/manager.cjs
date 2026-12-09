@@ -19,12 +19,19 @@ function createWindowManager({
 }) {
   const windows = new Set();
   const preloadPath = path.join(bundleDir, 'preload.cjs');
+  const headless = process.env.T_NOTE_HEADLESS === '1';
   let preferencesWindow = null;
   let openedURL = null;
   let windowTheme;
   let contentProtection = false;
   let runInBackground = false;
   let quitting = false;
+
+  function present(w, focus = false) {
+    if (headless || !w || w.isDestroyed()) return;
+    w.show();
+    if (focus) w.focus();
+  }
 
   function sharedWebPreferences(extra = {}) {
     return {
@@ -33,6 +40,7 @@ function createWindowManager({
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      ...(headless ? { backgroundThrottling: false } : {}),
       ...extra,
     };
   }
@@ -73,8 +81,7 @@ function createWindowManager({
   function showOrCreateWindow() {
     const w = firstWindow();
     if (w && !w.isDestroyed()) {
-      w.show();
-      w.focus();
+      present(w, true);
       return w;
     }
     return createWindow();
@@ -117,8 +124,7 @@ function createWindowManager({
 
   function openPreferences(tab = 'general') {
     if (preferencesWindow && !preferencesWindow.isDestroyed()) {
-      preferencesWindow.show();
-      preferencesWindow.focus();
+      present(preferencesWindow, true);
       preferencesWindow.webContents.send(CHANNELS.action, { name: 'preferences', payload: { tab } });
       return;
     }
@@ -128,6 +134,7 @@ function createWindowManager({
       minWidth: 665,
       minHeight: 470,
       show: false,
+      paintWhenInitiallyHidden: true,
       title: tr('Preferences'),
       vibrancy: 'hud',
       visualEffectState: 'active',
@@ -140,7 +147,7 @@ function createWindowManager({
     w.on('closed', () => {
       preferencesWindow = null;
     });
-    w.once('ready-to-show', () => w.show());
+    w.once('ready-to-show', () => present(w));
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
     w.loadURL(PAGE_URL + '#preferences?tab=' + encodeURIComponent(tab));
@@ -162,7 +169,7 @@ function createWindowManager({
         openedURL = args;
         return;
       }
-      targetWindow.show();
+      present(targetWindow);
       targetWindow.webContents.send(CHANNELS.action, { name: 'open', payload: args });
     } catch {}
   }
@@ -183,6 +190,7 @@ function createWindowManager({
       minWidth: 640,
       minHeight: 400,
       show: false,
+      paintWhenInitiallyHidden: true,
       vibrancy: 'hud',
       visualEffectState: 'active',
       titleBarStyle: 'hiddenInset',
@@ -223,7 +231,7 @@ function createWindowManager({
       windows.delete(w);
       clearWindowDrafts(wid);
     });
-    w.once('ready-to-show', () => w.show());
+    w.once('ready-to-show', () => present(w));
     w.loadURL(PAGE_URL);
     if (name) w.foldInitial = { name, payload };
     return w;

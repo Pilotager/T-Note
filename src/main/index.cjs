@@ -33,6 +33,8 @@ const { registerIpcHandlers } = require('./ipc/register.cjs');
 
 const { resolveProfile } = require('./storage/profile.cjs');
 const { directory: userDir, identity } = resolveProfile(app.getPath('appData'), process.env.T_NOTE_USER_DATA);
+const headless = process.env.T_NOTE_HEADLESS === '1';
+if (headless) app.dock?.hide();
 // macOS uses the startup name to look up an existing profile's Keychain credentials.
 app.setName(identity);
 app.setPath('userData', userDir);
@@ -210,8 +212,10 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {
     const w = windowManager.firstWindow();
     if (w) {
-      w.show();
-      w.focus();
+      if (!headless) {
+        w.show();
+        w.focus();
+      }
     } else if (lib) {
       windowManager.createWindow();
     }

@@ -5,13 +5,33 @@ const { _electron } = require('playwright-core');
 
 const repoRoot = path.resolve(__dirname, '../..');
 
-function launchTNote(userDataDir, { sourceDir, timeout, env } = {}) {
+function silencePage(page) {
+  if (!page || page.__tnoteSilenced) return page;
+  page.__tnoteSilenced = true;
+  page.bringToFront = async () => {};
+  return page;
+}
+
+async function launchTNote(userDataDir, { sourceDir, timeout, env } = {}) {
   const executablePath = process.env.T_NOTE_APP;
-  return _electron.launch({
+  const headless = (env?.T_NOTE_HEADLESS ?? process.env.T_NOTE_HEADLESS ?? '1') === '1';
+  const app = await _electron.launch({
     ...(executablePath ? { executablePath, args: [] } : { args: [sourceDir || repoRoot] }),
-    env: { ...process.env, ...env, T_NOTE_USER_DATA: userDataDir },
+    env: {
+      ...process.env,
+      T_NOTE_HEADLESS: headless ? '1' : '0',
+      ...env,
+      T_NOTE_USER_DATA: userDataDir,
+    },
     ...(timeout !== undefined ? { timeout } : {}),
   });
+  if (headless) {
+    app.on('window', silencePage);
+    app.windows().forEach(silencePage);
+    const origFirstWindow = app.firstWindow.bind(app);
+    app.firstWindow = async (...args) => silencePage(await origFirstWindow(...args));
+  }
+  return app;
 }
 
 module.exports = { launchTNote, repoRoot };
