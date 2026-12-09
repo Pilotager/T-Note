@@ -103,7 +103,9 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'currentSearch':
       return search(global);
     case 'toggleEditorOption':
-      return prefs({ [p.key]: !(db.prefs[p.key] ?? p.key !== 'readableLineLength') });
+      return prefs({
+        [p.key]: !(db.prefs[p.key] ?? !['readableLineLength', 'showLineNumbers'].includes(p.key)),
+      });
     case 'changeStatus':
       if (target) return command('note.update', { id: target.id, status: p.status });
       if (draft && !p.id) return write({ status: p.status });

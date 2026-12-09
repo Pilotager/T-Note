@@ -20,8 +20,8 @@
   .desktop {
     --glass-rail-bg: color-mix(in srgb, var(--rail) 18%, transparent);
     --glass-list-bg: color-mix(in srgb, var(--list) 38%, transparent);
-    --glass-paper-bg: color-mix(in srgb, var(--paper) 80%, transparent);
-    --glass-body-bg: color-mix(in srgb, var(--ed-bg, var(--paper)) 68%, transparent);
+    --glass-paper-bg: color-mix(in srgb, var(--paper) 94%, transparent);
+    --glass-body-bg: transparent;
     --glass-prefs-nav-bg: color-mix(in srgb, var(--rail) 20%, transparent);
     --glass-prefs-bg: color-mix(in srgb, var(--fp-bg, var(--paper)) 82%, transparent);
 
@@ -78,7 +78,7 @@
   .desktop.theme-dark {
     --glass-rail-bg: color-mix(in srgb, var(--rail) 20%, transparent);
     --glass-list-bg: color-mix(in srgb, var(--list) 40%, transparent);
-    --glass-paper-bg: color-mix(in srgb, var(--paper) 81%, transparent);
+    --glass-paper-bg: color-mix(in srgb, var(--paper) 94%, transparent);
   }
 
   /* Avoid an abrupt near-black drop between titlebar and CodeMirror in dark theme. */
@@ -93,8 +93,8 @@
   .desktop.theme-light {
     --glass-rail-bg: color-mix(in srgb, #f6f8fc 18%, transparent);
     --glass-list-bg: color-mix(in srgb, #f9fafd 44%, transparent);
-    --glass-paper-bg: color-mix(in srgb, var(--paper) 80%, transparent);
-    --glass-body-bg: color-mix(in srgb, var(--ed-bg, var(--paper)) 68%, transparent);
+    --glass-paper-bg: color-mix(in srgb, var(--paper) 94%, transparent);
+    --glass-body-bg: transparent;
     --glass-prefs-nav-bg: color-mix(in srgb, #f6f8fc 22%, transparent);
     --glass-prefs-bg: color-mix(in srgb, var(--fp-bg, #ffffff) 82%, transparent);
 
@@ -187,12 +187,12 @@
 
   .fold-editor .cm-gutters {
     background: transparent;
-    border-right: 1px solid var(--glass-hairline);
+    border-right: 0;
   }
 
   .fold-editor .cm-activeLine,
   .fold-editor .cm-activeLineGutter {
-    background: color-mix(in srgb, var(--ink) 4%, transparent);
+    background: transparent;
   }
 
   .desktop .resize-handle {
@@ -512,7 +512,7 @@
   }
 
   .fold-editor .ed-titlebar {
-    padding: 4px 18px 0;
+    padding: 4px 20px 0;
   }
 
   .fold-editor .ed-title {
@@ -522,9 +522,8 @@
   }
 
   .fold-editor .ed-meta {
-    padding: 3px 15px 9px;
+    padding: 2px 14px 4px;
     gap: 3px 5px;
-    border-bottom: 1px solid var(--glass-hairline);
   }
 
   .fold-editor .ed-pill {
@@ -549,11 +548,11 @@
   }
 
   .fold-editor .cm-content {
-    padding-top: 12px;
+    padding-top: 6px;
   }
 
   .fold-editor .ed-preview {
-    padding: 8px 24px 36px;
+    padding: 6px 20px 36px;
   }
 
   /* ---- Native Preferences window (System Settings / Raycast style) ---- */

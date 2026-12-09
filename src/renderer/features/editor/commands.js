@@ -311,7 +311,7 @@ export function displayExtensions(prefs = {}, api) {
     prefs.vimMode ? vimExtensions(api) : [],
     prefs.wrapLines !== false ? EditorView.lineWrapping : [],
     prefs.wrapLines !== false && prefs.unwrapAtCursor === true ? unwrapAtCursorPlugin : [],
-    prefs.showLineNumbers !== false
+    prefs.showLineNumbers === true
       ? [
           prefs.vimMode && prefs.vimRelativeLineNumbers ? relativeNumbers : lineNumbers(),
           highlightActiveLineGutter(),

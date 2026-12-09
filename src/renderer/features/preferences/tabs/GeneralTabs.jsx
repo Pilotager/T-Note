@@ -230,7 +230,7 @@ export function EditingTab({ prefs, updatePrefs, say }) {
       <Field title={tr('Line numbers')}>
         <Toggle
           text={tr('Show line numbers')}
-          value={prefs.showLineNumbers !== false}
+          value={prefs.showLineNumbers === true}
           change={(v) => updatePrefs({ showLineNumbers: v })}
         />
       </Field>
