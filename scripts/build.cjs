@@ -18,6 +18,8 @@ async function build() {
         external: ['electron'],
         outdir: out,
         outExtension: { '.js': '.cjs' },
+        minify: true,
+        legalComments: 'eof',
         metafile: true,
       }),
       esbuild.build({

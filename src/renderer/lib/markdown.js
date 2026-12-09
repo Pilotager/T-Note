@@ -7,13 +7,11 @@ import {
   parseImageSize,
 } from './markdown-helpers';
 import MarkdownIt from 'markdown-it';
-import hljs from 'highlight.js';
-import katex from 'katex';
+import { ensureLanguage, hljs, onHljsReady } from './hljs';
 import footnote from 'markdown-it-footnote';
 import subscript from 'markdown-it-sub';
 import superscript from 'markdown-it-sup';
 import { full as emoji } from 'markdown-it-emoji';
-import 'katex/dist/katex.min.css';
 
 export const escapeHTML = (value) =>
   String(value ?? '').replace(
@@ -37,13 +35,71 @@ export function headingSlug(title) {
     .replace(/\s+/g, '-');
 }
 
+let katexLib = null;
+let katexPromise = null;
+const katexListeners = new Set();
+
+export function onMarkdownEnhance(fn) {
+  katexListeners.add(fn);
+  const offHljs = onHljsReady(fn);
+  return () => {
+    katexListeners.delete(fn);
+    offHljs();
+  };
+}
+
+function ensureKatex() {
+  if (katexLib) return Promise.resolve(katexLib);
+  if (!katexPromise) {
+    katexPromise = Promise.all([import('katex'), import('katex/dist/katex.min.css')])
+      .then(([mod]) => {
+        katexLib = mod.default || mod;
+        for (const fn of katexListeners) fn();
+        return katexLib;
+      })
+      .catch(() => null);
+  }
+  return katexPromise;
+}
+
+export async function ensureMarkdownAssets(body = '') {
+  const source = String(body || '');
+  const jobs = [];
+  if (source.includes('$')) jobs.push(ensureKatex());
+  const fences = source.matchAll(/^\s*(?:`{3,}|~{3,})([^\n]*)/gm);
+  for (const m of fences) {
+    const { lang } = parseFenceMeta(m[1] || '');
+    if (lang && !hljs.getLanguage(lang)) {
+      ensureLanguage(lang);
+      jobs.push(new Promise((resolve) => {
+        const off = onHljsReady(() => {
+          off();
+          resolve();
+        });
+      }));
+      break;
+    }
+  }
+  if (jobs.length) await Promise.all(jobs);
+}
+
 const md = new MarkdownIt({ html: false, linkify: true, typographer: false })
   .use(footnote)
   .use(subscript)
   .use(superscript)
   .use(emoji);
-const formula = (text, displayMode) =>
-  katex.renderToString(text, { displayMode, throwOnError: false, trust: false, output: 'htmlAndMathml' });
+const formula = (text, displayMode) => {
+  if (!katexLib) {
+    ensureKatex();
+    return '<code class="eq-pending">' + escapeHTML(text) + '</code>';
+  }
+  return katexLib.renderToString(text, {
+    displayMode,
+    throwOnError: false,
+    trust: false,
+    output: 'htmlAndMathml',
+  });
+};
 
 md.block.ruler.before('fence', 'equation', (state, start, end, silent) => {
   const line = (lineNumber) =>
@@ -322,6 +378,7 @@ md.renderer.rules.fence = (tokens, i) => {
       escapeHTML(source) +
       '</pre></figure>'
     );
+  if (lang && !hljs.getLanguage(lang)) ensureLanguage(lang);
   const marked = hljs.getLanguage(lang)
     ? hljs.highlight(source, { language: lang, ignoreIllegals: true }).value
     : escapeHTML(source);

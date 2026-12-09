@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 
-function createDmg({ application, productName, version, outDir, iconPath }) {
+function createDmg({ application, productName, version, arch, outDir, iconPath }) {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-dmg-'));
-  const dmgPath = path.join(outDir, `${productName}-${version}-universal.dmg`);
+  const dmgPath = path.join(outDir, `${productName}-${version}-${arch}.dmg`);
   try {
     execFileSync('/usr/bin/ditto', [application, path.join(staging, `${productName}.app`)], { stdio: 'pipe' });
     fs.symlinkSync('/Applications', path.join(staging, 'Applications'));
@@ -46,6 +46,7 @@ async function main() {
   const appOut = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-app-'));
   const outDir = path.resolve('dist');
   const iconPath = path.resolve('assets/T-Note.icns');
+  const arch = process.env.T_NOTE_ARCH || process.arch;
   try {
     fs.mkdirSync(outDir, { recursive: true });
     fs.cpSync('build', path.join(source, 'build'), { recursive: true });
@@ -61,7 +62,7 @@ async function main() {
       executableName: productName,
       electronVersion: require('electron/package.json').version,
       platform: 'darwin',
-      arch: 'universal',
+      arch,
       out: appOut,
       overwrite: true,
       asar: true,
@@ -78,7 +79,7 @@ async function main() {
       const application = path.join(dir, productName + '.app');
       execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', application], { stdio: 'pipe' });
       execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', application]);
-      const dmgPath = createDmg({ application, productName, version, outDir, iconPath });
+      const dmgPath = createDmg({ application, productName, version, arch, outDir, iconPath });
       console.log(dmgPath);
     }
   } finally {

@@ -1,5 +1,5 @@
-import hljs from 'highlight.js';
-import { RangeSetBuilder, StateField } from '@codemirror/state';
+import { ensureLanguage, hljs, onHljsReady } from '../../lib/hljs';
+import { RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { cssImageDimension, parseFenceMeta, parseImageSize } from '../../lib/markdown-helpers';
@@ -49,7 +49,11 @@ function buildFencedCodeDecorations(view) {
         const openMatch = openLine.text.match(/^\s*(?:`{3,}|~{3,})(.*)$/);
         if (!openMatch) return false;
         const { lang } = parseFenceMeta(openMatch[1]);
-        if (!lang || lang === 'mermaid' || !hljs.getLanguage(lang)) return false;
+        if (!lang || lang === 'mermaid') return false;
+        if (!hljs.getLanguage(lang)) {
+          ensureLanguage(lang);
+          return false;
+        }
 
         const codeFrom = openLine.to + 1;
         const hasClosingFence = /^\s*(?:`{3,}|~{3,})\s*$/.test(closeLine.text);
@@ -85,15 +89,29 @@ function buildFencedCodeDecorations(view) {
   return builder.finish();
 }
 
+const hljsRefreshEffect = StateEffect.define();
+
 export const fencedCodeHighlightPlugin = ViewPlugin.fromClass(
   class {
     constructor(view) {
+      this.view = view;
       this.decorations = buildFencedCodeDecorations(view);
+      this.off = onHljsReady(() => {
+        this.view.dispatch({ effects: hljsRefreshEffect.of(true) });
+      });
     }
     update(update) {
-      if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+      if (
+        update.docChanged ||
+        update.viewportChanged ||
+        syntaxTree(update.startState) !== syntaxTree(update.state) ||
+        update.transactions.some((tr) => tr.effects.some((e) => e.is(hljsRefreshEffect)))
+      ) {
         this.decorations = buildFencedCodeDecorations(update.view);
       }
+    }
+    destroy() {
+      this.off?.();
     }
   },
   { decorations: (v) => v.decorations },

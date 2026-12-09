@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fold } from '../../lib/bridge';
 import { getLocale, tr } from '../../lib/locale';
-import { parseNote } from '../../lib/markdown';
+import { ensureMarkdownAssets, parseNote } from '../../lib/markdown';
 import { renderDiagrams } from '../../lib/diagrams';
 
 export default function PrintView() {
@@ -16,9 +16,10 @@ export default function PrintView() {
     const includeMeta = params.get('meta') === '1';
     fold
       .load()
-      .then(({ notes, tags }) => {
+      .then(async ({ notes, tags }) => {
         const n = notes.find((entry) => entry.id === id);
         if (!n) throw Error('Note not found.');
+        await ensureMarkdownAssets(n.body);
         setContent({
           title: n.title || 'Untitled',
           includeTitle,

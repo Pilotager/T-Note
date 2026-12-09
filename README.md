@@ -149,11 +149,11 @@ npm test
 # 运行 Electron 桌面端 E2E 测试
 npm run test:mac
 
-# 打包通用 macOS DMG 安装包（Apple Silicon + Intel）
+# 打包本机架构 macOS DMG 安装包（默认当前架构，体积更小、启动更快；如需通用包可加 T_NOTE_ARCH=universal）
 npm run package:mac
 ```
 
-`npm run package:mac` 会生成通用架构、经本机 ad-hoc 签名并可直接拖拽到「应用程序」安装的 `dist/T-Note-<version>-universal.dmg`。开发或测试时可通过环境变量 `T_NOTE_USER_DATA=/abs/path` 指定独立的数据目录。
+`npm run package:mac` 会生成当前本机架构（如 `arm64`）、经本机 ad-hoc 签名并可直接拖拽到「应用程序」安装的 `dist/T-Note-<version>-<arch>.dmg`（需要 Apple Silicon + Intel 双架构通用包时执行 `T_NOTE_ARCH=universal npm run package:mac`）。开发或测试时可通过环境变量 `T_NOTE_USER_DATA=/abs/path` 指定独立的数据目录。
 
 ---
 

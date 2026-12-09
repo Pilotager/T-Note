@@ -2,9 +2,12 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const exchange = require('../exchange/index.cjs');
-const { importJsonBackup } = require('../exchange/import-json-backup.cjs');
 const { resolveImageData } = require('./image-io.cjs');
+
+let exchangeModule;
+let jsonBackupModule;
+const getExchange = () => (exchangeModule ??= require('../exchange/index.cjs'));
+const getJsonBackup = () => (jsonBackupModule ??= require('../exchange/import-json-backup.cjs'));
 
 async function handleFileAction({
   name,
@@ -44,13 +47,13 @@ async function handleFileAction({
   if (name === 'export') {
     const dir = await windowManager.chooseDirectory('Export notes to folder');
     if (!dir) return null;
-    await exchange.exportNotes(lib, dir, payload);
+    await getExchange().exportNotes(lib, dir, payload);
     return dir;
   }
   if (name === 'importJsonBackup') {
     const dir = await windowManager.chooseDirectory('Choose a JSON backup folder');
     if (!dir) return null;
-    const summary = importJsonBackup(lib, dir);
+    const summary = getJsonBackup().importJsonBackup(lib, dir);
     onChanged();
     return summary;
   }
@@ -66,7 +69,7 @@ async function handleFileAction({
       ],
     });
     if (r.canceled) return null;
-    const summary = await exchange.importNotes(lib, r.filePaths, payload);
+    const summary = await getExchange().importNotes(lib, r.filePaths, payload);
     onChanged();
     return summary.count || r.filePaths.length;
   }
@@ -76,7 +79,7 @@ async function handleFileAction({
       defaultPath: 'T-Note Backup.json',
     });
     if (r.canceled) return null;
-    await exchange.backupLibrary(lib, r.filePath);
+    await getExchange().backupLibrary(lib, r.filePath);
     return r.filePath;
   }
   if (name === 'restoreBackup') {
@@ -95,8 +98,8 @@ async function handleFileAction({
       defaultId: 0,
     });
     if (ok.response !== 1) return;
-    await exchange.backupLibrary(lib, path.join(userDir, 'before-restore-' + Date.now() + '.json'));
-    await exchange.restoreLibrary(lib, r.filePaths[0]);
+    await getExchange().backupLibrary(lib, path.join(userDir, 'before-restore-' + Date.now() + '.json'));
+    await getExchange().restoreLibrary(lib, r.filePaths[0]);
     const prefs = lib.load().prefs;
     refreshLanguage(prefs.language);
     windowManager.refreshAppearance(prefs.theme);

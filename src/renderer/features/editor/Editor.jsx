@@ -7,7 +7,7 @@ import { fold } from '../../lib/bridge';
 import { renderDiagrams } from '../../lib/diagrams';
 import { onEditorEvent } from '../../lib/events';
 import { getLocale, tr } from '../../lib/locale';
-import { headingSlug, parseNote, parseNoteLink } from '../../lib/markdown';
+import { headingSlug, onMarkdownEnhance, parseNote, parseNoteLink } from '../../lib/markdown';
 import { updateImageSizeInAlt } from '../../lib/markdown-helpers';
 import { useControlKeys } from '../../components/ControlKeys';
 import { FloatingViewActions } from '../../components/MotionSurfaces';
@@ -95,15 +95,24 @@ export default function Editor({
   const idleNesTimer = useRef(null);
   const pasteTitleSeq = useRef(0);
 
+  const [mdRevision, setMdRevision] = useState(0);
+  useEffect(() => onMarkdownEnhance(() => setMdRevision((n) => n + 1)), []);
+
   const currentId = note?.id;
   const sessionKey = note?.sessionKey || currentId;
   const readonly = readOnly || !!note?.trashed;
   const dark = theme === 'dark' || theme === 'kanagawa' || (theme === 'system' && systemDark);
   const locale = getLocale();
+  const needsParsed = mode !== 'edit' || panel === 'outline';
   const parsed = useMemo(
-    () => parseNote(note?.body || '', assetUrl, { notes, tags }),
-    [note?.body, assetUrl, notes, tags, locale],
+    () =>
+      needsParsed
+        ? parseNote(note?.body || '', assetUrl, { notes, tags })
+        : { html: '', outline: [], tasks: { total: 0, checked: 0 } },
+    [needsParsed, note?.body, assetUrl, notes, tags, locale, mdRevision],
   );
+  const getOutline = () =>
+    needsParsed ? parsed.outline : parseNote(note?.body || '', assetUrl, { notes, tags }).outline;
   const previewHTML = useMemo(() => ({ __html: parsed.html }), [parsed.html]);
   const [statusId, statusName, StatusIcon] = statuses.find(([s]) => s === note?.status) || statuses[0];
   const book = books.find((b) => b.id === note?.bookId);
@@ -170,7 +179,7 @@ export default function Editor({
     const id = decoded(String(anchor || '').replace(/^#/, ''));
     if (!id || !note) return;
     const range = id.match(/^L(\d+)(?:-L?(\d+))?$/i);
-    const entry = parsed.outline.find(
+    const entry = getOutline().find(
       (h) => !h.task && (h.slug === id || headingSlug(h.label) === headingSlug(id)),
     );
     const line = range ? Math.max(1, Number(range[1])) : entry?.line;
@@ -544,7 +553,7 @@ export default function Editor({
       const sel = view.state.selection.main;
       const start = view.state.doc.lineAt(sel.from).number;
       const end = view.state.doc.lineAt(sel.empty ? sel.to : sel.to - 1).number;
-      const heading = parsed.outline.filter((h) => !h.task && h.line <= start).at(-1);
+      const heading = getOutline().filter((h) => !h.task && h.line <= start).at(-1);
       if (id === 'editor:copy-section-link' && !heading) return false;
       copyAnchor(
         id === 'editor:copy-section-link' ? heading.slug : 'L' + start + (start !== end ? '-L' + end : ''),
@@ -847,7 +856,7 @@ export default function Editor({
       }
     } else if (href.startsWith('#')) {
       const anchor = decoded(href.slice(1));
-      if (parsed.outline.some((h) => h.slug === anchor) || /^L\d+(?:-L?\d+)?$/i.test(anchor)) goTo(anchor);
+      if (getOutline().some((h) => h.slug === anchor) || /^L\d+(?:-L?\d+)?$/i.test(anchor)) goTo(anchor);
       else preview.current?.querySelector('#' + CSS.escape(anchor))?.scrollIntoView({ block: 'center' });
     } else if (/^(https?:|mailto:)/i.test(href)) window.open(href, '_blank', 'noopener');
   }
@@ -915,9 +924,10 @@ export default function Editor({
     if (gutter || h) {
       const line = gutter ? Number(gutter.textContent) : null;
       if (gutter && (!v || !Number.isFinite(line) || line < 1 || line > v.state.doc.lines)) return;
+      const outline = getOutline();
       const activeHeading = h
-        ? parsed.outline.find((x) => x.slug === h.id)
-        : parsed.outline.filter((x) => !x.task && x.line <= line).at(-1);
+        ? outline.find((x) => x.slug === h.id)
+        : outline.filter((x) => !x.task && x.line <= line).at(-1);
       let anchor = h ? h.id : 'L' + line;
       if (gutter && !v.state.selection.main.empty) {
         const { from, to } = v.state.selection.main;

@@ -140,7 +140,6 @@ function setup() {
   windowManager.refreshAppearance(prefs.theme);
   windowManager.setContentProtection(prefs.contentProtection);
   windowManager.setRunInBackground(prefs.runInBackground);
-  trayManager.sync(Boolean(prefs.runInBackground));
   installProtocols({ protocol, net, bundleDir: __dirname, getLibrary: () => lib });
   registerIpcHandlers({
     ipcMain,
@@ -161,16 +160,17 @@ function setup() {
     rebuildMenu,
     onChanged: changed,
   });
-  rebuildMenu();
+  windowManager.createWindow();
   try {
     keymapManager.reload();
-    rebuildMenu();
   } catch (err) {
     console.error(err.message);
   }
-
-  Promise.resolve(services.start()).catch((error) => windowManager.broadcast(CHANNELS.error, error.message));
-  windowManager.createWindow();
+  rebuildMenu();
+  trayManager.sync(Boolean(prefs.runInBackground));
+  setImmediate(() => {
+    Promise.resolve(services.start()).catch((error) => windowManager.broadcast(CHANNELS.error, error.message));
+  });
 }
 
 app.on('open-url', (e, url) => {

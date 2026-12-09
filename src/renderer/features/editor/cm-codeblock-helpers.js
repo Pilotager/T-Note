@@ -1,4 +1,4 @@
-import hljs from 'highlight.js';
+import hljs from '../../lib/hljs.js';
 
 const FENCE_LINE_RE = /^ {0,3}```(.*)$/;
 
@@ -210,6 +210,10 @@ export function getCodeLanguageCatalog() {
     if (!entries.has(clean)) entries.set(clean, display);
   };
 
+  for (const [id, display] of Object.entries(DISPLAY_NAMES)) {
+    if (id === 'plaintext') continue;
+    add(id, display);
+  }
   for (const id of hljs.listLanguages()) {
     if (id === 'plaintext') continue;
     const def = hljs.getLanguage(id);
