@@ -7,7 +7,7 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
   return (
     <>
       <Section title={tr('General')}>
-        <Field title={tr('Language')}>
+        <Field id="language" title={tr('Language')}>
           <select
             aria-label={tr('Language')}
             value={prefs.language || 'system'}
@@ -22,7 +22,7 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
             </option>
           </select>
         </Field>
-        <Field title={tr('Default notebook')} hint={tr('Where new notes are filed from All Notes.')}>
+        <Field id="defaultBook" title={tr('Default notebook')} hint={tr('Where new notes are filed from All Notes.')}>
           <select
             aria-label={tr('Default notebook')}
             value={prefs.defaultBookId || 'inbox'}
@@ -38,6 +38,7 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
       </Section>
       <Section title={tr('Quick access')}>
         <Field
+          id="quickNote"
           title={tr('Global Quick Note')}
           hint={tr('Create a note from any application with ⌘⌥⇧N.')}
         >
@@ -48,6 +49,7 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
           />
         </Field>
         <Field
+          id="background"
           title={tr('Menu bar background mode')}
           hint={tr('Keep T-Note running in the macOS menu bar when all windows are closed.')}
         >
@@ -58,6 +60,7 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
           />
         </Field>
         <Field
+          id="privacy"
           title={tr('Privacy protection')}
           hint={tr('Hide window contents from screenshots and screen recordings.')}
         >
@@ -70,8 +73,8 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
         <div className="fp-actions">
           <button onClick={() => onAction?.('openClipper')}>{tr('Open Web Clipper Folder')}</button>
           <button onClick={() => onAction?.('openData')}>{tr('Open data folder')}</button>
-          <button onClick={() => switchTab('Backup')}>{tr('Backup settings')}</button>
-          <button onClick={() => switchTab('Sync')}>{tr('Sync settings')}</button>
+          <button onClick={() => switchTab('Data', 'backup')}>{tr('Backup settings')}</button>
+          <button onClick={() => switchTab('Data', 'sync')}>{tr('Sync settings')}</button>
         </div>
       </Section>
     </>
@@ -87,7 +90,7 @@ const BUILTIN_PALETTES = {
 
 export function ThemesTab({ prefs, plugins, updatePrefs }) {
   return (
-    <Section title={tr('Interface theme')}>
+    <Section id="theme" title={tr('Interface theme')}>
       <div className="fp-themes">
         {[
           ['kanagawa', 'Kanagawa Wave'],
@@ -139,7 +142,7 @@ export function ThemesTab({ prefs, plugins, updatePrefs }) {
 export function EditingTab({ prefs, updatePrefs, say }) {
   return (
     <Section title={tr('Editor')}>
-      <Field title={tr('Font size')}>
+      <Field id="editorFontSize" title={tr('Font size')}>
         <select
           value={prefs.editorFontSize || 13}
           onChange={(e) => updatePrefs({ editorFontSize: Number(e.target.value) })}
@@ -151,7 +154,7 @@ export function EditingTab({ prefs, updatePrefs, say }) {
           ))}
         </select>
       </Field>
-      <Field title={tr('Line height')}>
+      <Field id="editorLineHeight" title={tr('Line height')}>
         <select
           value={String(prefs.editorLineHeight || 1.5)}
           onChange={(e) => updatePrefs({ editorLineHeight: Number(e.target.value) })}
@@ -163,7 +166,7 @@ export function EditingTab({ prefs, updatePrefs, say }) {
           ))}
         </select>
       </Field>
-      <Field title={tr('Tab size')}>
+      <Field id="tabSize" title={tr('Tab size')}>
         <select
           value={prefs.editorTabSize === 4 ? 4 : 2}
           onChange={(e) => updatePrefs({ editorTabSize: Number(e.target.value) })}
@@ -182,7 +185,7 @@ export function EditingTab({ prefs, updatePrefs, say }) {
           <option value="+">+ (Plus)</option>
         </select>
       </Field>
-      <Field title={tr('Vim keybindings')}>
+      <Field id="vim" title={tr('Vim keybindings')}>
         <Toggle
           text={tr('Vim keybindings')}
           value={!!prefs.vimMode}
@@ -227,14 +230,14 @@ export function EditingTab({ prefs, updatePrefs, say }) {
           </label>
         </>
       )}
-      <Field title={tr('Line numbers')}>
+      <Field id="lineNumbers" title={tr('Line numbers')}>
         <Toggle
           text={tr('Show line numbers')}
           value={prefs.showLineNumbers === true}
           change={(v) => updatePrefs({ showLineNumbers: v })}
         />
       </Field>
-      <Field title={tr('Wrap long lines')}>
+      <Field id="readableWidth" title={tr('Wrap long lines')}>
         <Toggle
           text={tr('Wrap long lines')}
           value={prefs.wrapLines !== false}
@@ -300,6 +303,7 @@ export function PreviewTab({ prefs, updatePrefs }) {
   return (
     <Section title={tr('Markdown preview')}>
       <Field
+        id="previewControls"
         title={tr('Floating view controls')}
         hint={tr('Show preview and split buttons when the pointer moves over a note.')}
       >
@@ -309,7 +313,7 @@ export function PreviewTab({ prefs, updatePrefs }) {
           change={(v) => updatePrefs({ floatingViewControls: v })}
         />
       </Field>
-      <Field title={tr('Reading font size')}>
+      <Field id="previewFontSize" title={tr('Reading font size')}>
         <select
           value={prefs.previewFontSize || 15}
           onChange={(e) => updatePrefs({ previewFontSize: Number(e.target.value) })}

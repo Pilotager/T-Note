@@ -138,7 +138,11 @@ function registerIpcHandlers({
   });
 
   handle(CHANNELS.service, async (_e, name, p) => {
-    if (!['settings:get', 'plugins:list', 'url:title', 'mcp:logs', 'mcp:clearLogs', 'sync:diagnose'].includes(name))
+    if (
+      !['settings:get', 'plugins:list', 'url:title', 'mcp:logs', 'mcp:clearLogs', 'mcp:test', 'sync:diagnose'].includes(
+        name,
+      )
+    )
       drafts.flush();
     const r = await services.call(name, p);
     if (['plugins:install', 'plugins:reload', 'plugins:toggle'].includes(name)) {

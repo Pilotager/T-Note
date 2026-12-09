@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, FolderOpen, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Copy, FolderOpen, PlugZap, RefreshCw, XCircle } from 'lucide-react';
 import { emitPluginsChanged } from '../../../lib/events';
 import { getLocale, tr } from '../../../lib/locale';
 import { Field, Section, Toggle } from '../primitives';
 
-export function SyncTab({ settings, busy, value, edit, input, saveButton, run, service, setSettings }) {
+export function SyncTab({ settings, busy, value, write, input, saveButton, run, service, setSettings }) {
   const [diag, setDiag] = useState(null);
   return (
     <>
-      <Section title="CouchDB">
+      <Section id="sync" title="CouchDB">
         <p>
           {tr(
             'Connect to the same CouchDB database from each Mac. T-Note encrypts the synchronized library with your passphrase.',
@@ -26,10 +26,10 @@ export function SyncTab({ settings, busy, value, edit, input, saveButton, run, s
           <Toggle
             text={tr('Sync automatically')}
             value={value('autoSync')}
-            change={(v) => edit('autoSync', v)}
+            change={(v) => run(() => write({ autoSync: v }))}
           />
         </Field>
-        {saveButton(['couchURL', 'couchUser', 'couchPassword', 'syncKey', 'autoSync'])}
+        {saveButton(['couchPassword', 'syncKey'])}
       </Section>
       <Section title={tr('Sync status')}>
         <Field title={tr('Last successful sync')}>
@@ -106,7 +106,7 @@ export function SyncTab({ settings, busy, value, edit, input, saveButton, run, s
 export function BackupTab({ settings, busy, run, service, write, setSettings, onAction }) {
   return (
     <>
-      <Section title={tr('Continuous backup')}>
+      <Section id="backup" title={tr('Continuous backup')}>
         <Field
           title={tr('Backup folder')}
           hint={tr('Saves notes, attachments, tags and revision history.')}
@@ -150,55 +150,55 @@ export function BackupTab({ settings, busy, run, service, write, setSettings, on
   );
 }
 
-export function LocalServerTab({
-  settings,
-  draft,
-  input,
-  saveButton,
-  run,
-  service,
-  write,
-  copy,
-  setSettings,
-}) {
+export function LocalServerTab({ settings, input, run, service, write, copy, setSettings }) {
   return (
-    <Section title={tr('MCP and local HTTP server')}>
-      <Field
-        title={tr('Enable local server')}
-        hint={tr('Connect a desktop agent to the notes on this Mac.')}
-      >
-        <Toggle
-          text={tr('Enable local server')}
-          value={settings.mcpRunning}
-          change={(v) => run(() => write({ mcpEnabled: v }))}
-        />
-      </Field>
-      <Field
-        title={tr('Allow agent writes')}
-        hint={tr('Agents can create and update notes, notebooks and tags.')}
-      >
-        <Toggle
-          text={tr('Allow agent writes')}
-          value={settings.mcpWritable}
-          change={(v) => run(() => write({ mcpWritable: v }))}
-        />
-      </Field>
-      {input('mcpPort', 'Loopback port', { type: 'number' })}
-      {Object.hasOwn(draft, 'mcpPort') && saveButton(['mcpPort'])}
-      {settings.mcpRunning && (
-        <>
-          <McpSetupWizard
-            address={settings.mcpAddress}
-            run={run}
-            service={service}
-            copy={copy}
-            setSettings={setSettings}
-          />
-          <McpLogsPanel service={service} />
-        </>
-      )}
+    <Section id="mcp" title={tr('MCP and local HTTP server')}>
+      <div className="fp-mcp-steps">
+        <div className="fp-mcp-step">
+          <div className="fp-mcp-step-head">
+            <span className="fp-step-num">1</span>
+            <strong>{tr('Enable and configure')}</strong>
+          </div>
+          <Field
+            title={tr('Enable local server')}
+            hint={tr('Connect a desktop agent to the notes on this Mac.')}
+          >
+            <Toggle
+              text={tr('Enable local server')}
+              value={settings.mcpRunning}
+              change={(v) => run(() => write({ mcpEnabled: v }))}
+            />
+          </Field>
+          <Field
+            title={tr('Allow agent writes')}
+            hint={tr('Agents can create and update notes, notebooks and tags.')}
+          >
+            <Toggle
+              text={tr('Allow agent writes')}
+              value={settings.mcpWritable}
+              change={(v) => run(() => write({ mcpWritable: v }))}
+            />
+          </Field>
+          {input('mcpPort', 'Loopback port', { type: 'number', hint: 'Default 19845, auto-saved.' })}
+        </div>
+
+        {settings.mcpRunning && (
+          <>
+            <McpSetupWizard
+              address={settings.mcpAddress}
+              run={run}
+              service={service}
+              copy={copy}
+              setSettings={setSettings}
+            />
+            <McpVerifyStep service={service} />
+            <McpLogsPanel service={service} />
+          </>
+        )}
+      </div>
+
       {settings.activity?.length > 0 && (
-        <details>
+        <details className="fp-mcp-activity">
           <summary>{tr('Recent agent activity')}</summary>
           {settings.activity.slice(0, 8).map((a, i) => (
             <p key={i}>
@@ -220,7 +220,7 @@ const MCP_CLIENTS = [
 
 function buildMcpSnippet(client, url, token) {
   if (client === 'claude-code') {
-    return `claude mcp add --transport http t-note ${url} --header "Authorization: Bearer ${token}"`;
+    return `claude mcp add -s user --transport http t-note ${url} --header "Authorization: Bearer ${token}"`;
   }
   if (client === 'codex') {
     return `[mcp_servers.t-note]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${token}" }`;
@@ -244,8 +244,12 @@ function McpSetupWizard({ address, run, service, copy, setSettings }) {
   const [client, setClient] = useState('claude-code');
   const preview = buildMcpSnippet(client, address, '<YOUR_TOKEN>');
   return (
-    <div className="fp-mcp-wizard">
-      <p className="fp-path">{address}</p>
+    <div className="fp-mcp-step fp-mcp-wizard">
+      <div className="fp-mcp-step-head">
+        <span className="fp-step-num">2</span>
+        <strong>{tr('Copy client configuration')}</strong>
+        <code className="fp-mcp-addr">{address}</code>
+      </div>
       <div className="fp-mcp-tabs" role="tablist" aria-label={tr('MCP client setup')}>
         {MCP_CLIENTS.map(([id, label]) => (
           <button
@@ -263,6 +267,7 @@ function McpSetupWizard({ address, run, service, copy, setSettings }) {
       <pre className="fp-mcp-code">{preview}</pre>
       <div className="fp-actions">
         <button
+          className="fp-primary"
           onClick={() =>
             run(async () => {
               const c = await service('mcp:credentials');
@@ -290,6 +295,61 @@ function McpSetupWizard({ address, run, service, copy, setSettings }) {
           {tr('Rotate token')}
         </button>
       </div>
+    </div>
+  );
+}
+
+function McpVerifyStep({ service }) {
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState(null);
+  async function testConnection() {
+    setTesting(true);
+    try {
+      const info = await service('mcp:test');
+      setResult(info);
+    } catch (e) {
+      setResult({ ok: false, error: e.message || String(e) });
+    } finally {
+      setTesting(false);
+    }
+  }
+  return (
+    <div className="fp-mcp-step">
+      <div className="fp-mcp-step-head">
+        <span className="fp-step-num">3</span>
+        <strong>{tr('Verify connection')}</strong>
+        <button type="button" className="fp-mcp-test-btn" disabled={testing} onClick={testConnection}>
+          <PlugZap size={13} /> {testing ? tr('Testing…') : tr('Test connection')}
+        </button>
+      </div>
+      {result && (
+        <div className={'fp-mcp-test-result ' + (result.ok ? 'ok' : 'err')} role="status">
+          {result.ok ? (
+            <>
+              <div className="fp-mcp-test-summary">
+                <CheckCircle2 size={14} />
+                <span>
+                  {tr('Connected · {tools} tools · {resources} resources · {ms} ms', {
+                    tools: result.toolCount,
+                    resources: result.resourceCount,
+                    ms: result.ms,
+                  })}
+                </span>
+              </div>
+              <div className="fp-mcp-tool-chips">
+                {(result.tools || []).map((name) => (
+                  <code key={name}>{name}</code>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="fp-mcp-test-summary">
+              <XCircle size={14} />
+              <span>{result.error}</span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -345,7 +405,7 @@ function McpLogsPanel({ service }) {
   );
 }
 
-export function IntegrationsTab({ value, edit, input, saveButton, prefs = {}, updatePrefs }) {
+export function IntegrationsTab({ value, write, run, input, saveButton, prefs = {}, updatePrefs }) {
   const [presetInput, setPresetInput] = useState('');
   const customPresets = Array.isArray(prefs.aiPromptPresets) ? prefs.aiPromptPresets : [];
   function addPreset() {
@@ -356,35 +416,29 @@ export function IntegrationsTab({ value, edit, input, saveButton, prefs = {}, up
   }
   return (
     <>
-      <Section title="GitHub">
-        <p>
-          {tr(
-            'Embed source lines from a repository. Add a personal access token to read private repositories.',
-          )}
-        </p>
-        {input('githubToken', 'Personal access token', { type: 'password', secret: true })}
-        {saveButton(['githubToken'])}
-      </Section>
-      <Section title={tr('AI Integrations')} collapsible>
+      <Section id="ai" title={tr('AI Integrations')} collapsible>
         <Field title={tr('Enable AI editing')}>
           <Toggle
             text={tr('Enable AI editing')}
             value={value('aiEnabled')}
-            change={(v) => edit('aiEnabled', v)}
+            change={(v) => run(() => write({ aiEnabled: v }))}
           />
         </Field>
         <Field title={tr('Provider')}>
           <select
             value={value('aiProvider')}
             onChange={(e) => {
-              edit('aiProvider', e.target.value);
-              edit(
-                'aiURL',
-                e.target.value === 'anthropic'
-                  ? 'https://api.anthropic.com/v1'
-                  : 'https://api.openai.com/v1',
+              const provider = e.target.value;
+              run(() =>
+                write({
+                  aiProvider: provider,
+                  aiURL:
+                    provider === 'anthropic'
+                      ? 'https://api.anthropic.com/v1'
+                      : 'https://api.openai.com/v1',
+                  aiModel: '',
+                }),
               );
-              edit('aiModel', '');
             }}
           >
             <option value="compatible">OpenAI-compatible</option>
@@ -398,7 +452,7 @@ export function IntegrationsTab({ value, edit, input, saveButton, prefs = {}, up
           secret: true,
           hint: 'Optional for a local model.',
         })}
-        {saveButton(['aiEnabled', 'aiProvider', 'aiURL', 'aiModel', 'aiKey'])}
+        {saveButton(['aiKey'])}
         <div className="fp-preset-box">
           <strong>{tr('Custom AI prompt presets')}</strong>
           <div className="fp-preset-add">
@@ -436,13 +490,22 @@ export function IntegrationsTab({ value, edit, input, saveButton, prefs = {}, up
           )}
         </div>
       </Section>
+      <Section id="github" title="GitHub">
+        <p>
+          {tr(
+            'Embed source lines from a repository. Add a personal access token to read private repositories.',
+          )}
+        </p>
+        {input('githubToken', 'Personal access token', { type: 'password', secret: true })}
+        {saveButton(['githubToken'])}
+      </Section>
     </>
   );
 }
 
 export function PluginsTab({ plugins, setPlugins, busy, run, service }) {
   return (
-    <Section title={tr('Installed plugins')}>
+    <Section id="plugins" title={tr('Installed plugins')}>
       <p>
         {tr(
           'Choose a folder containing a T-Note plugin or a theme package. Imported themes appear under Themes.',
@@ -450,11 +513,7 @@ export function PluginsTab({ plugins, setPlugins, busy, run, service }) {
       </p>
       {!plugins.length && <p>{tr('No local plugins installed.')}</p>}
       {plugins.map((p) => (
-        <Field
-          title={p.name + (p.entry ? ' · JS' : '')}
-          hint={p.description}
-          key={p.id}
-        >
+        <Field title={p.name + (p.entry ? ' · JS' : '')} hint={p.description} key={p.id}>
           <Toggle
             text={tr('Enable {name}', { name: p.name })}
             value={p.enabled}
@@ -485,7 +544,8 @@ export function PluginsTab({ plugins, setPlugins, busy, run, service }) {
           disabled={busy}
           onClick={() =>
             run(async () => {
-              setPlugins(await service('plugins:reload'));
+              await service('plugins:reload');
+              setPlugins(await service('plugins:list'));
               emitPluginsChanged();
             }, 'Plugins reloaded.')
           }

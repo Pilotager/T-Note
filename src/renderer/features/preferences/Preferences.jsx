@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
 import { fold } from '../../lib/bridge';
 import { feedback, tr } from '../../lib/locale';
 import { ShortcutPreferences } from './ShortcutPreferences';
@@ -14,6 +14,30 @@ import {
 } from './tabs/ServiceTabs';
 import '../../styles/preferences.css';
 
+const SETTINGS_INDEX = [
+  { id: 'language', tab: 'General', label: 'Language', keywords: 'language locale 语言 中文 english' },
+  { id: 'defaultBook', tab: 'General', label: 'Default notebook', keywords: 'notebook inbox 默认 笔记本' },
+  { id: 'quickNote', tab: 'General', label: 'Global Quick Note', keywords: 'quick note global 快捷键 全局' },
+  { id: 'background', tab: 'General', label: 'Menu bar background mode', keywords: 'tray background dock 后台 菜单栏' },
+  { id: 'privacy', tab: 'General', label: 'Privacy protection', keywords: 'screenshot privacy 隐私 截屏' },
+  { id: 'theme', tab: 'Themes', label: 'Interface theme', keywords: 'theme dark light kanagawa 主题 外观 深色 浅色' },
+  { id: 'editorFontSize', tab: 'Editing', label: 'Font size', keywords: 'editor font size px 字号 字体 大小' },
+  { id: 'editorLineHeight', tab: 'Editing', label: 'Line height', keywords: 'line height spacing 行高 行距' },
+  { id: 'tabSize', tab: 'Editing', label: 'Tab size', keywords: 'tab indent spaces 缩进 制表符' },
+  { id: 'vim', tab: 'Editing', label: 'Vim keybindings', keywords: 'vim modal relative line numbers 快捷键' },
+  { id: 'lineNumbers', tab: 'Editing', label: 'Line numbers', keywords: 'line numbers gutter 行号' },
+  { id: 'readableWidth', tab: 'Editing', label: 'Readable line length', keywords: 'readable width wrap 行宽 换行' },
+  { id: 'previewControls', tab: 'Preview', label: 'Floating view controls', keywords: 'preview floating 预览 浮动' },
+  { id: 'previewFontSize', tab: 'Preview', label: 'Reading font size', keywords: 'preview reading font size 预览 字号' },
+  { id: 'keybindings', tab: 'Keybindings', label: 'Keyboard shortcuts', keywords: 'keybindings shortcut sublime vim keymap 快捷键 键位' },
+  { id: 'sync', tab: 'Data', label: 'CouchDB', keywords: 'sync couchdb database url 同步 数据库' },
+  { id: 'backup', tab: 'Data', label: 'Continuous backup', keywords: 'backup snapshot restore folder 备份 快照 恢复 目录' },
+  { id: 'ai', tab: 'Integrations', label: 'AI Integrations', keywords: 'ai openai anthropic model key prompt 模型 智能' },
+  { id: 'mcp', tab: 'Integrations', label: 'MCP and local HTTP server', keywords: 'mcp port token server agent claude codex cursor 端口 令牌 本地服务' },
+  { id: 'github', tab: 'Integrations', label: 'GitHub', keywords: 'github token snippet 代码片段' },
+  { id: 'plugins', tab: 'Integrations', label: 'Installed plugins', keywords: 'plugins theme folder 插件 扩展' },
+];
+
 export default function Preferences({
   initialTab,
   onClose,
@@ -25,16 +49,43 @@ export default function Preferences({
   const [tab, setTab] = useState(() => chooseTab(initialTab));
   const [settings, setSettings] = useState(null);
   const [draft, setDraft] = useState({});
+  const [fieldStatus, setFieldStatus] = useState({});
+  const [searchQuery, setSearchQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [plugins, setPlugins] = useState([]);
   const [books, setBooks] = useState([]);
   const alive = useRef(true);
   const box = useRef(null);
-  const statusTimer = useRef(null);
+  const scrollRef = useRef(null);
+  const draftRef = useRef({});
+  const settingsRef = useRef(null);
+  const debounceTimers = useRef(new Map());
+  const statusTimers = useRef(new Map());
+  draftRef.current = draft;
+  settingsRef.current = settings;
 
   function say(text) {
     setMessage(String(text || ''));
+  }
+
+  function markField(k, state, text, autoClearMs = 0) {
+    clearTimeout(statusTimers.current.get(k));
+    setFieldStatus((prev) => ({ ...prev, [k]: { state, text } }));
+    if (autoClearMs > 0) {
+      statusTimers.current.set(
+        k,
+        setTimeout(() => {
+          if (alive.current) {
+            setFieldStatus((prev) => {
+              const next = { ...prev };
+              delete next[k];
+              return next;
+            });
+          }
+        }, autoClearMs),
+      );
+    }
   }
 
   useEffect(() => {
@@ -52,7 +103,8 @@ export default function Preferences({
       .catch((e) => alive.current && say(e.message));
     return () => {
       alive.current = false;
-      clearTimeout(statusTimer.current);
+      for (const timer of debounceTimers.current.values()) clearTimeout(timer);
+      for (const timer of statusTimers.current.values()) clearTimeout(timer);
       prior?.focus?.();
     };
   }, []);
@@ -90,6 +142,37 @@ export default function Preferences({
     return next;
   }
 
+  async function commitField(k, rawValue) {
+    clearTimeout(debounceTimers.current.get(k));
+    debounceTimers.current.delete(k);
+    if (settingsRef.current && settingsRef.current[k] === rawValue) {
+      setDraft((d) => {
+        if (!Object.hasOwn(d, k)) return d;
+        const next = { ...d };
+        delete next[k];
+        return next;
+      });
+      return;
+    }
+    markField(k, 'saving', tr('Saving…'));
+    try {
+      await write({ [k]: rawValue });
+      if (alive.current) markField(k, 'saved', tr('Saved ✓'), 2000);
+    } catch (e) {
+      if (alive.current) markField(k, 'error', feedback(e.message || String(e)));
+    }
+  }
+
+  function scheduleAutoSave(k, nextValue) {
+    clearTimeout(debounceTimers.current.get(k));
+    debounceTimers.current.set(
+      k,
+      setTimeout(() => {
+        if (alive.current) void commitField(k, nextValue);
+      }, 600),
+    );
+  }
+
   function saveButton(keys, extra) {
     return (
       <div className="fp-actions">
@@ -116,16 +199,25 @@ export default function Preferences({
   }
 
   function input(k, label, opts = {}) {
-    const { type = 'text', placeholder, secret = false, hint } = opts;
+    const { type = 'text', placeholder, secret = false, hint, id = k } = opts;
     return (
-      <Field title={tr(label)} hint={tr(hint)}>
+      <Field id={id} title={tr(label)} hint={tr(hint)} status={fieldStatus[k]}>
         <input
           type={type}
           value={secret ? (draft[k] ?? '') : value(k)}
           spellCheck="false"
           autoComplete={secret ? 'new-password' : 'off'}
           placeholder={secret && settings?.[k + 'Set'] ? tr('Saved with macOS Keychain') : tr(placeholder)}
-          onChange={(e) => edit(k, type === 'number' ? Number(e.target.value) : e.target.value)}
+          onChange={(e) => {
+            const nextVal = type === 'number' ? Number(e.target.value) : e.target.value;
+            edit(k, nextVal);
+            if (!secret) scheduleAutoSave(k, nextVal);
+          }}
+          onBlur={(e) => {
+            if (secret || !Object.hasOwn(draftRef.current, k)) return;
+            const nextVal = type === 'number' ? Number(e.target.value) : e.target.value;
+            void commitField(k, nextVal);
+          }}
         />
       </Field>
     );
@@ -136,13 +228,39 @@ export default function Preferences({
       await onPrefs?.(patch);
     }, 'Preference saved.');
 
-  function switchTab(t) {
-    setTab(t);
+  function switchTab(t, focusId) {
+    const resolved = chooseTab(t);
+    setTab(resolved);
     say('');
+    if (focusId) {
+      requestAnimationFrame(() => {
+        const el = scrollRef.current?.querySelector(`[data-setting-id="${CSS.escape(focusId)}"]`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.remove('fp-jump-highlight');
+        void el.offsetWidth;
+        el.classList.add('fp-jump-highlight');
+        setTimeout(() => el.classList.remove('fp-jump-highlight'), 1500);
+      });
+    }
   }
+
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return SETTINGS_INDEX.filter((item) =>
+      [item.label, tr(item.label), item.tab, tr(item.tab), item.keywords].join(' ').toLowerCase().includes(q),
+    );
+  }, [searchQuery]);
 
   function closeKeys(e) {
     if (e.key === 'Escape') {
+      if (searchQuery) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSearchQuery('');
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       onClose();
@@ -196,15 +314,66 @@ export default function Preferences({
           <span>{tr('Preferences')}</span>
         </div>
         <aside className="fp-nav">
-          {preferenceTabs.map(([name, Icon]) => (
-            <button key={name} className={tab === name ? 'current' : ''} onClick={() => switchTab(name)}>
-              {tr(name)}
-              <Icon size={15} />
-            </button>
-          ))}
+          <div className="fp-nav-search">
+            <Search size={13} aria-hidden="true" />
+            <input
+              type="text"
+              aria-label={tr('Search settings')}
+              placeholder={tr('Search settings…')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchMatches.length > 0) {
+                  e.preventDefault();
+                  const hit = searchMatches[0];
+                  switchTab(hit.tab, hit.id);
+                  setSearchQuery('');
+                }
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="fp-nav-clear"
+                aria-label={tr('Clear')}
+                onClick={() => setSearchQuery('')}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+          {searchQuery.trim() ? (
+            <div className="fp-nav-results" role="list">
+              {searchMatches.length ? (
+                searchMatches.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="fp-nav-hit"
+                    onClick={() => {
+                      switchTab(item.tab, item.id);
+                      setSearchQuery('');
+                    }}
+                  >
+                    <span>{tr(item.label)}</span>
+                    <small>{tr(item.tab)}</small>
+                  </button>
+                ))
+              ) : (
+                <p className="fp-nav-empty">{tr('No matching settings')}</p>
+              )}
+            </div>
+          ) : (
+            preferenceTabs.map(([name, Icon]) => (
+              <button key={name} className={tab === name ? 'current' : ''} onClick={() => switchTab(name)}>
+                {tr(name)}
+                <Icon size={15} />
+              </button>
+            ))
+          )}
         </aside>
         <main className="fp-content">
-          <fieldset className="fp-scroll" disabled={busy}>
+          <fieldset className="fp-scroll" ref={scrollRef} disabled={busy}>
             {!settings ? (
               <p>{tr('Loading preferences…')}</p>
             ) : (
@@ -221,62 +390,61 @@ export default function Preferences({
                 {tab === 'Themes' && <ThemesTab prefs={prefs} plugins={plugins} updatePrefs={updatePrefs} />}
                 {tab === 'Editing' && <EditingTab prefs={prefs} updatePrefs={updatePrefs} say={say} />}
                 {tab === 'Preview' && <PreviewTab prefs={prefs} updatePrefs={updatePrefs} />}
-                {tab === 'Sync' && (
-                  <SyncTab
-                    settings={settings}
-                    busy={busy}
-                    value={value}
-                    edit={edit}
-                    input={input}
-                    saveButton={saveButton}
-                    run={run}
-                    service={service}
-                    setSettings={setSettings}
-                  />
-                )}
-                {tab === 'Backup' && (
-                  <BackupTab
-                    settings={settings}
-                    busy={busy}
-                    run={run}
-                    service={service}
-                    write={write}
-                    setSettings={setSettings}
-                    onAction={onAction}
-                  />
-                )}
                 {tab === 'Keybindings' && <ShortcutPreferences prefs={prefs} onPrefs={onPrefs} />}
-                {tab === 'Local Server' && (
-                  <LocalServerTab
-                    settings={settings}
-                    draft={draft}
-                    input={input}
-                    saveButton={saveButton}
-                    run={run}
-                    service={service}
-                    write={write}
-                    copy={copy}
-                    setSettings={setSettings}
-                  />
+                {tab === 'Data' && (
+                  <>
+                    <SyncTab
+                      settings={settings}
+                      busy={busy}
+                      value={value}
+                      edit={edit}
+                      write={write}
+                      input={input}
+                      saveButton={saveButton}
+                      run={run}
+                      service={service}
+                      setSettings={setSettings}
+                    />
+                    <BackupTab
+                      settings={settings}
+                      busy={busy}
+                      run={run}
+                      service={service}
+                      write={write}
+                      setSettings={setSettings}
+                      onAction={onAction}
+                    />
+                  </>
                 )}
                 {tab === 'Integrations' && (
-                  <IntegrationsTab
-                    value={value}
-                    edit={edit}
-                    input={input}
-                    saveButton={saveButton}
-                    prefs={prefs}
-                    updatePrefs={updatePrefs}
-                  />
-                )}
-                {tab === 'Plugins' && (
-                  <PluginsTab
-                    plugins={plugins}
-                    setPlugins={setPlugins}
-                    busy={busy}
-                    run={run}
-                    service={service}
-                  />
+                  <>
+                    <IntegrationsTab
+                      value={value}
+                      edit={edit}
+                      write={write}
+                      run={run}
+                      input={input}
+                      saveButton={saveButton}
+                      prefs={prefs}
+                      updatePrefs={updatePrefs}
+                    />
+                    <LocalServerTab
+                      settings={settings}
+                      input={input}
+                      run={run}
+                      service={service}
+                      write={write}
+                      copy={copy}
+                      setSettings={setSettings}
+                    />
+                    <PluginsTab
+                      plugins={plugins}
+                      setPlugins={setPlugins}
+                      busy={busy}
+                      run={run}
+                      service={service}
+                    />
+                  </>
                 )}
               </>
             )}

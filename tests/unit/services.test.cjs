@@ -504,4 +504,9 @@ test('MCP token persists in a 0600 local file without touching macOS safeStorage
   await s2.call('settings:set', { mcpEnabled: true });
   const c3 = await s2.call('mcp:credentials');
   assert.equal(c3.token, c2.token);
+  const probe = await s2.call('mcp:test');
+  assert.equal(probe.ok, true);
+  assert.equal(probe.toolCount, 8);
+  assert.ok(probe.tools.includes('list_notes'));
+  assert.ok(probe.resourceCount >= 2);
 });

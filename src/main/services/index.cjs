@@ -317,6 +317,42 @@ function createServices({
       case 'mcp:credentials':
         if (!server) throw Error('Start the local server first.');
         return { url: 'http://127.0.0.1:' + server.port + '/mcp', token: readMcpToken() };
+      case 'mcp:test': {
+        if (!server) throw Error('Start the local server first.');
+        const endpoint = 'http://127.0.0.1:' + server.port + '/mcp';
+        const token = readMcpToken();
+        const startedAt = Date.now();
+        const rpc = async (id, method, params = {}) => {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + token,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+          });
+          if (!res.ok) throw Error('HTTP ' + res.status);
+          const payload = await res.json();
+          if (payload.error) throw Error(payload.error.message || 'MCP error');
+          return payload.result;
+        };
+        const init = await rpc(1, 'initialize', {
+          protocolVersion: '2025-11-25',
+          clientInfo: { name: 't-note-self-test', version: '1.0.0' },
+        });
+        const listed = await rpc(2, 'tools/list', {});
+        const resources = await rpc(3, 'resources/list', {});
+        return {
+          ok: true,
+          ms: Math.max(1, Date.now() - startedAt),
+          protocolVersion: init?.protocolVersion || '',
+          toolCount: (listed?.tools || []).length,
+          tools: (listed?.tools || []).map((t) => t.name),
+          resourceCount: (resources?.resources || []).length,
+          writable: Boolean(config.mcpWritable),
+        };
+      }
       case 'mcp:logs':
         return server ? server.logs() : [];
       case 'mcp:clearLogs':

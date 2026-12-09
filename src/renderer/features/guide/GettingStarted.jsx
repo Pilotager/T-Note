@@ -35,7 +35,11 @@ export function GettingStarted({ prefs, onPrefs, onClose }) {
     if (!document.querySelector('#workspace-sidebar')) document.querySelector('.sidebar-toggle')?.click();
     setDocked(true);
     setTrying(false);
-    requestAnimationFrame(() => document.querySelector('.guide-dock-open')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      if (!document.activeElement || document.activeElement === document.body) {
+        document.querySelector('.guide-dock-open')?.focus({ preventScroll: true });
+      }
+    });
   }
 
   useEffect(() => {

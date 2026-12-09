@@ -1,16 +1,13 @@
 import React, { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
-  Archive,
   ChevronRight,
-  Cloud,
+  Database,
   Eye,
   Keyboard,
   Palette,
   PenLine,
   Plug,
-  Puzzle,
-  Server,
   Settings2,
 } from 'lucide-react';
 import { MotionSurface } from '../../components/MotionSurfaces';
@@ -21,21 +18,24 @@ export const preferenceTabs = [
   ['Editing', PenLine],
   ['Preview', Eye],
   ['Keybindings', Keyboard],
-  ['Plugins', Puzzle],
+  ['Data', Database],
   ['Integrations', Plug],
-  ['Sync', Cloud],
-  ['Backup', Archive],
-  ['Local Server', Server],
 ];
 
 const aliases = {
   theme: 'Themes',
   appearance: 'Themes',
-  synchronization: 'Sync',
-  mcp: 'Local Server',
+  editor: 'Editing',
+  synchronization: 'Data',
+  sync: 'Data',
+  backup: 'Data',
+  data: 'Data',
+  mcp: 'Integrations',
+  server: 'Integrations',
+  'local server': 'Integrations',
+  plugins: 'Integrations',
   ai: 'Integrations',
   keyboard: 'Keybindings',
-  server: 'Local Server',
 };
 
 export function chooseTab(value) {
@@ -43,23 +43,28 @@ export function chooseTab(value) {
   return preferenceTabs.find(([name]) => name.toLowerCase() === lower)?.[0] || aliases[lower] || 'General';
 }
 
-export function Field({ title, hint, children }) {
+export function Field({ id, title, hint, status, children }) {
   return (
-    <label className="fp-field">
-      <span>
-        <b>{title}</b>
+    <label className="fp-field" data-setting-id={id}>
+      <span className="fp-field-label">
+        <b className="fp-field-title">
+          {title}
+          {status?.state && (
+            <em className={'fp-save-badge ' + status.state}>{status.text}</em>
+          )}
+        </b>
         {hint && <small>{hint}</small>}
       </span>
-      {children}
+      <span className="fp-field-control">{children}</span>
     </label>
   );
 }
 
-export function Section({ title, children, collapsible = false }) {
+export function Section({ id, title, children, collapsible = false }) {
   const [open, setOpen] = useState(true);
   if (collapsible) {
     return (
-      <section className="fp-section">
+      <section className="fp-section" data-setting-id={id}>
         <h3>
           <button
             type="button"
@@ -82,7 +87,7 @@ export function Section({ title, children, collapsible = false }) {
     );
   }
   return (
-    <section className="fp-section">
+    <section className="fp-section" data-setting-id={id}>
       <h3>{title}</h3>
       {children}
     </section>
