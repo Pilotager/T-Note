@@ -463,31 +463,6 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'stats':
       setModal({ kind: 'stats' });
       return;
-    case 'share':
-      if (target) {
-        chooseItem(
-          'Share on Web',
-          [
-            {
-              key: 'publish',
-              label: 'Publish a read-only page',
-              labelKey: 'Publish a read-only page',
-              detail: 'WebDAV',
-            },
-            { key: 'unpublish', label: 'Remove published page', labelKey: 'Remove published page' },
-            { key: 'settings', label: 'Configure publishing…', labelKey: 'Configure publishing…' },
-          ],
-          async (r) => {
-            if (r.key === 'settings') return act('preferences', { tab: 'sharing' });
-            const result = await fold.service('share:' + r.key, { id: target.id });
-            if (result?.url) {
-              await fold.system('copy', { text: result.url });
-              notify('Public link copied');
-            } else notify('Published page removed');
-          },
-        );
-      }
-      return;
     case 'export':
     case 'exportBook':
     case 'exportAll': {

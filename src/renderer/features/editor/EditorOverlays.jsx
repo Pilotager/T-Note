@@ -42,10 +42,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
       ['Copy Note Link', 'copyLink'],
       ['Linked to This Note', 'backlinks'],
     ],
-    [
-      ['Revision History…', 'history'],
-      ['Share Note…', 'share'],
-    ],
+    [['Revision History…', 'history']],
     [[readonly ? 'Restore to Notebook' : 'Move to Trash', readonly ? 'restore' : 'trash']],
     [
       ['Export Note…', 'export'],

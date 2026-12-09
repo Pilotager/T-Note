@@ -12,7 +12,6 @@ import {
   Puzzle,
   Server,
   Settings2,
-  Share2,
 } from 'lucide-react';
 import { MotionSurface } from '../../components/MotionSurfaces';
 
@@ -27,7 +26,6 @@ export const preferenceTabs = [
   ['Sync', Cloud],
   ['Backup', Archive],
   ['Local Server', Server],
-  ['Sharing', Share2],
 ];
 
 const aliases = {

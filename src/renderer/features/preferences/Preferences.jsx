@@ -10,7 +10,6 @@ import {
   IntegrationsTab,
   LocalServerTab,
   PluginsTab,
-  SharingTab,
   SyncTab,
 } from './tabs/ServiceTabs';
 import '../../styles/preferences.css';
@@ -279,7 +278,6 @@ export default function Preferences({
                     service={service}
                   />
                 )}
-                {tab === 'Sharing' && <SharingTab input={input} saveButton={saveButton} />}
               </>
             )}
           </fieldset>

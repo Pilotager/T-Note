@@ -497,20 +497,3 @@ export function PluginsTab({ plugins, setPlugins, busy, run, service }) {
     </Section>
   );
 }
-
-export function SharingTab({ input, saveButton }) {
-  return (
-    <Section title={tr('Publish a note')}>
-      <p>
-        {tr(
-          'Publish a readable HTML page to your own WebDAV host. The public base URL must serve the same folder.',
-        )}
-      </p>
-      {input('davURL', 'WebDAV folder URL', { placeholder: 'https://host.example/dav/notes' })}
-      {input('publicURL', 'Public base URL', { placeholder: 'https://notes.example' })}
-      {input('davUser', 'Username')}
-      {input('davPassword', 'Password', { secret: true, type: 'password' })}
-      {saveButton(['davURL', 'publicURL', 'davUser', 'davPassword'])}
-    </Section>
-  );
-}

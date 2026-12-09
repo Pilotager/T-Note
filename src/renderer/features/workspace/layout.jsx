@@ -25,7 +25,6 @@ export const commandCatalog = [
   ['export', 'Export Note…'],
   ['pdf', 'Save Note as PDF…'],
   ['importHtml', 'Import HTML Files…'],
-  ['share', 'Share on Web…'],
   ['extractSelection', 'New Note from Selection'],
   ['pastePlain', 'Paste as Plain Text', '⌘ ⌥ ⇧ V'],
   ['zoomIn', 'Zoom In', '⌘ +'],
