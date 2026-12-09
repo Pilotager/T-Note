@@ -141,7 +141,7 @@ export function EditingTab({ prefs, updatePrefs, say }) {
     <Section title={tr('Editor')}>
       <Field title={tr('Font size')}>
         <select
-          value={prefs.editorFontSize || 14}
+          value={prefs.editorFontSize || 13}
           onChange={(e) => updatePrefs({ editorFontSize: Number(e.target.value) })}
         >
           {[11, 12, 13, 14, 15, 16, 18, 20, 22, 24].map((n) => (
@@ -153,7 +153,7 @@ export function EditingTab({ prefs, updatePrefs, say }) {
       </Field>
       <Field title={tr('Line height')}>
         <select
-          value={String(prefs.editorLineHeight || 1.65)}
+          value={String(prefs.editorLineHeight || 1.5)}
           onChange={(e) => updatePrefs({ editorLineHeight: Number(e.target.value) })}
         >
           {[1.4, 1.5, 1.65, 1.8, 2.0].map((n) => (
@@ -311,7 +311,7 @@ export function PreviewTab({ prefs, updatePrefs }) {
       </Field>
       <Field title={tr('Reading font size')}>
         <select
-          value={prefs.previewFontSize || 16}
+          value={prefs.previewFontSize || 15}
           onChange={(e) => updatePrefs({ previewFontSize: Number(e.target.value) })}
         >
           {[12, 13, 14, 15, 16, 17, 18, 20, 22, 24].map((n) => (

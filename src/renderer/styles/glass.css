@@ -516,9 +516,10 @@
   }
 
   .fold-editor .ed-title {
-    font-weight: 600;
-    font-size: 22px;
-    letter-spacing: -0.024em;
+    font-weight: 500;
+    font-size: 21px;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
   }
 
   .fold-editor .ed-meta {

@@ -1389,9 +1389,9 @@ export default function Editor({
     'data-mode': mode,
     'data-readable': prefs.readableLineLength === true ? 'true' : undefined,
     style: {
-      '--ed-font-size': fontSize(prefs.editorFontSize, 14),
-      '--ed-preview-size': fontSize(prefs.previewFontSize, 16),
-      '--ed-line-height': String(Math.min(2.4, Math.max(1.2, Number(prefs.editorLineHeight) || 1.65))),
+      '--ed-font-size': fontSize(prefs.editorFontSize, 13),
+      '--ed-preview-size': fontSize(prefs.previewFontSize, 15),
+      '--ed-line-height': String(Math.min(2.4, Math.max(1.2, Number(prefs.editorLineHeight) || 1.5))),
     },
   };
 

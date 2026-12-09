@@ -69,10 +69,11 @@ export const insertions = {
 };
 const syntax = HighlightStyle.define([
   { tag: t.heading, color: 'var(--ed-heading)', fontWeight: '700' },
-  { tag: t.heading1, color: 'var(--ed-heading)', fontWeight: '700', fontSize: '1.22em' },
-  { tag: t.heading2, color: 'var(--ed-heading)', fontWeight: '700', fontSize: '1.14em' },
-  { tag: t.heading3, color: 'var(--ed-heading)', fontWeight: '700', fontSize: '1.06em' },
-  { tag: [t.heading4, t.heading5, t.heading6], color: 'var(--ed-heading)', fontWeight: '700' },
+  {
+    tag: [t.heading1, t.heading2, t.heading3, t.heading4, t.heading5, t.heading6],
+    color: 'var(--ed-heading)',
+    fontWeight: '700',
+  },
   { tag: t.quote, color: 'var(--ed-quote, var(--ed-muted))', fontStyle: 'italic' },
   { tag: t.emphasis, color: 'var(--ed-emphasis)', fontStyle: 'italic' },
   { tag: t.strong, color: 'var(--ed-strong)', fontWeight: '700' },

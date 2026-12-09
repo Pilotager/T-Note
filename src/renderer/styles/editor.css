@@ -345,8 +345,8 @@
   background: var(--ed-bg);
   color: var(--ed-fg);
   font-family: var(--ed-mono);
-  font-size: var(--ed-font-size, 14px);
-  line-height: var(--ed-line-height, 1.65);
+  font-size: var(--ed-font-size, 13px);
+  line-height: var(--ed-line-height, 1.5);
 }
 .fold-editor .cm-editor.cm-focused {
   outline: 0;
@@ -363,7 +363,7 @@
   position: relative;
   overflow: auto;
   font-family: var(--ed-mono);
-  line-height: var(--ed-line-height, 1.65);
+  line-height: var(--ed-line-height, 1.5);
 }
 .fold-editor .cm-line {
   padding: 0 20px;
@@ -531,7 +531,7 @@
 }
 .ed-preview {
   padding: 6px 20px 34px;
-  font: 15px/1.65 var(--ed-font);
+  font: var(--ed-preview-size, 15px)/1.5 var(--ed-font);
   color: var(--ed-fg);
   overflow-wrap: anywhere;
   user-select: text;
@@ -701,11 +701,14 @@
   background: transparent;
 }
 .ed-preview :is(h1, h2, h3, h4, h5, h6) {
-  line-height: 1.28;
-  margin: 24px 0 10px;
-  font-weight: 650;
+  line-height: 1.25;
+  margin: 24px 0 12px;
+  font-weight: 600;
   color: var(--ed-heading);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.012em;
+}
+.ed-preview :is(h1, h2, h3, h4, h5, h6) code {
+  font-size: inherit;
 }
 .ed-preview strong {
   color: var(--ed-strong);
@@ -713,19 +716,28 @@
 .ed-preview em {
   color: var(--ed-emphasis);
 }
-.ed-preview h1,
-.ed-preview h2 {
-  border-bottom: 1px solid var(--ed-line);
-  padding-bottom: 0.28em;
-}
 .ed-preview h1 {
-  font-size: 1.95em;
+  font-size: 2em;
+  padding-bottom: 0.3em;
+  border-bottom: 2px solid var(--ed-line);
 }
 .ed-preview h2 {
-  font-size: 1.55em;
+  font-size: 1.5em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--ed-line);
 }
 .ed-preview h3 {
-  font-size: 1.24em;
+  font-size: 1.25em;
+}
+.ed-preview h4 {
+  font-size: 1em;
+}
+.ed-preview h5 {
+  font-size: 0.875em;
+}
+.ed-preview h6 {
+  font-size: 0.85em;
+  color: var(--ed-muted);
 }
 .ed-preview p {
   margin: 0 0 12px;
@@ -760,8 +772,8 @@
   font-family: var(--ed-mono);
 }
 .ed-preview :not(pre) > code {
-  font-size: 0.88em;
-  padding: 0.1em 0.36em;
+  font-size: 85%;
+  padding: 0.2em 0.4em;
   border-radius: 0.4em;
   color: var(--ed-code);
   background: var(--md-inline-code-bg);
@@ -770,10 +782,14 @@
 .ed-preview pre {
   white-space: pre;
   overflow: auto;
-  line-height: 1.55;
+  line-height: 1.45;
   padding: 12px;
-  font-size: 12.5px;
+  font-size: 85%;
   margin: 0;
+}
+.ed-preview pre code {
+  font-size: 100%;
+  line-height: inherit;
 }
 .ed-preview img {
   max-width: 100%;
@@ -832,7 +848,7 @@
   padding: 3px 8px;
   border-bottom: 1px solid var(--ed-line);
   color: var(--ed-muted);
-  font: 11px/1.6 var(--ed-font);
+  font: 80%/1.3 var(--ed-font);
 }
 .ed-fence-label button,
 .ed-diagram button {
@@ -1260,10 +1276,10 @@
   inset: 0 0 auto;
 }
 .fold-editor .cm-editor {
-  font-size: var(--ed-font-size, 14px);
+  font-size: var(--ed-font-size, 13px);
 }
 .ed-preview {
-  font-size: var(--ed-preview-size, 16px);
+  font-size: var(--ed-preview-size, 15px);
 }
 .ed-preview table {
   color: inherit;
