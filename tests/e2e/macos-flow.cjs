@@ -48,10 +48,22 @@ async function main() {
   await page.getByLabel('Notebook name').fill('验收项目');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.scope-title')?.textContent === '验收项目');
+  // Clicking New Note opens an in-memory draft without persisting an empty note until the user types.
+  await page.getByRole('button', { name: 'New Note', exact: true }).click();
+  await page.locator('.ed-title').waitFor();
+  await page.getByRole('button', { name: 'New Note', exact: true }).click();
+  assert.equal((await state()).notes.length, 3);
+  assert.equal(await page.locator('.note-row').count(), 0);
+  await page.locator('.railitem').filter({ hasText: 'All Notes' }).click();
+  assert.equal((await state()).notes.length, 3);
+  await page.locator('.railitem').filter({ hasText: '验收项目' }).click();
   await page.getByRole('button', { name: 'New Note', exact: true }).click();
   await page.locator('.ed-title').fill('跨窗口验收');
   const body = '## 任务\n\n- [ ] 测试恢复\n\n```js\nconsole.log(42)\n```\n\n## 结果\n\n全文搜索回归';
   await page.locator('.cm-content[contenteditable=true]').fill(body);
+  await page.waitForFunction(
+    async () => (await window.fold.load()).notes.some((n) => n.title === '跨窗口验收'),
+  );
   await flush();
   const saved = (await state()).notes.find((n) => n.title === '跨窗口验收');
   assert.ok(saved?.body.includes('全文搜索回归'));

@@ -11,6 +11,7 @@ export async function runWorkspaceAction(name, p, ctx) {
   const {
     db,
     note,
+    draft,
     rows,
     id,
     selected,
@@ -34,6 +35,9 @@ export async function runWorkspaceAction(name, p, ctx) {
     command,
     prefs,
     notify,
+    write,
+    discardDraft,
+    awaitDraftCommit,
     select,
     reveal,
     choose,
@@ -66,11 +70,12 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'prevNote': {
       const delta = name === 'prevNote' ? -1 : 1;
       const index = rows.findIndex((n) => n.id === id);
-      const next = rows[index + delta];
+      const nextIndex = index === -1 ? (delta > 0 ? 0 : rows.length - 1) : index + delta;
+      const next = rows[nextIndex];
       if (!next) return;
       const hadEditorFocus = document.activeElement?.closest('.fold-editor');
       select(next.id);
-      if (p.focusList) requestAnimationFrame(() => focusListNote(next.id, index + delta));
+      if (p.focusList) requestAnimationFrame(() => focusListNote(next.id, nextIndex));
       else if (hadEditorFocus)
         requestAnimationFrame(() => {
           if (document.activeElement === document.body || !document.activeElement?.isConnected)
@@ -101,8 +106,10 @@ export async function runWorkspaceAction(name, p, ctx) {
       return prefs({ [p.key]: !(db.prefs[p.key] ?? p.key !== 'readableLineLength') });
     case 'changeStatus':
       if (target) return command('note.update', { id: target.id, status: p.status });
+      if (draft && !p.id) return write({ status: p.status });
       return;
     case 'save':
+      await awaitDraftCommit?.();
       return fold.system('flush');
     case 'dismissModal':
       setModal(null);
@@ -264,6 +271,7 @@ export async function runWorkspaceAction(name, p, ctx) {
         const tag = await command('tag.create', { name: proposed });
         if (target)
           await command('note.update', { id: target.id, tagIds: [...new Set([...target.tagIds, tag.id])] });
+        else if (draft) write({ tagIds: [...new Set([...(draft.tagIds || []), tag.id])] });
         return tag;
       }
       form(
@@ -336,6 +344,8 @@ export async function runWorkspaceAction(name, p, ctx) {
       if (ids.length) {
         await command('note.trash', { ids });
         setSelected([]);
+      } else if (draft) {
+        discardDraft();
       }
       return;
     case 'restore':
@@ -358,9 +368,10 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     case 'move':
       if (ids.length) pickSimple('Move to Notebook', locateBooks(), (bookId) => bulk({ bookId }));
+      else if (draft) pickSimple('Move to Notebook', locateBooks(), (bookId) => write({ bookId }));
       return;
     case 'setTags':
-      if (ids.length)
+      if (ids.length || draft)
         pickSimple(
           'Add Tag',
           [
@@ -371,13 +382,16 @@ export async function runWorkspaceAction(name, p, ctx) {
             v === '+'
               ? form('New Tag', [{ key: 'name', label: 'Tag name', required: true }], async ({ name: tag }) => {
                   const t = await command('tag.create', { name: tag });
-                  await bulk({ addTagIds: [t.id] });
+                  if (ids.length) await bulk({ addTagIds: [t.id] });
+                  else write({ tagIds: [...new Set([...(draft.tagIds || []), t.id])] });
                 })
-              : bulk({ addTagIds: [v] }),
+              : ids.length
+                ? bulk({ addTagIds: [v] })
+                : write({ tagIds: [...new Set([...(draft.tagIds || []), v])] }),
         );
       return;
     case 'setStatus':
-      if (ids.length)
+      if (ids.length || draft)
         pickSimple(
           'Set Status',
           Object.entries({ none: 'No Status', ...statuses }).map(([value, label]) => ({
@@ -385,7 +399,7 @@ export async function runWorkspaceAction(name, p, ctx) {
             label,
             labelKey: label,
           })),
-          (status) => bulk({ status }),
+          (status) => (ids.length ? bulk({ status }) : write({ status })),
         );
       return;
     case 'copyLink':

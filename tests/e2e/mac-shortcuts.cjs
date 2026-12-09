@@ -145,6 +145,9 @@ async function main() {
   await page.keyboard.press('Meta+Shift+n');
   let next = await opened;
   await next.locator('.ed-title').waitFor();
+  await check(() => document.querySelector('.ed-title')?.value === '', null, next);
+  assert.equal(await next.evaluate(async () => (await window.fold.load()).notes.length), nBefore);
+  await next.locator('.ed-title').fill('Separate window note');
   await check(async (n) => (await window.fold.load()).notes.length === n + 1, nBefore, next);
   await next.close();
   await page.bringToFront();

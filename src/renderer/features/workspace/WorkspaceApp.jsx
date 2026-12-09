@@ -28,6 +28,7 @@ export default function WorkspaceApp() {
   const [scope, setScope] = useState(initial.scope && initial.scope !== 'templates' ? initial.scope : 'all');
   const [workspace, setWorkspace] = useState(initial.workspace || null);
   const [id, setId] = useState(initial.id || null);
+  const [draft, setDraft] = useState(null);
   const [selected, setSelected] = useState([]);
   const [sidebar, setSidebar] = useState(initial.sidebar !== false);
   const [focus, setFocus] = useState(false);
@@ -56,8 +57,18 @@ export default function WorkspaceApp() {
   const anchorId = useRef();
   const current = useRef();
   const shortcutState = useRef(null);
+  const draftRef = useRef(null);
+  const draftCommitRef = useRef(null);
+  const sessionKeys = useRef(new Map());
+  const activeIdRef = useRef(id);
+  activeIdRef.current = id;
 
-  const note = db.notes.find((n) => n.id === id);
+  const persistedNote = db.notes.find((n) => n.id === id);
+  const note =
+    draft ||
+    (persistedNote && sessionKeys.current.has(persistedNote.id)
+      ? { ...persistedNote, sessionKey: sessionKeys.current.get(persistedNote.id) }
+      : persistedNote);
   const theme = db.prefs.theme || 'kanagawa';
   const actualTheme = theme === 'system' ? (osDark ? 'dark' : 'light') : theme;
 
@@ -219,12 +230,12 @@ export default function WorkspaceApp() {
   }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || draft) return;
     if (!rows.some((n) => n.id === id)) {
       setId(rows[0]?.id || null);
       setSelected([]);
     }
-  }, [ready, scope, query, workspace, global, rows.map((n) => n.id).join('|')]);
+  }, [ready, draft, scope, query, workspace, global, rows.map((n) => n.id).join('|')]);
 
   useEffect(() => {
     syncPluginRuntime(plugins, { notify });
@@ -247,14 +258,92 @@ export default function WorkspaceApp() {
     await reload();
   }
 
+  function discardDraft() {
+    if (draftCommitRef.current) {
+      draftCommitRef.current.cancelled = true;
+    }
+    if (draftRef.current) {
+      draftRef.current = null;
+      setDraft(null);
+    }
+  }
+
+  function commitDraft(initialDraft) {
+    const commit = {
+      draftKey: initialDraft.sessionKey,
+      pendingPatch: null,
+      cancelled: false,
+      promise: null,
+    };
+    draftCommitRef.current = commit;
+    commit.promise = (async () => {
+      let saved = await fold.command('note.create', {
+        title: initialDraft.title,
+        body: initialDraft.body,
+        bookId: initialDraft.bookId,
+        tagIds: initialDraft.tagIds,
+        status: initialDraft.status,
+      });
+      sessionKeys.current.set(saved.id, commit.draftKey);
+      while (commit.pendingPatch) {
+        const extra = commit.pendingPatch;
+        commit.pendingPatch = null;
+        saved = await fold.command('note.update', { id: saved.id, ...extra });
+      }
+      if (draftCommitRef.current === commit) draftCommitRef.current = null;
+      if (!commit.cancelled && draftRef.current?.sessionKey === commit.draftKey) {
+        draftRef.current = null;
+        activeIdRef.current = saved.id;
+        setDB((prev) => {
+          const exists = prev.notes.some((n) => n.id === saved.id);
+          const merged = exists
+            ? prev.notes.map((n) => (n.id === saved.id ? saved : n))
+            : [saved, ...prev.notes];
+          const next = { ...prev, notes: merged };
+          if (current.current) current.current.db = next;
+          return next;
+        });
+        if (current.current.scope.startsWith('book:') && current.current.scope.slice(5) !== saved.bookId) {
+          setScope('book:' + saved.bookId);
+        }
+        track(saved.id);
+        setId(saved.id);
+        setDraft(null);
+      }
+      await reload();
+      return saved;
+    })().catch((err) => {
+      if (draftCommitRef.current === commit) draftCommitRef.current = null;
+      fail(err);
+    });
+    return commit.promise;
+  }
+
   function write(patch) {
-    if (!note || note.trashed) return;
-    const old = pending.current.get(id);
+    const activeDraft = draftRef.current;
+    if (activeDraft) {
+      const nextDraft = { ...activeDraft, ...patch };
+      draftRef.current = nextDraft;
+      setDraft(nextDraft);
+      if (draftCommitRef.current) {
+        draftCommitRef.current.pendingPatch = {
+          ...(draftCommitRef.current.pendingPatch || {}),
+          ...patch,
+        };
+      } else if (nextDraft.title || nextDraft.body) {
+        commitDraft(nextDraft);
+      }
+      return;
+    }
+    const targetId = activeIdRef.current;
+    const targetNote = current.current?.db?.notes.find((n) => n.id === targetId);
+    if (!targetNote || targetNote.trashed) return;
+    const old = pending.current.get(targetId);
     const token = ++seq.current;
-    const version = old?.version ?? note.updatedAt;
-    pending.current.set(id, { patch: { ...old?.patch, ...patch }, token, version });
-    fold.edit(id, patch, version, token);
-    setDB((d) => ({ ...d, notes: d.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)) }));
+    const version = old?.version ?? targetNote.updatedAt;
+    pending.current.set(targetId, { patch: { ...old?.patch, ...patch }, token, version });
+    fold.edit(targetId, patch, version, token);
+    setDB((d) => ({ ...d, notes: d.notes.map((n) => (n.id === targetId ? { ...n, ...patch } : n)) }));
   }
 
   function track(target) {
@@ -270,6 +359,7 @@ export default function WorkspaceApp() {
   }
 
   function select(target, e = {}) {
+    discardDraft();
     if (db.prefs.agentUnread?.includes(target)) command('note.markRead', { id: target }).catch(fail);
     if (e.shiftKey && anchorId.current) {
       const a = rows.findIndex((n) => n.id === anchorId.current);
@@ -291,6 +381,7 @@ export default function WorkspaceApp() {
   }
 
   function reveal(target, anchor, remember = true) {
+    discardDraft();
     const n = current.current.db.notes.find((entry) => entry.id === target);
     if (!n) {
       notify('The linked note is unavailable.');
@@ -309,6 +400,7 @@ export default function WorkspaceApp() {
   }
 
   function choose(key) {
+    discardDraft();
     setScope(key);
     setSelected([]);
     setQuery('');
@@ -318,6 +410,7 @@ export default function WorkspaceApp() {
   }
 
   function search(all) {
+    discardDraft();
     setFocus(false);
     setGlobal(all);
     if (all) {
@@ -351,28 +444,63 @@ export default function WorkspaceApp() {
   }
 
   async function newNote(extra = {}) {
-    const n = await command('note.create', {
-      bookId: where(),
-      ...(scope.startsWith('status:') ? { status: scope.slice(7) } : {}),
-      ...(scope.startsWith('tag:') ? { tagIds: [scope.slice(4)] } : {}),
-      ...extra,
-    });
-    if (
-      scope === 'trash' ||
-      (scope.startsWith('book:') && scope.slice(5) !== n.bookId)
-    )
-      choose('book:' + n.bookId);
-    else {
-      setQuery('');
-      setGlobal(false);
-      setSelected([]);
+    const bookId = extra.bookId || where();
+    const status = extra.status || (scope.startsWith('status:') ? scope.slice(7) : 'none');
+    const tagIds = extra.tagIds || (scope.startsWith('tag:') ? [scope.slice(4)] : []);
+    if (extra.title || extra.body) {
+      discardDraft();
+      const n = await command('note.create', {
+        bookId,
+        status,
+        tagIds,
+        ...extra,
+      });
+      if (scope === 'trash' || (scope.startsWith('book:') && scope.slice(5) !== n.bookId))
+        choose('book:' + n.bookId);
+      else {
+        setQuery('');
+        setGlobal(false);
+        setSelected([]);
+      }
+      track(n.id);
+      setId(n.id);
+      setMode('edit');
+      setModal(null);
+      setTimeout(() => dispatchEditorEvent('focus-title'), 70);
+      return n;
     }
-    track(n.id);
-    setId(n.id);
+    if (draftCommitRef.current) draftCommitRef.current.cancelled = true;
+    if (scope === 'trash' || (scope.startsWith('book:') && scope.slice(5) !== bookId)) {
+      setScope('book:' + bookId);
+      setFocus(false);
+      setMenu(null);
+    }
+    setQuery('');
+    setGlobal(false);
+    setSelected([]);
     setMode('edit');
     setModal(null);
+    const existing = draftRef.current;
+    const nextDraft =
+      existing && !draftCommitRef.current
+        ? { ...existing, bookId, status, tagIds }
+        : {
+            id: '__draft__',
+            sessionKey: 'draft-' + crypto.randomUUID(),
+            title: '',
+            body: '',
+            bookId,
+            tagIds,
+            status,
+            pinned: false,
+            trashed: false,
+            isDraft: true,
+          };
+    draftRef.current = nextDraft;
+    setDraft(nextDraft);
+    setId(null);
     setTimeout(() => dispatchEditorEvent('focus-title'), 70);
-    return n;
+    return nextDraft;
   }
 
   function context(e, ctx) {
@@ -425,6 +553,7 @@ export default function WorkspaceApp() {
     return runWorkspaceAction(name, p, {
       db,
       note,
+      draft,
       rows,
       id,
       selected,
@@ -448,6 +577,9 @@ export default function WorkspaceApp() {
       command,
       prefs,
       notify,
+      write,
+      discardDraft,
+      awaitDraftCommit: () => draftCommitRef.current?.promise,
       select,
       reveal,
       choose,
@@ -582,9 +714,13 @@ export default function WorkspaceApp() {
                 chooseNote={select}
                 action={actions.current}
                 query={query}
-                onQuery={setQuery}
+                onQuery={(next) => {
+                  if (next) discardDraft();
+                  setQuery(next);
+                }}
                 global={global}
                 onGlobal={(on) => {
+                  discardDraft();
                   setGlobal(on);
                   if (on) setScope('all');
                   setTimeout(() => document.getElementById('note-search')?.focus(), 0);

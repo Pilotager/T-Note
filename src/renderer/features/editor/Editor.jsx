@@ -96,6 +96,7 @@ export default function Editor({
   const pasteTitleSeq = useRef(0);
 
   const currentId = note?.id;
+  const sessionKey = note?.sessionKey || currentId;
   const readonly = readOnly || !!note?.trashed;
   const dark = theme === 'dark' || theme === 'kanagawa' || (theme === 'system' && systemDark);
   const locale = getLocale();
@@ -205,7 +206,7 @@ export default function Editor({
 
   async function insertFiles(files, v = viewRef.current) {
     if (!v || readonly || !files.length) return;
-    const id = currentId;
+    const session = sessionKey;
     const selection = v.state.selection.main;
     const originalDoc = v.state.doc;
     try {
@@ -221,7 +222,7 @@ export default function Editor({
               ')',
           );
       }
-      if (api.current.note?.id !== id || v !== viewRef.current || !links.length) return;
+      if ((api.current.note?.sessionKey || api.current.note?.id) !== session || v !== viewRef.current || !links.length) return;
       const text = links.join('\n');
       if (originalDoc === v.state.doc)
         v.dispatch({
@@ -1115,7 +1116,7 @@ export default function Editor({
     setTableTool(null);
     setMessage('');
     if (!note || !host.current) return;
-    const key = note.id + (readonly ? ':readonly' : '');
+    const key = sessionKey + (readonly ? ':readonly' : '');
     const saved = savedEditors.get(key);
     const body = note.body || '';
     const state =
@@ -1153,7 +1154,7 @@ export default function Editor({
       viewRef.current = null;
       v.destroy();
     };
-  }, [currentId, readonly]);
+  }, [sessionKey, readonly]);
 
   useLayoutEffect(() => {
     const v = viewRef.current;
@@ -1165,7 +1166,7 @@ export default function Editor({
     } finally {
       api.current.applyingExternal = false;
     }
-  }, [currentId, note?.body]);
+  }, [sessionKey, note?.body]);
 
   useLayoutEffect(() => {
     const view = viewRef.current;
@@ -1180,13 +1181,13 @@ export default function Editor({
       openSearchPanel(view);
       if (field) view.dom.querySelector('.cm-search [name="' + CSS.escape(field) + '"]')?.focus();
     }
-  }, [currentId, readonly, locale]);
+  }, [sessionKey, readonly, locale]);
 
   useLayoutEffect(() => {
     const v = viewRef.current;
     if (v) v.dispatch({ effects: displaySettings.reconfigure(displayExtensions(prefs, api)) });
   }, [
-    currentId,
+    sessionKey,
     dark,
     prefs.wrapLines,
     prefs.unwrapAtCursor,
@@ -1302,7 +1303,7 @@ export default function Editor({
       s.removeEventListener('scroll', onSourceScroll);
       p.removeEventListener('scroll', onPreviewScroll);
     };
-  }, [currentId, mode]);
+  }, [sessionKey, mode]);
 
   const handlePreview = async (e) => {
     const target = e.target;
