@@ -9,10 +9,11 @@ test('Darwin keymap inventory, profiles and selector guards', () => {
     assert.ok(r.scope, r.selector);
     assert.ok(r.sequence);
   }
-  assert.deepEqual(counts, { mac: 289, native: 56, print: 1, vim: 19, sublime: 23 });
+  assert.deepEqual(counts, { mac: 290, native: 56, print: 1, vim: 19, sublime: 23 });
   const command = (rows, scope, sequence) =>
     rows.find((r) => !r.shadowed && r.scope === scope && r.sequence === normalize(sequence))?.command;
   const base = catalog();
+  assert.equal(command(base, 'global', 'cmd-0'), 'window:reset-font-size');
   assert.equal(command(base, 'text', 'cmd-d'), 'editor:delete-line');
   assert.equal(command(base, 'list', 'cmd-d'), 'core:duplicate-note');
   assert.equal(command(base, 'table', 'cmd-enter'), 'table-editor:escape');

@@ -609,6 +609,7 @@ export default function WorkspaceApp() {
       setSidebar,
       setFocus,
       setMode,
+      setSort,
       setModal,
       setQuery,
       setShowGuide,

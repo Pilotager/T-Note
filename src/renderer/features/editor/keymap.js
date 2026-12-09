@@ -467,7 +467,7 @@ function formatCore(view, cmd, ctx) {
     return true;
   }
   if (cmd.startsWith('insert-alert')) {
-    const type = (cmd.split('-')[2] || 'INFO').toUpperCase();
+    const type = (cmd.split('-')[2] || 'NOTE').toUpperCase();
     editEachLine(view, (line, i) => (i === 0 ? '> [!' + type + ']\n' : '') + '> ' + line);
     return true;
   }

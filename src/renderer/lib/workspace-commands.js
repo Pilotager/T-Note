@@ -3,14 +3,22 @@ import { dispatchControlCommand } from './events';
 import { canonicalCommand, sendEditorCommand } from './key-router';
 export const shellActions = {
   'core:new-note': 'newNote',
+  'core:new-notebook': 'newBook',
+  'core:new-note-from-selection': 'extractSelection',
   'core:duplicate-note': 'duplicate',
   'core:pin-note-to-top': 'pin',
   'core:delete-note': 'trash',
+  'core:empty-trash': 'emptyTrash',
   'core:copy-note-link': 'copyLink',
   'core:copy-note-uri': 'copyURI',
+  'core:copy-note-id': 'copyNoteId',
   'core:move-to-notebook': 'move',
   'core:toggle-telescope': 'telescope',
+  'core:show-telescope': 'telescope',
+  'core:close-telescope': 'dismissModal',
   'core:show-editor-action-menu': 'actions',
+  'core:show-note-revisions': 'history',
+  'core:show-get-started': 'gettingStarted',
   'core:navigate-back': 'back',
   'core:navigate-forward': 'forward',
   'view:toggle-preview': 'togglePreview',
@@ -22,9 +30,13 @@ export const shellActions = {
   'core:find-focus': 'currentSearch',
   'core:open-next-note': 'nextNote',
   'core:open-prev-note': 'prevNote',
+  'core:open-first-note': 'firstNote',
   'core:open-note-in-separate-window': 'newWindow',
   'application:open-preferences': 'preferences',
+  'application:sync-db': 'syncNow',
   'export-print:print': 'print',
+  'export:print': 'print',
+  'export:print-to-pdf': 'pdf',
   'core:save-note': 'save',
   'core:toggle-note-pin': 'pin',
   'core:telescope-toc': 'outline',
@@ -34,6 +46,8 @@ const systemCommands = new Set([
   'application:quit',
   'application:hide',
   'application:hide-other-applications',
+  'application:unhide-all-applications',
+  'application:bring-all-windows-to-front',
   'application:minimize',
   'application:zoom',
   'window:close',
@@ -42,6 +56,7 @@ const systemCommands = new Set([
   'window:toggle-dev-tools',
   'window:increase-font-size',
   'window:decrease-font-size',
+  'window:reset-font-size',
   'window:new-workspace-window',
   'core:new-note-in-separate-window',
   'core:undo',
@@ -52,6 +67,30 @@ const systemCommands = new Set([
   'core:paste-as-plain-text',
   'core:select-all',
 ]);
+const sortCommands = {
+  'view:sort-by-title-in-asc': { field: 'title', desc: false },
+  'view:sort-by-title-in-desc': { field: 'title', desc: true },
+  'view:sort-by-date-created-in-asc': { field: 'createdAt', desc: false },
+  'view:sort-by-date-created-in-desc': { field: 'createdAt', desc: true },
+  'view:sort-by-date-updated-in-asc': { field: 'updatedAt', desc: false },
+  'view:sort-by-date-updated-in-desc': { field: 'updatedAt', desc: true },
+};
+const viewModeCommands = {
+  'view:show-editor': 'edit',
+  'view:show-preview': 'preview',
+  'view:show-side-by-side': 'split',
+};
+const telescopeSources = {
+  'core:telescope-commands': 'commands',
+  'core:telescope-notebooks': 'books',
+  'core:telescope-tags': 'tags',
+};
+const editorAliases = {
+  'editor:title:focus': 'editor:focus-title',
+  'editor:toggle-task-list': 'core:toggle-task-list',
+  'editor:insert-link': 'core:insert-link',
+  'editor:insert-images': 'core:insert-image',
+};
 export function dispatchWorkspaceKey(command, event, target, scope, ctx) {
   command = canonicalCommand(command);
   const { action, activeId, scopeId, workspace, selectAll, bookParent, setWorkspace, closeSearch, notify } =
@@ -63,8 +102,29 @@ export function dispatchWorkspaceKey(command, event, target, scope, ctx) {
   const inputEvent = { command, event, handled: false };
   if (dispatchControlCommand(target, inputEvent)) return true;
   if (command === 'native!') return false;
+  if (command === 'core:do-nothing') return true;
   if (command === 'core:toggle-telescope' && ctx.telescope) {
     action('dismissModal');
+    return true;
+  }
+  if (telescopeSources[command]) {
+    action('telescope', { source: telescopeSources[command] });
+    return true;
+  }
+  if (sortCommands[command]) {
+    action('sortNotes', sortCommands[command]);
+    return true;
+  }
+  if (viewModeCommands[command]) {
+    action('setMode', { mode: viewModeCommands[command] });
+    return true;
+  }
+  if (command === 'core:note-list-show-all-notes') {
+    action('showScope', { scope: 'all' });
+    return true;
+  }
+  if (command === 'core:note-list-show-notes-in-trash') {
+    action('showScope', { scope: 'trash' });
     return true;
   }
   if (command === 'core:select-all' && target?.closest('.note-scroll')) {
@@ -124,19 +184,20 @@ export function dispatchWorkspaceKey(command, event, target, scope, ctx) {
   }
   if (command.startsWith('editor:change-note-status-')) {
     const key = command.split('status-')[1];
-    if (activeId) action('changeStatus', { status: key === 'onhold' ? 'onHold' : key });
+    action('changeStatus', { status: key === 'onhold' ? 'onHold' : key });
     return true;
   }
   const options = {
     'editor:toggle-line-numbers': 'showLineNumbers',
     'editor:toggle-line-wrapping': 'wrapLines',
     'editor:toggle-readable-line-length': 'readableLineLength',
+    'editor:toggle-limit-max-width': 'readableLineLength',
   };
   if (options[command]) {
     action('toggleEditorOption', { key: options[command] });
     return true;
   }
-  if (command === 'editor:title:focus') command = 'editor:focus-title';
+  if (editorAliases[command]) command = editorAliases[command];
   if (shellActions[command]) {
     action(command === 'core:delete-note' && scopeId === 'trash' ? 'erase' : shellActions[command], {
       focusList: !!target?.closest('.note-scroll'),

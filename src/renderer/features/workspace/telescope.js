@@ -125,15 +125,17 @@ export function buildTelescopeModal({
     title: 'Telescope',
     items,
     initial:
-      source === 'books'
-        ? 'b '
-        : source === 'tags'
-          ? 't '
-          : source === 'toc'
-            ? '# '
-            : source === 'notes'
-              ? 'n '
-              : '',
+      source === 'commands'
+        ? '> '
+        : source === 'books'
+          ? 'b '
+          : source === 'tags'
+            ? 't '
+            : source === 'toc'
+              ? '# '
+              : source === 'notes'
+                ? 'n '
+                : '',
     fn: (item, e) => {
       if (item.source === 'n' && item.noteId) return reveal?.(item.noteId);
       if (item.commandId) {

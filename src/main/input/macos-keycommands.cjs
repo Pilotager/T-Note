@@ -13,6 +13,12 @@ function runNativeKey(command, sender, createWindow, flush) {
     case 'application:hide-other-applications':
       Menu.sendActionToFirstResponder('hideOtherApplications:');
       break;
+    case 'application:unhide-all-applications':
+      Menu.sendActionToFirstResponder('unhideAllApplications:');
+      break;
+    case 'application:bring-all-windows-to-front':
+      Menu.sendActionToFirstResponder('arrangeInFront:');
+      break;
     case 'application:minimize':
       win?.minimize();
       break;
@@ -38,6 +44,9 @@ function runNativeKey(command, sender, createWindow, flush) {
       break;
     case 'window:decrease-font-size':
       sender.setZoomLevel(Math.max(-3, sender.getZoomLevel() - 0.5));
+      break;
+    case 'window:reset-font-size':
+      sender.setZoomLevel(0);
       break;
     case 'window:new-workspace-window':
       createWindow();

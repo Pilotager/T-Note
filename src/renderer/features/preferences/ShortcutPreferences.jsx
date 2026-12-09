@@ -89,6 +89,16 @@ export function ShortcutPreferences({ prefs, onPrefs }) {
     <div className="fp-keys">
       <h3>{tr('Keyboard shortcuts')}</h3>
       <label className="fp-key-profile">
+        <span>{tr('Vim keymap')}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={tr('Vim keymap')}
+          checked={!!prefs.vimMode}
+          onChange={(e) => onPrefs({ vimMode: e.target.checked })}
+        />
+      </label>
+      <label className="fp-key-profile">
         <span>{tr('Sublime Text keymap')}</span>
         <input
           type="checkbox"

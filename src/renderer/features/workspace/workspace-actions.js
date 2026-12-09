@@ -28,6 +28,7 @@ export async function runWorkspaceAction(name, p, ctx) {
     setSidebar,
     setFocus,
     setMode,
+    setSort,
     setModal,
     setQuery,
     setShowGuide,
@@ -118,6 +119,48 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     case 'copyURI':
       if (target) return fold.system('copy', { text: 't-note://note/' + target.id });
+      return;
+    case 'copyNoteId':
+      if (target) {
+        await fold.system('copy', { text: target.id });
+        notify('Note ID copied');
+      }
+      return;
+    case 'firstNote': {
+      const first = rows[0];
+      if (!first) return;
+      select(first.id);
+      if (p.focusList) requestAnimationFrame(() => focusListNote(first.id, 0));
+      return;
+    }
+    case 'sortNotes':
+      if (p.field) setSort?.({ field: p.field, desc: Boolean(p.desc) });
+      return;
+    case 'setMode':
+      if (p.mode) setMode(p.mode);
+      return;
+    case 'showScope':
+      if (p.scope) choose(p.scope);
+      return;
+    case 'emptyTrash': {
+      const trashedIds = db.notes.filter((n) => n.trashed).map((n) => n.id);
+      if (!trashedIds.length) return;
+      form(
+        'Empty Trash?',
+        [],
+        async () => {
+          await command('note.delete', { ids: trashedIds });
+          setSelected([]);
+        },
+        'Empty Trash',
+        'This permanently removes all notes in Trash from this library.',
+      );
+      return;
+    }
+    case 'syncNow':
+      await fold.service('sync:now');
+      await reload();
+      notify('Sync finished');
       return;
     case 'newNote':
       return newNote();
