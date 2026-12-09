@@ -187,6 +187,198 @@ test('MCP is loopback-only, authenticated, read-only by default and writes on op
   assert.ok(!created.result.isError);
   assert.equal(library.load().notes.length, 2);
 });
+test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE compatibility', async (t) => {
+  const { library, services } = service(t),
+    port = await ephemeralPort();
+  const workBook = library.command('book.create', { name: 'Engineering' });
+  const apiTag = library.command('tag.create', { name: 'backend', color: '#4c88ff' });
+  const n1 = library.command('note.create', {
+    title: 'Alpha Architecture',
+    body: 'Initial overview.\nSection: token token\nEnd.',
+    bookId: workBook.id,
+    tagIds: [apiTag.id],
+    status: 'active',
+    pinned: true,
+  });
+  const n2 = library.command('note.create', {
+    title: 'Beta Linker',
+    body: `References [Alpha](t-note://note/${n1.id}) and mentions quantum indexing.`,
+    status: 'onHold',
+  });
+  library.command('note.update', { id: n1.id, body: n1.body + '\nRevision line.' });
+
+  await services.call('settings:set', { mcpPort: port, mcpEnabled: true, mcpWritable: false });
+  const { url, token } = await services.call('mcp:credentials');
+  async function rpc(method, params, extra = {}) {
+    return fetch(url, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...extra },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+  }
+  async function callTool(name, args = {}) {
+    const res = await (await rpc('tools/call', { name, arguments: args })).json();
+    return { isError: Boolean(res.result.isError), raw: res.result.content[0].text };
+  }
+
+  // Initialize advertises resources + tools, and supports SSE-only Accept negotiation
+  const initJsonRes = await rpc(
+    'initialize',
+    { protocolVersion: '2025-11-25', clientInfo: { name: 'test-suite' } },
+    { Accept: 'application/json, text/event-stream' },
+  );
+  assert.match(initJsonRes.headers.get('content-type') || '', /application\/json/);
+  const initPayload = await initJsonRes.json();
+  assert.equal(initPayload.result.protocolVersion, '2025-11-25');
+  assert.ok(initPayload.result.capabilities.resources);
+  assert.ok(initPayload.result.capabilities.tools);
+
+  const sseRes = await rpc('ping', {}, { Accept: 'text/event-stream' });
+  assert.match(sseRes.headers.get('content-type') || '', /text\/event-stream/);
+  const sseBody = await sseRes.text();
+  assert.match(sseBody, /^event: message\ndata: /);
+  const sseJson = JSON.parse(sseBody.replace(/^event: message\ndata: /, '').trim());
+  assert.deepEqual(sseJson.result, {});
+
+  // Read-only mode hides write tools (patch_note, trash_note, create_note, ...)
+  const roTools = (await (await rpc('tools/list', {})).json()).result.tools.map((x) => x.name);
+  assert.ok(roTools.includes('list_notes'));
+  assert.ok(roTools.includes('get_backlinks'));
+  assert.ok(roTools.includes('list_revisions'));
+  assert.ok(!roTools.includes('patch_note'));
+  assert.ok(!roTools.includes('trash_note'));
+  assert.equal((await callTool('patch_note', { id: n1.id, append: 'x' })).isError, true);
+  assert.equal((await callTool('trash_note', { id: n2.id })).isError, true);
+
+  // list_notes filtering, sorting, and pagination
+  const listed = JSON.parse(
+    (
+      await callTool('list_notes', {
+        bookId: workBook.id,
+        tagId: apiTag.id,
+        status: 'active',
+        pinned: true,
+        sort: 'title',
+        desc: false,
+        limit: 10,
+        offset: 0,
+      })
+    ).raw,
+  );
+  assert.equal(listed.total, 1);
+  assert.equal(listed.notes.length, 1);
+  assert.equal(listed.notes[0].id, n1.id);
+  assert.ok(!Object.hasOwn(listed.notes[0], 'body'));
+  assert.ok(listed.notes[0].excerpt.includes('Initial overview.'));
+
+  const page2 = JSON.parse((await callTool('list_notes', { limit: 1, offset: 1 })).raw);
+  assert.equal(page2.total, 2);
+  assert.equal(page2.notes.length, 1);
+
+  // search_notes via SQLite FTS5 with filters and empty-query fallback
+  const ftsHits = JSON.parse(
+    (await callTool('search_notes', { query: 'quantum', status: 'onHold' })).raw,
+  );
+  assert.equal(ftsHits.length, 1);
+  assert.equal(ftsHits[0].id, n2.id);
+  assert.ok(typeof ftsHits[0].snippet === 'string' && ftsHits[0].snippet.includes('quantum'));
+
+  const ftsFilteredOut = JSON.parse(
+    (await callTool('search_notes', { query: 'quantum', bookId: workBook.id })).raw,
+  );
+  assert.equal(ftsFilteredOut.length, 0);
+
+  const restAll = await (
+    await fetch(url.replace(/\/mcp$/, '/notes'), { headers: { Authorization: 'Bearer ' + token } })
+  ).json();
+  assert.equal(Array.isArray(restAll), true);
+  assert.equal(restAll.length, 2);
+
+  // get_backlinks & list_revisions
+  const backlinks = JSON.parse((await callTool('get_backlinks', { id: n1.id })).raw);
+  assert.equal(backlinks.length, 1);
+  assert.equal(backlinks[0].id, n2.id);
+
+  const revisions = JSON.parse((await callTool('list_revisions', { id: n1.id, limit: 5 })).raw);
+  assert.equal(revisions.length, 1);
+  assert.equal(revisions[0].noteId, n1.id);
+  assert.equal(revisions[0].title, 'Alpha Architecture');
+
+  // MCP resources: list, templates, read, and missing URI error
+  const resList = (await (await rpc('resources/list', {})).json()).result.resources;
+  assert.ok(resList.some((r) => r.uri === 't-note://notebooks'));
+  assert.ok(resList.some((r) => r.uri === 't-note://tags'));
+  assert.ok(resList.some((r) => r.uri === 't-note://note/' + n1.id));
+
+  const resTemplates = (await (await rpc('resources/templates/list', {})).json()).result.resourceTemplates;
+  assert.equal(resTemplates[0].uriTemplate, 't-note://note/{id}');
+
+  const noteRes = (await (await rpc('resources/read', { uri: 't-note://note/' + n1.id })).json()).result;
+  assert.equal(noteRes.contents[0].mimeType, 'text/markdown');
+  assert.match(noteRes.contents[0].text, /^# Alpha Architecture\n\n/);
+
+  const booksRes = (await (await rpc('resources/read', { uri: 't-note://notebooks' })).json()).result;
+  assert.ok(JSON.parse(booksRes.contents[0].text).some((b) => b.id === workBook.id));
+
+  const tagsRes = (await (await rpc('resources/read', { uri: 't-note://tags' })).json()).result;
+  assert.ok(JSON.parse(tagsRes.contents[0].text).some((tg) => tg.id === apiTag.id));
+
+  const missingRes = await (await rpc('resources/read', { uri: 't-note://note/nonexistent' })).json();
+  assert.equal(missingRes.error.code, -32002);
+
+  // Enable write mode and test patch_note + trash_note
+  await services.call('settings:set', { mcpWritable: true });
+  const rwTools = (await (await rpc('tools/list', {})).json()).result.tools.map((x) => x.name);
+  assert.ok(rwTools.includes('patch_note'));
+  assert.ok(rwTools.includes('trash_note'));
+
+  // Ambiguous replace fails without replaceAll
+  const ambiguous = await callTool('patch_note', { id: n1.id, find: 'token', replace: 'item' });
+  assert.equal(ambiguous.isError, true);
+  assert.match(ambiguous.raw, /multiple locations/);
+
+  // replaceAll succeeds
+  const replacedAll = await callTool('patch_note', {
+    id: n1.id,
+    find: 'token',
+    replace: 'item',
+    replaceAll: true,
+  });
+  assert.equal(replacedAll.isError, false);
+  const patchedNote = JSON.parse(replacedAll.raw);
+  assert.match(patchedNote.body, /Section: item item/);
+
+  // Stale expectedUpdatedAt rejected
+  const stale = await callTool('patch_note', {
+    id: n1.id,
+    append: '\nStale',
+    expectedUpdatedAt: n1.updatedAt,
+  });
+  assert.equal(stale.isError, true);
+
+  // Prepend + append with matching expectedUpdatedAt succeeds
+  const wrapped = await callTool('patch_note', {
+    id: n1.id,
+    prepend: 'TOP\n',
+    append: '\nBOTTOM',
+    expectedUpdatedAt: patchedNote.updatedAt,
+  });
+  assert.equal(wrapped.isError, false);
+  const wrappedNote = JSON.parse(wrapped.raw);
+  assert.ok(wrappedNote.body.startsWith('TOP\n'));
+  assert.ok(wrappedNote.body.endsWith('\nBOTTOM'));
+
+  // trash_note moves note to Trash (recoverable, not deleted) and hides it from read_note / resources/read
+  const trashed = await callTool('trash_note', { id: n2.id });
+  assert.equal(trashed.isError, false);
+  assert.equal(JSON.parse(trashed.raw).trashed, true);
+  assert.equal((await callTool('read_note', { id: n2.id })).isError, true);
+  assert.equal(
+    (await (await rpc('resources/read', { uri: 't-note://note/' + n2.id })).json()).error.code,
+    -32002,
+  );
+  assert.equal(library.command('note.get', { id: n2.id }).trashed, true);
+});
 test('persistent local backup, plugin setup, configurable AI and publication', async (t) => {
   const dir = temp(t),
     plugin = temp(t);

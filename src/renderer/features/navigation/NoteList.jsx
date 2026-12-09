@@ -202,7 +202,8 @@ export function NoteList({
                   .slice(0, 250);
                 const latest = activity.find(
                   (event) =>
-                    event.id === n.id && ['read_note', 'create_note', 'update_note'].includes(event.action),
+                    event.id === n.id &&
+                    ['read_note', 'create_note', 'update_note', 'patch_note'].includes(event.action),
                 );
                 const since = latest ? Date.now() - latest.time : Infinity;
                 return (

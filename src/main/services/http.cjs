@@ -4,12 +4,13 @@ const { timingSafeEqual, createHash, randomUUID } = require('node:crypto');
 const str = { type: 'string' };
 const bool = { type: 'boolean' };
 const tags = { type: 'array', items: str };
+const statusEnum = { enum: ['none', 'active', 'onHold', 'completed', 'dropped'] };
 const baseFields = {
   title: str,
   body: str,
   bookId: str,
   tagIds: tags,
-  status: { enum: ['none', 'active', 'onHold', 'completed', 'dropped'] },
+  status: statusEnum,
   pinned: bool,
 };
 function tool(name, description, properties, required = [], writes = false) {
@@ -21,14 +22,31 @@ function tool(name, description, properties, required = [], writes = false) {
   };
 }
 const apiTools = [
-  tool('search_notes', 'Search titles and Markdown bodies in the local T-Note library.', {
+  tool('list_notes', 'List notes with filtering, sorting, and pagination without loading full bodies.', {
+    bookId: str,
+    tagId: str,
+    status: statusEnum,
+    pinned: bool,
+    sort: { enum: ['updatedAt', 'createdAt', 'title'] },
+    desc: bool,
+    limit: { type: 'integer', minimum: 1, maximum: 100 },
+    offset: { type: 'integer', minimum: 0, maximum: 100000 },
+  }),
+  tool('search_notes', 'Search titles and Markdown bodies using the SQLite full-text index.', {
     query: str,
     bookId: str,
     tagId: str,
-    status: str,
+    status: statusEnum,
     limit: { type: 'integer', minimum: 1, maximum: 100 },
   }),
   tool('read_note', 'Read a Markdown note by its stable ID.', { id: str }, ['id']),
+  tool('get_backlinks', 'List active notes that link to the specified note ID.', { id: str }, ['id']),
+  tool(
+    'list_revisions',
+    'List saved revision snapshots for a note (metadata and excerpt).',
+    { id: str, limit: { type: 'integer', minimum: 1, maximum: 50 } },
+    ['id'],
+  ),
   tool('list_notebooks', 'List notebooks, including their parent IDs.', {}),
   tool('list_tags', 'List tags and their colors.', {}),
   tool('get_attachment', 'Read an attachment by its stable ID.', { id: str }, ['id']),
@@ -41,6 +59,22 @@ const apiTools = [
     true,
   ),
   tool(
+    'patch_note',
+    'Apply a targeted text replacement, append, or prepend to a note body without resending the full note.',
+    {
+      id: str,
+      find: str,
+      replace: str,
+      replaceAll: bool,
+      append: str,
+      prepend: str,
+      expectedUpdatedAt: { type: 'number' },
+    },
+    ['id'],
+    true,
+  ),
+  tool('trash_note', 'Move a note to Trash (recoverable).', { id: str }, ['id'], true),
+  tool(
     'create_notebook',
     'Create a notebook, optionally under a parent.',
     { name: str, parentId: str },
@@ -49,6 +83,57 @@ const apiTools = [
   ),
   tool('create_tag', 'Create or find a tag.', { name: str, color: str }, ['name'], true),
 ];
+
+function summarizeNote(n, snippet) {
+  const { body, ...meta } = n;
+  const excerpt = String(body || '').slice(0, 200);
+  return snippet !== undefined ? { ...meta, excerpt, snippet } : { ...meta, excerpt };
+}
+
+function readActiveNote(library, id) {
+  try {
+    const n = library.command('note.get', { id });
+    if (!n || n.trashed) throw Error('Note not found.');
+    return n;
+  } catch {
+    throw Error('Note not found.');
+  }
+}
+
+function applyPatch(library, params) {
+  const hasFind = Object.hasOwn(params, 'find');
+  const hasAppend = Object.hasOwn(params, 'append');
+  const hasPrepend = Object.hasOwn(params, 'prepend');
+  if (!hasFind && !hasAppend && !hasPrepend) {
+    throw Error('Provide at least one of find, append, or prepend.');
+  }
+  const existing = readActiveNote(library, params.id);
+  let nextBody = String(existing.body ?? '');
+  if (hasFind) {
+    if (!params.find) throw Error('find must not be empty.');
+    const replacement = params.replace ?? '';
+    const first = nextBody.indexOf(params.find);
+    if (first === -1) throw Error('Target text not found in note body.');
+    if (params.replaceAll) {
+      nextBody = nextBody.split(params.find).join(replacement);
+    } else {
+      if (nextBody.indexOf(params.find, first + params.find.length) !== -1) {
+        throw Error(
+          'Target text matched multiple locations; pass replaceAll: true or provide more surrounding context.',
+        );
+      }
+      nextBody = nextBody.slice(0, first) + replacement + nextBody.slice(first + params.find.length);
+    }
+  }
+  if (hasPrepend) nextBody = params.prepend + nextBody;
+  if (hasAppend) nextBody = nextBody + params.append;
+  return library.command('note.update', {
+    id: existing.id,
+    body: nextBody,
+    ...(params.expectedUpdatedAt !== undefined ? { expectedUpdatedAt: params.expectedUpdatedAt } : {}),
+  });
+}
+
 function startServer({ library, port, token, writable, onChange, onActivity }) {
   const tokenize = (s) => createHash('sha256').update(String(s)).digest();
   const expected = tokenize('Bearer ' + token),
@@ -59,7 +144,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     return [...sessions.values()].map(({ client, lastSeen }) => ({ client, lastSeen }));
   }
   function dispatch(name, params, client = 'HTTP client') {
-    const t = apiTools.find((t) => t.name === name && (!t.writes || writable()));
+    const t = apiTools.find((item) => item.name === name && (!item.writes || writable()));
     if (!t) throw Error('Unknown or disabled tool.');
     if (!params || typeof params !== 'object' || Array.isArray(params))
       throw Error('Expected an arguments object.');
@@ -79,6 +164,17 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       )
         throw Error('Invalid ' + k);
     }
+    if (name === 'patch_note') {
+      const value = applyPatch(library, params);
+      onActivity(name, value.id, client);
+      return value;
+    }
+    if (name === 'trash_note') {
+      readActiveNote(library, params.id);
+      const [trashed] = library.command('note.trash', { id: params.id });
+      onActivity(name, trashed.id, client);
+      return trashed;
+    }
     if (t.writes) {
       const cmd = {
         create_note: 'note.create',
@@ -96,28 +192,127 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       onActivity(name, a.id, client);
       return { id: a.id, mime: a.mime, name: a.name, data: a.data.toString('base64') };
     }
-    const snapshot = library.load();
-    if (name === 'list_notebooks') return snapshot.books;
-    if (name === 'list_tags') return snapshot.tags;
+    if (name === 'list_notes') {
+      return library.command('note.list', params);
+    }
     if (name === 'read_note') {
-      const n = snapshot.notes.find((n) => n.id === params.id && !n.trashed);
-      if (!n) throw Error('Note not found.');
+      const n = readActiveNote(library, params.id);
       onActivity(name, n.id, client);
       return n;
     }
-    const keywords = (params.query || '').toLowerCase().split(/\s+/).filter(Boolean);
-    const items = snapshot.notes.filter(
-      (n) =>
-        !n.trashed &&
-        (!params.bookId || n.bookId === params.bookId) &&
-        (!params.tagId || n.tagIds.includes(params.tagId)) &&
-        (!params.status || n.status === params.status) &&
-        keywords.every((q) => (n.title + ' ' + n.body).toLowerCase().includes(q)),
-    );
-    return items
-      .slice(0, params.limit || 30)
-      .map(({ body, ...n }) => ({ ...n, excerpt: body.slice(0, 200) }));
+    if (name === 'get_backlinks') {
+      readActiveNote(library, params.id);
+      const links = library.command('note.backlinks', { id: params.id });
+      return links.map((n) => summarizeNote(n));
+    }
+    if (name === 'list_revisions') {
+      readActiveNote(library, params.id);
+      const limit = params.limit || 20;
+      return library
+        .command('revision.list', { id: params.id })
+        .slice(0, limit)
+        .map((r) => ({
+          id: r.id,
+          noteId: r.noteId,
+          createdAt: r.createdAt,
+          title: r.snapshot?.title || '',
+          excerpt: String(r.snapshot?.body || '').slice(0, 200),
+          bodyLength: String(r.snapshot?.body || '').length,
+        }));
+    }
+    if (name === 'search_notes') {
+      const q = String(params.query || '').trim();
+      const limit = params.limit || 30;
+      if (!q) {
+        return library.command('note.list', {
+          bookId: params.bookId,
+          tagId: params.tagId,
+          status: params.status,
+          limit,
+        }).notes;
+      }
+      const hits = library.command('note.search', {
+        query: q,
+        bookId: params.bookId,
+        tagId: params.tagId,
+        status: params.status,
+        limit,
+      });
+      const out = [];
+      for (const hit of hits) {
+        try {
+          const n = library.command('note.get', { id: hit.id });
+          if (n && !n.trashed) out.push(summarizeNote(n, hit.snippet));
+        } catch {}
+      }
+      return out;
+    }
+    if (name === 'list_notebooks') return library.command('book.list');
+    if (name === 'list_tags') return library.command('tag.list');
+    throw Error('Unknown or disabled tool.');
   }
+
+  function listResources() {
+    const recent = library.command('note.list', { limit: 50 }).notes;
+    return [
+      {
+        uri: 't-note://notebooks',
+        name: 'Notebooks',
+        description: 'All notebooks and parent hierarchy in the local T-Note library.',
+        mimeType: 'application/json',
+      },
+      {
+        uri: 't-note://tags',
+        name: 'Tags',
+        description: 'All tags and colors in the local T-Note library.',
+        mimeType: 'application/json',
+      },
+      ...recent.map((n) => ({
+        uri: 't-note://note/' + encodeURIComponent(n.id),
+        name: n.title || 'Untitled',
+        description: n.excerpt || undefined,
+        mimeType: 'text/markdown',
+      })),
+    ];
+  }
+
+  function readResource(uri, client = 'MCP client') {
+    if (typeof uri !== 'string' || !uri) {
+      const err = Error('Resource URI required.');
+      err.rpcCode = -32602;
+      throw err;
+    }
+    if (uri === 't-note://notebooks') {
+      return {
+        contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(library.command('book.list')) }],
+      };
+    }
+    if (uri === 't-note://tags') {
+      return {
+        contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(library.command('tag.list')) }],
+      };
+    }
+    if (uri.startsWith('t-note://note/')) {
+      const id = decodeURIComponent(uri.slice('t-note://note/'.length));
+      let n;
+      try {
+        n = readActiveNote(library, id);
+      } catch {
+        const err = Error('Resource not found: ' + uri);
+        err.rpcCode = -32002;
+        throw err;
+      }
+      onActivity('read_note', n.id, client);
+      const markdown = (n.title ? '# ' + n.title + '\n\n' : '') + (n.body || '');
+      return {
+        contents: [{ uri, mimeType: 'text/markdown', text: markdown }],
+      };
+    }
+    const err = Error('Resource not found: ' + uri);
+    err.rpcCode = -32002;
+    throw err;
+  }
+
   async function readBody(req) {
     const chunks = [];
     let n = 0;
@@ -133,7 +328,20 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     requestLogs.unshift({ id: randomUUID().slice(0, 8), time: Date.now(), ...entry });
     if (requestLogs.length > 150) requestLogs.length = 150;
   }
-  function send(res, status, value) {
+  function wantsSseOnly(req) {
+    const accept = String(req.headers.accept || '').toLowerCase();
+    return accept.includes('text/event-stream') && !accept.includes('application/json') && !accept.includes('*/*');
+  }
+  function send(res, status, value, { sse = false } = {}) {
+    if (sse && status === 200 && value !== undefined) {
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+      });
+      res.end('event: message\ndata: ' + JSON.stringify(value) + '\n\n');
+      return;
+    }
     res.writeHead(status, {
       'content-type': 'application/json',
       'cache-control': 'no-store',
@@ -145,13 +353,15 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     const startedAt = Date.now();
     let logDetail = '';
     const origSend = send;
-    const reply = (status, value, detail = logDetail) => {
+    const reply = (status, value, detail = logDetail, opts = {}) => {
       const errorMsg =
         status >= 400
           ? String(value?.error?.message || value?.error || '')
-          : value?.result?.isError
-            ? String(value.result.content?.[0]?.text || 'Tool error')
-            : '';
+          : value?.error?.message
+            ? String(value.error.message)
+            : value?.result?.isError
+              ? String(value.result.content?.[0]?.text || 'Tool error')
+              : '';
       recordLog({
         method: req.method || 'GET',
         path: String(req.url || '/').split('?')[0],
@@ -160,7 +370,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         detail,
         error: errorMsg.slice(0, 180),
       });
-      return origSend(res, status, value);
+      return origSend(res, status, value, opts);
     };
     const host = '127.0.0.1:' + server.address().port;
     if (req.headers.host !== host && req.headers.host !== 'localhost:' + server.address().port)
@@ -208,8 +418,11 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         logDetail =
           msg.method === 'tools/call' && msg.params?.name
             ? 'tools/call · ' + String(msg.params.name)
-            : msg.method;
+            : msg.method === 'resources/read' && msg.params?.uri
+              ? 'resources/read · ' + String(msg.params.uri)
+              : msg.method;
         if (msg.id === undefined && msg.method.startsWith('notifications/')) return reply(202);
+        const sse = wantsSseOnly(req);
         let result;
         if (msg.method === 'initialize') {
           const client = String(msg.params?.clientInfo?.name || 'MCP client').slice(0, 80),
@@ -223,12 +436,16 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
               ? msg.params.protocolVersion
               : supported[0],
             serverInfo: { name: 't-note', version: '1.0.0' },
-            capabilities: { tools: { listChanged: false } },
+            capabilities: {
+              tools: { listChanged: false },
+              resources: { subscribe: false, listChanged: false },
+            },
           };
-        } else if (msg.method === 'ping') result = {};
-        else if (msg.method === 'tools/list')
+        } else if (msg.method === 'ping') {
+          result = {};
+        } else if (msg.method === 'tools/list') {
           result = { tools: apiTools.filter((t) => writable() || !t.writes).map(({ writes, ...t }) => t) };
-        else if (msg.method === 'tools/call') {
+        } else if (msg.method === 'tools/call') {
           try {
             const value = dispatch(
               msg.params?.name,
@@ -239,13 +456,47 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
           } catch (e) {
             result = { isError: true, content: [{ type: 'text', text: e.message }] };
           }
-        } else
-          return reply(200, {
-            jsonrpc: '2.0',
-            id: msg.id ?? null,
-            error: { code: -32601, message: 'Unknown method.' },
-          });
-        return reply(200, { jsonrpc: '2.0', id: msg.id ?? null, result });
+        } else if (msg.method === 'resources/list') {
+          result = { resources: listResources() };
+        } else if (msg.method === 'resources/templates/list') {
+          result = {
+            resourceTemplates: [
+              {
+                uriTemplate: 't-note://note/{id}',
+                name: 'T-Note Markdown Note',
+                description: 'Read a note by its stable ID as Markdown.',
+                mimeType: 'text/markdown',
+              },
+            ],
+          };
+        } else if (msg.method === 'resources/read') {
+          try {
+            result = readResource(msg.params?.uri, session?.client || 'MCP client');
+          } catch (e) {
+            return reply(
+              200,
+              {
+                jsonrpc: '2.0',
+                id: msg.id ?? null,
+                error: { code: e.rpcCode || -32002, message: e.message },
+              },
+              logDetail,
+              { sse },
+            );
+          }
+        } else {
+          return reply(
+            200,
+            {
+              jsonrpc: '2.0',
+              id: msg.id ?? null,
+              error: { code: -32601, message: 'Unknown method.' },
+            },
+            logDetail,
+            { sse },
+          );
+        }
+        return reply(200, { jsonrpc: '2.0', id: msg.id ?? null, result }, logDetail, { sse });
       }
       if (req.method === 'GET') {
         const id = url.pathname.match(/^\/notes\/([^/]+)$/);

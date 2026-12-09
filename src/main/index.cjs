@@ -99,7 +99,7 @@ function rebuildMenu() {
 }
 
 function changed(detail = {}) {
-  if (detail?.type === 'agent' && ['create_note', 'update_note'].includes(detail.action) && detail.id) {
+  if (detail?.type === 'agent' && ['create_note', 'update_note', 'patch_note'].includes(detail.action) && detail.id) {
     const list = lib.load().prefs.agentUnread || [];
     if (!list.includes(detail.id))
       lib.command('prefs.set', { key: 'agentUnread', value: [...list, detail.id] });

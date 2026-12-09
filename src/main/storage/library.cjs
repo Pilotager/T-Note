@@ -400,10 +400,102 @@ function openLibrary(directory, profileName = 'T-Note') {
     );
     return { id, name: safeName, mime, url: 't-note-asset://file/' + id };
   }
-  function searchNotes({ query = '', limit = 100 } = {}) {
+  function makeExcerpt(body, maxLen = 240) {
+    return String(body || '')
+      .split('\n')
+      .filter((s) => s.trim())
+      .join(' ')
+      .slice(0, maxLen);
+  }
+  function noteTagsMap(ids) {
+    const map = new Map();
+    if (!ids.length) return map;
+    const placeholders = ids.map(() => '?').join(',');
+    for (const row of sql(`SELECT noteId, tagId FROM note_tags WHERE noteId IN (${placeholders})`).all(...ids)) {
+      if (!map.has(row.noteId)) map.set(row.noteId, []);
+      map.get(row.noteId).push(row.tagId);
+    }
+    return map;
+  }
+  function listNotes({
+    bookId,
+    tagId,
+    status,
+    pinned,
+    includeTrashed = false,
+    sort = 'updatedAt',
+    desc = true,
+    limit = 30,
+    offset = 0,
+  } = {}) {
+    const where = [];
+    const params = [];
+    if (!includeTrashed) where.push('n.trashed = 0');
+    if (bookId) {
+      where.push('n.bookId = ?');
+      params.push(bookId);
+    }
+    if (status) {
+      where.push('n.status = ?');
+      params.push(status);
+    }
+    if (typeof pinned === 'boolean') {
+      where.push('n.pinned = ?');
+      params.push(pinned ? 1 : 0);
+    }
+    if (tagId) {
+      where.push('EXISTS (SELECT 1 FROM note_tags nt WHERE nt.noteId = n.id AND nt.tagId = ?)');
+      params.push(tagId);
+    }
+    const clause = where.length ? 'WHERE ' + where.join(' AND ') : '';
+    const sortCol =
+      sort === 'createdAt' ? 'n.createdAt' : sort === 'title' ? 'n.title COLLATE NOCASE' : 'n.updatedAt';
+    const dir = desc ? 'DESC' : 'ASC';
+    const max = Math.min(100, Math.max(1, Number(limit) || 30));
+    const skip = Math.max(0, Number(offset) || 0);
+    const total = sql(`SELECT COUNT(*) AS count FROM notes n ${clause}`).get(...params).count;
+    const rows = sql(
+      `SELECT n.id, n.title, substr(n.body, 1, 500) AS headBody, n.bookId, n.status, n.pinned, n.trashed, n.createdAt, n.updatedAt ` +
+        `FROM notes n ${clause} ORDER BY n.pinned DESC, ${sortCol} ${dir}, n.id ASC LIMIT ? OFFSET ?`,
+    ).all(...params, max, skip);
+    const tagsByNote = noteTagsMap(rows.map((r) => r.id));
+    return {
+      total,
+      offset: skip,
+      limit: max,
+      notes: rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        excerpt: makeExcerpt(r.headBody),
+        bookId: r.bookId,
+        tagIds: tagsByNote.get(r.id) || [],
+        status: r.status,
+        pinned: Boolean(r.pinned),
+        trashed: Boolean(r.trashed),
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      })),
+    };
+  }
+  function searchNotes({ query = '', bookId, tagId, status, limit = 100 } = {}) {
     const q = String(query || '').trim();
     const max = Math.min(500, Math.max(1, Number(limit) || 100));
     if (!q) return [];
+    const extraWhere = ['n.trashed = 0'];
+    const extraParams = [];
+    if (bookId) {
+      extraWhere.push('n.bookId = ?');
+      extraParams.push(bookId);
+    }
+    if (status) {
+      extraWhere.push('n.status = ?');
+      extraParams.push(status);
+    }
+    if (tagId) {
+      extraWhere.push('EXISTS (SELECT 1 FROM note_tags nt WHERE nt.noteId = n.id AND nt.tagId = ?)');
+      extraParams.push(tagId);
+    }
+    const filters = extraWhere.join(' AND ');
     const tokens = q.split(/\s+/).filter(Boolean);
     const canUseFts = hasFts && tokens.every((t) => [...t].length >= 3);
     if (canUseFts) {
@@ -412,17 +504,21 @@ function openLibrary(directory, profileName = 'T-Note') {
         return sql(
           "SELECT f.noteId AS id, bm25(notes_fts, 4.0, 1.0, 2.0) AS rank, snippet(notes_fts, 2, '[', ']', '…', 18) AS snippet " +
             'FROM notes_fts f JOIN notes n ON n.id = f.noteId ' +
-            'WHERE notes_fts MATCH ? AND n.trashed = 0 ORDER BY rank LIMIT ?',
+            `WHERE notes_fts MATCH ? AND ${filters} ORDER BY rank LIMIT ?`,
         )
-          .all(expr, max)
+          .all(expr, ...extraParams, max)
           .map((r) => ({ id: r.id, rank: r.rank, snippet: r.snippet }));
       } catch {}
     }
-    const like = '%' + q.toLowerCase() + '%';
+    const tokenClauses = tokens.map(() => '(lower(n.title) LIKE ? OR lower(n.body) LIKE ?)').join(' AND ');
+    const tokenParams = tokens.flatMap((t) => {
+      const like = '%' + t.toLowerCase() + '%';
+      return [like, like];
+    });
     return sql(
-      'SELECT id, substr(body, 1, 180) AS snippet FROM notes WHERE trashed = 0 AND (lower(title) LIKE ? OR lower(body) LIKE ?) ORDER BY updatedAt DESC LIMIT ?',
+      `SELECT n.id, substr(n.body, 1, 180) AS snippet FROM notes n WHERE ${filters} AND ${tokenClauses} ORDER BY n.updatedAt DESC LIMIT ?`,
     )
-      .all(like, like, max)
+      .all(...extraParams, ...tokenParams, max)
       .map((r) => ({ id: r.id, rank: 0, snippet: r.snippet }));
   }
   function backlinksFor(id) {
@@ -463,6 +559,8 @@ function openLibrary(directory, profileName = 'T-Note') {
     switch (name) {
       case 'note.get':
         return note(p.id);
+      case 'note.list':
+        return listNotes(p);
       case 'note.backlinks':
         return backlinksFor(p.id);
       case 'note.search':
@@ -510,6 +608,10 @@ function openLibrary(directory, profileName = 'T-Note') {
             );
           return updateNote(changes);
         });
+      case 'book.list':
+        return sql('SELECT * FROM books ORDER BY position, rowid')
+          .all()
+          .map((b) => ({ ...b }));
       case 'book.create':
       case 'book.update':
         return writeBook(name, p);
@@ -525,6 +627,10 @@ function openLibrary(directory, profileName = 'T-Note') {
         for (const bid of ids.reverse()) sql('DELETE FROM books WHERE id=?').run(bid);
         return ids;
       }
+      case 'tag.list':
+        return sql('SELECT * FROM tags ORDER BY name COLLATE NOCASE')
+          .all()
+          .map((t) => ({ ...t }));
       case 'tag.create':
       case 'tag.update': {
         const old = name === 'tag.update' ? byId('tags', p.id) : null,
