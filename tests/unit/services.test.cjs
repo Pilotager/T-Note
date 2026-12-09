@@ -2,7 +2,7 @@
 const test = require('node:test'),
   assert = require('node:assert/strict'),
   crypto = require('node:crypto');
-const { mkdtempSync, rmSync, readFileSync, mkdirSync, writeFileSync } = require('node:fs');
+const { mkdtempSync, rmSync, readFileSync, mkdirSync, writeFileSync, statSync } = require('node:fs');
 const os = require('node:os'),
   path = require('node:path'),
   http = require('node:http');
@@ -459,4 +459,49 @@ test('imports theme palette and CSS variables without running package scripts', 
   assert.match(installed.css, /--ink:#ddd/);
   assert.ok(installed.css.includes('.desktop.theme-' + installed.id));
   assert.equal((await services.call('plugins:list'))[0].kind, 'theme');
+});
+test('MCP token persists in a 0600 local file without touching macOS safeStorage', async (t) => {
+  const userDir = temp(t);
+  const library = openLibrary(userDir);
+  t.after(() => library.close());
+  // Seed a legacy sealed mcpToken to confirm upgrade never calls safeStorage
+  writeFileSync(
+    path.join(userDir, 'desktop-services.json'),
+    JSON.stringify({ config: { mcpEnabled: false }, sealed: { mcpToken: 'legacy-keychain-blob' } }),
+  );
+  const throwingSafeStorage = {
+    isEncryptionAvailable: () => {
+      throw Error('safeStorage must not be called for MCP token');
+    },
+    encryptString: () => {
+      throw Error('safeStorage must not be called for MCP token');
+    },
+    decryptString: () => {
+      throw Error('safeStorage must not be called for MCP token');
+    },
+  };
+  const port = await ephemeralPort();
+  const s1 = createServices({ userDir, library, safeStorage: throwingSafeStorage });
+  t.after(() => s1.close());
+  await s1.call('settings:set', { mcpPort: port, mcpEnabled: true });
+  const c1 = await s1.call('mcp:credentials');
+  assert.ok(c1.token.length >= 32);
+  const tokenPath = path.join(userDir, 'mcp-token');
+  assert.equal(readFileSync(tokenPath, 'utf8').trim(), c1.token);
+  assert.equal(statSync(tokenPath).mode & 0o777, 0o600);
+  const persisted = JSON.parse(readFileSync(path.join(userDir, 'desktop-services.json'), 'utf8'));
+  assert.equal(Object.hasOwn(persisted.sealed || {}, 'mcpToken'), false);
+
+  await s1.call('mcp:rotate');
+  const c2 = await s1.call('mcp:credentials');
+  assert.notEqual(c2.token, c1.token);
+  await s1.close();
+
+  // Reopen services and confirm the rotated token reloads cleanly without safeStorage
+  const s2 = createServices({ userDir, library, safeStorage: throwingSafeStorage });
+  t.after(() => s2.close());
+  s2.start();
+  await s2.call('settings:set', { mcpEnabled: true });
+  const c3 = await s2.call('mcp:credentials');
+  assert.equal(c3.token, c2.token);
 });

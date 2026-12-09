@@ -50,6 +50,7 @@ function createServices({
   if (!library || !userDir) throw Error('A library and a user data directory are required.');
   fs.mkdirSync(userDir, { recursive: true });
   const file = path.join(userDir, 'desktop-services.json');
+  const mcpTokenFile = path.join(userDir, 'mcp-token');
   const pluginDir = path.join(userDir, 'plugins');
   fs.mkdirSync(pluginDir, { recursive: true });
   const stored = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -88,6 +89,33 @@ function createServices({
     sessionSecrets[k] = value;
   }
 
+  function readMcpToken() {
+    if (sessionSecrets.mcpToken) return sessionSecrets.mcpToken;
+    try {
+      const value = fs.readFileSync(mcpTokenFile, 'utf8').trim();
+      if (value) {
+        sessionSecrets.mcpToken = value;
+        return value;
+      }
+    } catch {}
+    return '';
+  }
+
+  function writeMcpToken(value) {
+    if (typeof value !== 'string' || !value.trim()) throw Error('Invalid MCP token.');
+    const token = value.trim();
+    const tmp = mcpTokenFile + '.tmp.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+    fs.writeFileSync(tmp, token + '\n', { encoding: 'utf8', mode: 0o600 });
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, mcpTokenFile);
+    sessionSecrets.mcpToken = token;
+    if (Object.hasOwn(sealed, 'mcpToken')) {
+      delete sealed.mcpToken;
+      persist();
+    }
+    return token;
+  }
+
   function persist() {
     atomicFile(file, { config, sealed, lastSync });
   }
@@ -123,14 +151,11 @@ function createServices({
       server = null;
     }
     if (closed || !config.mcpEnabled) return;
-    if (!readSecret('mcpToken')) {
-      seal('mcpToken', crypto.randomBytes(32).toString('base64url'));
-      persist();
-    }
+    const token = readMcpToken() || writeMcpToken(crypto.randomBytes(32).toString('base64url'));
     server = await startServer({
       library,
       port: config.mcpPort,
-      token: readSecret('mcpToken'),
+      token,
       writable: () => config.mcpWritable,
       onChange: changed,
       onActivity: noteActivity,
@@ -291,7 +316,7 @@ function createServices({
         return fetchPageTitle({ payload: p, fetcher });
       case 'mcp:credentials':
         if (!server) throw Error('Start the local server first.');
-        return { url: 'http://127.0.0.1:' + server.port + '/mcp', token: readSecret('mcpToken') };
+        return { url: 'http://127.0.0.1:' + server.port + '/mcp', token: readMcpToken() };
       case 'mcp:logs':
         return server ? server.logs() : [];
       case 'mcp:clearLogs':
@@ -299,8 +324,7 @@ function createServices({
         return [];
       case 'mcp:rotate':
         return serial(async () => {
-          seal('mcpToken', crypto.randomBytes(32).toString('base64url'));
-          persist();
+          writeMcpToken(crypto.randomBytes(32).toString('base64url'));
           await restartServer();
           return state();
         });
