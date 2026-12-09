@@ -81,6 +81,7 @@ function createWindowManager({
   function showOrCreateWindow() {
     const w = firstWindow();
     if (w && !w.isDestroyed()) {
+      if (w.isMinimized()) w.restore();
       present(w, true);
       return w;
     }

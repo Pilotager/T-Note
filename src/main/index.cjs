@@ -180,6 +180,9 @@ app.on('open-url', (e, url) => {
 app.on('activate', () => {
   if (lib) windowManager.showOrCreateWindow();
 });
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
 app.on('before-quit', (event) => {
   if (quitting || !lib) return;
   windowManager.setQuitting(true);
@@ -213,6 +216,7 @@ if (!app.requestSingleInstanceLock()) {
     const w = windowManager.firstWindow();
     if (w) {
       if (!headless) {
+        if (w.isMinimized()) w.restore();
         w.show();
         w.focus();
       }

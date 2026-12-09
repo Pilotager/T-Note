@@ -161,6 +161,15 @@ async function main() {
   const result = await state();
   for (const body of ['独立窗口甲', '独立窗口乙']) assert.ok(result.notes.some((n) => n.body === body));
   await second.close();
+  // Closing the last window on macOS keeps the app running in the Dock until explicit quit.
+  await page.close();
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(await session.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 0);
+  const reopened = session.waitForEvent('window');
+  await session.evaluate(({ app }) => app.emit('activate'));
+  page = await reopened;
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.locator('.ed-title').waitFor();
   await session.close();
   session = null;
   await launch();
