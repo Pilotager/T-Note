@@ -14,6 +14,7 @@ import {
   highlightWhitespace,
   keymap,
   lineNumbers,
+  placeholder,
   rectangularSelection,
   scrollPastEnd,
 } from '@codemirror/view';
@@ -246,12 +247,30 @@ const editorPhrases = [
   'on line',
   'Control character',
 ];
-export function languageExtensions() {
+function buildEditorPlaceholder(text) {
+  return () => {
+    const fragment = document.createDocumentFragment();
+    const anchor = document.createElement('span');
+    anchor.className = 'cm-placeholder-anchor';
+    anchor.textContent = '\u200B';
+    const label = document.createElement('span');
+    label.className = 'cm-placeholder-text';
+    label.textContent = text;
+    fragment.append(anchor, label);
+    return fragment;
+  };
+}
+export function languageExtensions(readonly = false) {
+  const hint = tr('Write something…');
   return [
     EditorState.phrases.of(
       getLocale() === 'en' ? {} : Object.fromEntries(editorPhrases.map((key) => [key, tr(key)])),
     ),
-    EditorView.contentAttributes.of({ 'aria-label': tr('Markdown editor') }),
+    EditorView.contentAttributes.of({
+      'aria-label': tr('Markdown editor'),
+      ...(readonly ? {} : { 'aria-placeholder': hint }),
+    }),
+    readonly ? [] : placeholder(buildEditorPlaceholder(hint)),
   ];
 }
 const editorThemeStyles = {
@@ -387,7 +406,7 @@ export function createExtensions(api) {
     return null;
   };
   return [
-    languageSettings.of(languageExtensions()),
+    languageSettings.of(languageExtensions(api.current.readonly)),
     suggestionField,
     ...editingKeyExtensions,
     EditorView.editorAttributes.of((view) => ({

@@ -1175,7 +1175,7 @@ export default function Editor({
       : null;
     const wasOpen = !!view.dom.querySelector('.cm-search') && view.state.phrase('Find') !== tr('Find');
     if (wasOpen) closeSearchPanel(view);
-    view.dispatch({ effects: languageSettings.reconfigure(languageExtensions()) });
+    view.dispatch({ effects: languageSettings.reconfigure(languageExtensions(readonly)) });
     if (wasOpen) {
       openSearchPanel(view);
       if (field) view.dom.querySelector('.cm-search [name="' + CSS.escape(field) + '"]')?.focus();
@@ -1496,9 +1496,6 @@ export default function Editor({
       <div className={'ed-body mode-' + mode}>
         <div className="ed-source-pane" hidden={mode === 'preview'}>
           <div className="ed-cm" ref={host} />
-          {!note.body && !readonly && (
-            <span className="ed-placeholder">{tr('Write something…')}</span>
-          )}
         </div>
         <div
           className="ed-preview-scroll"

@@ -472,13 +472,19 @@
 .fold-editor .cm-searchMatch-selected {
   background: #e9903a99;
 }
-.ed-placeholder {
-  position: absolute;
-  pointer-events: none;
-  top: 9px;
-  left: 44px;
+.fold-editor .cm-placeholder {
   color: var(--ed-muted);
-  font: 13px/1.65 var(--ed-mono);
+  display: inline;
+  vertical-align: baseline;
+  user-select: none;
+}
+.fold-editor .cm-placeholder-anchor {
+  display: inline;
+}
+.fold-editor .cm-editor.vim-mode-normal .cm-placeholder-text,
+.fold-editor .cm-editor.vim-mode-visual .cm-placeholder-text,
+.fold-editor .cm-editor.vim-mode-replace .cm-placeholder-text {
+  margin-left: calc(1ch + 4px);
 }
 .ed-preview-scroll {
   overflow: auto;
