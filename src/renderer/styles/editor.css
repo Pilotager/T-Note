@@ -661,16 +661,17 @@
   padding-left: 0.2rem;
 }
 .ed-metadata-backlinks-body {
-  display: grid;
-  grid-template-rows: 0fr;
+  display: none;
   opacity: 0;
+  transform: translateY(-4px);
   transition:
-    grid-template-rows 0.3s cubic-bezier(0.25, 0.1, 0.35, 1),
-    opacity 0.3s cubic-bezier(0.25, 0.1, 0.35, 1);
+    opacity var(--motion-base, 160ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--motion-base, 160ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .ed-metadata-backlinks-body.open {
-  grid-template-rows: 1fr;
+  display: block;
   opacity: 1;
+  transform: translateY(0);
 }
 .ed-metadata-backlinks-list {
   min-height: 0;

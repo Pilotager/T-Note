@@ -41,12 +41,12 @@ export default function Preferences({
     alive.current = true;
     const prior = document.activeElement;
     box.current?.focus();
-    Promise.all([fold.service('settings:get'), fold.service('plugins:list'), fold.load()])
-      .then(([s, p, db]) => {
+    Promise.all([fold.service('settings:get'), fold.service('plugins:list'), fold.command('prefs.get')])
+      .then(([s, p, meta]) => {
         if (alive.current) {
           setSettings(s);
           setPlugins(p);
-          setBooks(db.books || []);
+          setBooks(meta?.books || []);
         }
       })
       .catch((e) => alive.current && say(e.message));

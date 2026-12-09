@@ -118,20 +118,25 @@ export default function Editor({
   const previewHTML = useMemo(() => ({ __html: parsed.html }), [parsed.html]);
   const [statusId, statusName, StatusIcon] = statuses.find(([s]) => s === note?.status) || statuses[0];
   const book = books.find((b) => b.id === note?.bookId);
-  const backlinks = useMemo(
-    () =>
-      currentId
-        ? notes.filter(
-            (n) =>
-              n.id !== currentId &&
-              !n.trashed &&
-              [currentId, encodeURIComponent(currentId)].some(
-                (id) => n.body?.includes('note/' + id) || n.body?.includes('note:' + id),
-              ),
-          )
-        : [],
-    [notes, currentId],
-  );
+  const [backlinks, setBacklinks] = useState([]);
+  useEffect(() => {
+    if (!currentId || note?.isDraft) {
+      setBacklinks([]);
+      return;
+    }
+    let cancelled = false;
+    fold
+      .command('note.backlinks', { id: currentId })
+      .then((list) => {
+        if (!cancelled) setBacklinks(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setBacklinks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentId, note?.isDraft, notes]);
   const chosenTags = (note?.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
   const matchingTags = tags.filter((t) => t.name.toLocaleLowerCase().includes(tagInput.toLocaleLowerCase()));
 
@@ -1118,6 +1123,7 @@ export default function Editor({
     return () => document.removeEventListener('pointerdown', outside);
   }, [panel]);
 
+  const bodyLoaded = typeof note?.body === 'string';
   useLayoutEffect(() => {
     setPanel('');
     setAI(null);
@@ -1127,10 +1133,10 @@ export default function Editor({
     setImageTool(null);
     setTableTool(null);
     setMessage('');
-    if (!note || !host.current) return;
+    if (!note || !bodyLoaded || !host.current) return;
     const key = sessionKey + (readonly ? ':readonly' : '');
     const saved = savedEditors.get(key);
-    const body = note.body || '';
+    const body = note.body;
     const state =
       saved?.state?.doc.toString() === body
         ? saved.state
@@ -1166,15 +1172,14 @@ export default function Editor({
       viewRef.current = null;
       v.destroy();
     };
-  }, [sessionKey, readonly]);
+  }, [sessionKey, readonly, bodyLoaded]);
 
   useLayoutEffect(() => {
     const v = viewRef.current;
-    const body = note?.body ?? '';
-    if (!v || v.state.doc.toString() === body) return;
+    if (!v || typeof note?.body !== 'string' || v.state.doc.toString() === note.body) return;
     api.current.applyingExternal = true;
     try {
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: body } });
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: note.body } });
     } finally {
       api.current.applyingExternal = false;
     }

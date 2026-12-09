@@ -1,4 +1,8 @@
 :root {
+  --motion-fast: 80ms;
+  --motion-base: 160ms;
+  --motion-overlay: 240ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   font:
     14px/1.45 -apple-system,
     BlinkMacSystemFont,

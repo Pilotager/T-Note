@@ -176,8 +176,13 @@ export async function runWorkspaceAction(name, p, ctx) {
         bookId: p.bookId || where(),
       });
       if (p.sourceId && p.oldId && created?.id) {
-        const src = db.notes.find((n) => n.id === p.sourceId);
-        if (src) {
+        let src = db.notes.find((n) => n.id === p.sourceId);
+        if (src && typeof src.body !== 'string') {
+          try {
+            src = await fold.command('note.get', { id: p.sourceId });
+          } catch {}
+        }
+        if (src && typeof src.body === 'string') {
           const escaped = p.oldId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const nextBody = src.body.replace(
             new RegExp('t-note:\\/\\/(?:note\\/|note:)' + escaped, 'gi'),
@@ -462,18 +467,18 @@ export async function runWorkspaceAction(name, p, ctx) {
       }
       return;
     case 'backlinks':
-      if (target)
+      if (target) {
+        const links = await fold.command('note.backlinks', { id: target.id });
         chooseItem(
           'Linked to This Note',
-          db.notes
-            .filter((n) => !n.trashed && n.body.includes('t-note://note/' + target.id))
-            .map((n) => ({
-              key: n.id,
-              label: n.title || 'Untitled',
-              detail: notebookPath(db.books, n.bookId),
-            })),
+          (links || []).map((n) => ({
+            key: n.id,
+            label: n.title || 'Untitled',
+            detail: notebookPath(db.books, n.bookId),
+          })),
           (r) => reveal(r.key),
         );
+      }
       return;
     case 'newWindow':
       return fold.system('newWindow', { id: p.id || id });

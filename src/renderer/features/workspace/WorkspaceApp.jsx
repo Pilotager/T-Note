@@ -47,9 +47,11 @@ export default function WorkspaceApp() {
   const [serviceInfo, setServiceInfo] = useState({});
   const [showGuide, setShowGuide] = useState(false);
   const [osDark, setOsDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
+  const [ftsMatchIds, setFtsMatchIds] = useState(null);
 
   const toastTimer = useRef();
   const pending = useRef(new Map());
+  const bodyCache = useRef(new Map());
   const seq = useRef(0);
   const fetchTicket = useRef(0);
   const actions = useRef();
@@ -76,10 +78,50 @@ export default function WorkspaceApp() {
     const q = matchMedia('(prefers-color-scheme:dark)');
     const fn = (e) => setOsDark(e.matches);
     q.addEventListener('change', fn);
-    return () => q.removeEventListener('change', fn);
+    let resizeTimer;
+    const onResize = () => {
+      document.documentElement.classList.add('is-resizing');
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => document.documentElement.classList.remove('is-resizing'), 140);
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      q.removeEventListener('change', fn);
+      window.removeEventListener('resize', onResize);
+      clearTimeout(resizeTimer);
+      document.documentElement.classList.remove('is-resizing');
+    };
   }, []);
 
   const deferredQuery = useDeferredValue(query);
+  useEffect(() => {
+    const raw = String(deferredQuery || '').trim();
+    if (!raw) {
+      setFtsMatchIds(null);
+      return;
+    }
+    const freeTerms = raw
+      .replace(/(?:^|\s)-?(?:book|tag|status|title):(?:"[^"]*"|\S+)/gi, ' ')
+      .replace(/(?:^|\s)body:/gi, ' ')
+      .replace(/"/g, ' ')
+      .trim();
+    if (!freeTerms) {
+      setFtsMatchIds(null);
+      return;
+    }
+    let cancelled = false;
+    fold
+      .command('note.search', { query: freeTerms, limit: 300 })
+      .then((hits) => {
+        if (!cancelled) setFtsMatchIds(new Set((hits || []).map((h) => h.id)));
+      })
+      .catch(() => {
+        if (!cancelled) setFtsMatchIds(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deferredQuery]);
   const workspaceBooks = useMemo(
     () => (workspace ? bookBranch(db.books, workspace) : null),
     [workspace, db.books],
@@ -105,7 +147,7 @@ export default function WorkspaceApp() {
   }, [db.notes, db.books, global, scope, workspaceBooks, collapsed]);
   const rows = useMemo(
     () =>
-      filterNotes(localRows, deferredQuery, db.books, db.tags)
+      filterNotes(localRows, deferredQuery, db.books, db.tags, ftsMatchIds)
         .slice()
         .sort(
           (a, b) =>
@@ -114,7 +156,7 @@ export default function WorkspaceApp() {
               ? a[sort.field].localeCompare(b[sort.field])
               : a[sort.field] - b[sort.field]) * (sort.desc ? -1 : 1),
         ),
-    [localRows, deferredQuery, db.books, db.tags, sort.field, sort.desc],
+    [localRows, deferredQuery, db.books, db.tags, ftsMatchIds, sort.field, sort.desc],
   );
   const scopeName = global
     ? tr('Search')
@@ -139,11 +181,43 @@ export default function WorkspaceApp() {
   const fail = (e) =>
     notify(String(e?.message || e).replace(/^Error invoking remote method '[^']+': Error: /, ''));
 
+  function cacheNoteBody(n) {
+    if (n?.id && typeof n.body === 'string') {
+      bodyCache.current.set(n.id, { updatedAt: n.updatedAt, body: n.body });
+    }
+  }
+
   async function reload() {
     const ticket = ++fetchTicket.current;
-    const state = await fold.load();
+    const state = await fold.command('library.catalog');
     if (ticket !== fetchTicket.current) return;
-    state.notes = state.notes.map((n) => ({ ...n, ...pending.current.get(n.id)?.patch }));
+    const targetId =
+      activeIdRef.current && state.notes.some((n) => n.id === activeIdRef.current)
+        ? activeIdRef.current
+        : state.notes.find((n) => !n.trashed)?.id;
+    let activeFull = null;
+    if (targetId) {
+      const targetMeta = state.notes.find((n) => n.id === targetId);
+      const cached = bodyCache.current.get(targetId);
+      if (!cached || cached.updatedAt !== targetMeta?.updatedAt) {
+        try {
+          activeFull = await fold.command('note.get', { id: targetId });
+          cacheNoteBody(activeFull);
+        } catch {}
+        if (ticket !== fetchTicket.current) return;
+      }
+    }
+    state.notes = state.notes.map((n) => {
+      const pendingPatch = pending.current.get(n.id)?.patch;
+      const cached = bodyCache.current.get(n.id);
+      const bodyPatch =
+        activeFull?.id === n.id
+          ? { body: activeFull.body }
+          : cached && cached.updatedAt === n.updatedAt
+            ? { body: cached.body }
+            : {};
+      return { ...n, ...bodyPatch, ...pendingPatch };
+    });
     if (current.current) current.current.db = state;
     setDB(state);
     return state;
@@ -177,6 +251,7 @@ export default function WorkspaceApp() {
     const off = [
       fold.onChanged((info) => {
         if (info?.type === 'note' && info.note?.id) {
+          cacheNoteBody(info.note);
           setDB((prev) => {
             const exists = prev.notes.some((n) => n.id === info.note.id);
             const merged = exists
@@ -188,6 +263,21 @@ export default function WorkspaceApp() {
               : [info.note, ...prev.notes];
             return { ...prev, notes: merged };
           });
+        } else if (info?.type === 'prefs' && info.key) {
+          setDB((prev) => ({ ...prev, prefs: { ...prev.prefs, [info.key]: info.value } }));
+        } else if (info?.type === 'keymap') {
+          setDB((prev) => ({
+            ...prev,
+            prefs: {
+              ...prev.prefs,
+              userKeymap: info.userKeymap || {},
+              userKeymapError: info.userKeymapError || '',
+            },
+          }));
+        } else if (info?.type === 'books' && Array.isArray(info.books)) {
+          setDB((prev) => ({ ...prev, books: info.books }));
+        } else if (info?.type === 'tags' && Array.isArray(info.tags)) {
+          setDB((prev) => ({ ...prev, tags: info.tags }));
         } else if (
           info?.type === 'settings' ||
           (info?.type === 'agent' && ['read_note', 'get_attachment'].includes(info.action))
@@ -205,13 +295,15 @@ export default function WorkspaceApp() {
         const p = pending.current.get(data.id);
         if (p && p.token <= data.token) pending.current.delete(data.id);
         else if (p && data.note) p.version = data.note.updatedAt;
-        if (data.note)
+        if (data.note) {
+          cacheNoteBody(data.note);
           setDB((prev) => ({
             ...prev,
             notes: prev.notes.map((n) =>
               n.id === data.id ? { ...data.note, ...pending.current.get(n.id)?.patch } : n,
             ),
           }));
+        }
         if (data.conflictId) reload().catch(fail);
       }),
       onPluginsChanged(pluginLoad),
@@ -266,15 +358,39 @@ export default function WorkspaceApp() {
     document.title = (note?.title ? note.title + ' — ' : '') + 'T-Note';
   }, [note?.title]);
 
+  useEffect(() => {
+    if (!id || draft) return;
+    const active = db.notes.find((n) => n.id === id);
+    if (!active || typeof active.body === 'string') return;
+    let cancelled = false;
+    fold
+      .command('note.get', { id })
+      .then((full) => {
+        if (cancelled || !full?.id) return;
+        cacheNoteBody(full);
+        setDB((prev) => ({
+          ...prev,
+          notes: prev.notes.map((n) =>
+            n.id === full.id ? { ...n, body: full.body, ...pending.current.get(n.id)?.patch } : n,
+          ),
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id, draft, persistedNote?.body, persistedNote?.updatedAt]);
+
   async function command(name, payload) {
     const result = await fold.command(name, payload);
+    if (result?.id && typeof result.body === 'string') cacheNoteBody(result);
     await reload();
     return result;
   }
 
   async function prefs(patch) {
     for (const [key, value] of Object.entries(patch)) await fold.command('prefs.set', { key, value });
-    await reload();
+    setDB((prev) => ({ ...prev, prefs: { ...prev.prefs, ...patch } }));
   }
 
   function isCompletelyEmpty(n) {
@@ -284,7 +400,7 @@ export default function WorkspaceApp() {
       !n.trashed &&
       !n.pinned &&
       !String(n.title || '').trim() &&
-      !String(n.body || '').trim() &&
+      !String(n.body ?? n.excerpt ?? '').trim() &&
       !(n.tagIds && n.tagIds.length)
     );
   }
@@ -338,6 +454,7 @@ export default function WorkspaceApp() {
         saved = await fold.command('note.update', { id: saved.id, ...extra });
       }
       if (draftCommitRef.current === commit) draftCommitRef.current = null;
+      cacheNoteBody(saved);
       if (!commit.cancelled && draftRef.current?.sessionKey === commit.draftKey) {
         draftRef.current = null;
         activeIdRef.current = saved.id;
@@ -390,7 +507,20 @@ export default function WorkspaceApp() {
     const version = old?.version ?? targetNote.updatedAt;
     pending.current.set(targetId, { patch: { ...old?.patch, ...patch }, token, version });
     fold.edit(targetId, patch, version, token);
-    setDB((d) => ({ ...d, notes: d.notes.map((n) => (n.id === targetId ? { ...n, ...patch } : n)) }));
+    if (Object.hasOwn(patch, 'body')) cacheNoteBody({ id: targetId, updatedAt: version, body: patch.body });
+    setDB((d) => ({
+      ...d,
+      notes: d.notes.map((n) => {
+        if (n.id !== targetId) return n;
+        const next = { ...n, ...patch };
+        if (Object.hasOwn(patch, 'body')) {
+          delete next.excerpt;
+          delete next.numOfTasks;
+          delete next.numOfCheckedTasks;
+        }
+        return next;
+      }),
+    }));
   }
 
   function track(target) {

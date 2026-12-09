@@ -56,7 +56,7 @@ function matchBook(query, parts, bookId) {
   );
 }
 
-export function filterNotes(notes, query = '', books = [], tags = []) {
+export function filterNotes(notes, query = '', books = [], tags = [], ftsMatchIds = null) {
   const terms = queryTerms(String(query ?? ''));
   if (!terms.length) return notes;
   if (terms.every((term) => term.exclude)) return [];
@@ -65,7 +65,9 @@ export function filterNotes(notes, query = '', books = [], tags = []) {
   const tagNames = new Map(tags.map((tag) => [tag.id, normalize(tag.name)]));
   return notes.filter((note) => {
     const title = normalize(note.title),
-      body = normalize(note.body);
+      body = normalize(note.body ?? note.excerpt);
+    const hasFullBody = typeof note.body === 'string';
+    const ftsHit = ftsMatchIds instanceof Set && ftsMatchIds.has(note.id);
     const labels = (note.tagIds || []).map((id) => tagNames.get(id) || normalize(id));
     return terms.every(({ field, value, exclude }) => {
       let matches;
@@ -83,10 +85,11 @@ export function filterNotes(notes, query = '', books = [], tags = []) {
           matches = title.includes(value);
           break;
         case 'body':
-          matches = body.includes(value);
+          matches = body.includes(value) || (!hasFullBody && ftsHit);
           break;
         default:
-          matches = title.includes(value) || body.includes(value) || labels.includes(value);
+          matches =
+            title.includes(value) || body.includes(value) || labels.includes(value) || (!hasFullBody && ftsHit);
       }
       return exclude ? !matches : matches;
     });

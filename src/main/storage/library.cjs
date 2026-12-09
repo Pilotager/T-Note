@@ -656,6 +656,12 @@ function openLibrary(directory, profileName = 'T-Note') {
         for (const noteId of affected) syncNoteIndexes(note(noteId));
         return p.id;
       }
+      case 'prefs.get':
+        return Object.fromEntries(
+          sql('SELECT * FROM prefs')
+            .all()
+            .map((row) => [row.key, JSON.parse(row.value)]),
+        );
       case 'prefs.set': {
         const key = requiredName(p.key);
         if (key === 'defaultBookId') requireBook(p.value);

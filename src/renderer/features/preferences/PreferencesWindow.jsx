@@ -13,13 +13,16 @@ export default function PreferencesWindow() {
     [tab, setTab] = useState(new URLSearchParams(location.hash.split('?')[1]).get('tab') || 'general');
   const [osDark, setOsDark] = useState(matchMedia('(prefers-color-scheme:dark)').matches);
   async function refresh() {
-    const [state, items] = await Promise.all([api.load(), api.service('plugins:list')]);
+    const [state, items] = await Promise.all([api.command('prefs.get'), api.service('plugins:list')]);
     setDB(state);
     setPlugins(items);
   }
   useEffect(() => {
     refresh().catch((e) => setError(e.message));
-    const off = api.onChanged(() => refresh().catch((e) => setError(e.message)));
+    const off = api.onChanged((info) => {
+      if (info?.type === 'note' || info?.type === 'agent') return;
+      refresh().catch((e) => setError(e.message));
+    });
     const offAction = api.onCommand((a) => {
       if (a.name === 'preferences') setTab(a.payload?.tab || 'general');
     });

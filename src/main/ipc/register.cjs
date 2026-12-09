@@ -52,9 +52,29 @@ function registerIpcHandlers({
   handle(CHANNELS.command, (e, name, p = {}) => {
     if (name === 'prefs.set' && p.key === 'language' && !languageChoices.includes(p.value))
       throw Error('Unsupported language.');
-    drafts.flush();
+    const readOnlyCommands = new Set([
+      'revision.list',
+      'note.get',
+      'note.backlinks',
+      'note.search',
+      'note.list',
+      'book.list',
+      'tag.list',
+      'prefs.get',
+      'library.catalog',
+    ]);
+    if (name !== 'prefs.get') drafts.flush();
     let r;
-    if (name === 'book.createTree') {
+    if (name === 'library.catalog') {
+      const db = lib.loadCatalog();
+      const { userKeymap, userKeymapError } = keymapManager.getState();
+      return { ...db, prefs: { ...db.prefs, userKeymap, userKeymapError } };
+    } else if (name === 'prefs.get') {
+      const prefs = lib.command('prefs.get');
+      const books = lib.command('book.list');
+      const { userKeymap, userKeymapError } = keymapManager.getState();
+      return { prefs: { ...prefs, userKeymap, userKeymapError }, books };
+    } else if (name === 'book.createTree') {
       r = lib.transaction(() => {
         const parent = lib.command('book.create', p);
         for (const childName of p.children) lib.command('book.create', { name: childName, parentId: parent.id });
@@ -101,11 +121,17 @@ function registerIpcHandlers({
         }
       }
     }
-    if (!['revision.list', 'note.get', 'note.backlinks', 'note.search'].includes(name)) {
-      const detail =
-        ['note.update', 'note.create', 'note.duplicate', 'revision.restore'].includes(name) && r?.id
-          ? { type: 'note', note: r }
-          : {};
+    if (!readOnlyCommands.has(name)) {
+      let detail = {};
+      if (['note.update', 'note.create', 'note.duplicate', 'revision.restore'].includes(name) && r?.id) {
+        detail = { type: 'note', note: r };
+      } else if (name === 'prefs.set') {
+        detail = { type: 'prefs', key: p.key, value: p.value };
+      } else if (['book.create', 'book.update', 'book.reorder'].includes(name)) {
+        detail = { type: 'books', books: lib.command('book.list') };
+      } else if (['tag.create', 'tag.update'].includes(name)) {
+        detail = { type: 'tags', tags: lib.command('tag.list') };
+      }
       windowManager.broadcast(CHANNELS.changed, detail, e.sender.id);
     }
     return r;
@@ -128,7 +154,7 @@ function registerIpcHandlers({
     if (name === 'reloadKeymap') {
       keymapManager.reload();
       rebuildMenu();
-      onChanged({ type: 'settings' });
+      onChanged({ type: 'keymap', ...keymapManager.getState() });
       return true;
     }
     if (name === 'keyCommand') return runNativeKey(p.command, e.sender, windowManager.createWindow, drafts.flush);
