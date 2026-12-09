@@ -359,6 +359,10 @@ export default function WorkspaceApp() {
   }
 
   function select(target, e = {}) {
+    if (target === '__draft__') {
+      dispatchEditorEvent('focus-title');
+      return;
+    }
     discardDraft();
     if (db.prefs.agentUnread?.includes(target)) command('note.markRead', { id: target }).catch(fail);
     if (e.shiftKey && anchorId.current) {
@@ -481,9 +485,10 @@ export default function WorkspaceApp() {
     setMode('edit');
     setModal(null);
     const existing = draftRef.current;
+    const now = Date.now();
     const nextDraft =
       existing && !draftCommitRef.current
-        ? { ...existing, bookId, status, tagIds }
+        ? { ...existing, bookId, status, tagIds, updatedAt: now }
         : {
             id: '__draft__',
             sessionKey: 'draft-' + crypto.randomUUID(),
@@ -494,6 +499,8 @@ export default function WorkspaceApp() {
             status,
             pinned: false,
             trashed: false,
+            createdAt: now,
+            updatedAt: now,
             isDraft: true,
           };
     draftRef.current = nextDraft;
@@ -630,6 +637,15 @@ export default function WorkspaceApp() {
 
   const showRail = sidebar && !focus;
   const showList = !focus;
+  const listRows = (() => {
+    const decorated = rows.map((n) =>
+      sessionKeys.current.has(n.id) ? { ...n, sessionKey: sessionKeys.current.get(n.id) } : n,
+    );
+    if (!draft) return decorated;
+    const insertAt = decorated.findIndex((n) => !n.pinned);
+    if (insertAt === -1) return [...decorated, draft];
+    return [...decorated.slice(0, insertAt), draft, ...decorated.slice(insertAt)];
+  })();
 
   async function addImage(file) {
     const data = new Uint8Array(await file.arrayBuffer());
@@ -705,8 +721,8 @@ export default function WorkspaceApp() {
             <PaneSlot key="notes" layoutDependency={paneLayout}>
               <NoteList
                 db={db}
-                rows={rows}
-                activeId={id}
+                rows={listRows}
+                activeId={draft ? draft.id : id}
                 selected={selected}
                 scope={scope}
                 scopeName={scopeName || tr('All Notes')}

@@ -195,12 +195,11 @@ export function NoteList({
                 const section = !large ? sectionLabelForNote(n, sort.field, now) : '';
                 const prevSection = !large && i > 0 ? sectionLabelForNote(rows[i - 1], sort.field, now) : '';
                 const showSection = !large && !n.pinned && section && section !== prevSection;
-                const excerpt =
-                  n.body
-                    .split('\n')
-                    .filter((s) => s.trim())
-                    .join(' ')
-                    .slice(0, 250) || tr('No content');
+                const excerpt = n.body
+                  .split('\n')
+                  .filter((s) => s.trim())
+                  .join(' ')
+                  .slice(0, 250);
                 const latest = activity.find(
                   (event) =>
                     event.id === n.id && ['read_note', 'create_note', 'update_note'].includes(event.action),
@@ -208,7 +207,7 @@ export function NoteList({
                 const since = latest ? Date.now() - latest.time : Infinity;
                 return (
                   <MotionSurface
-                    key={n.id}
+                    key={n.sessionKey || n.id}
                     effect="note"
                     layout="position"
                     layoutDependency={i}
@@ -223,10 +222,12 @@ export function NoteList({
                     <button
                       className={'note-row ' + (selected.includes(n.id) || activeId === n.id ? 'selected' : '')}
                       data-note-id={n.id}
+                      data-draft={n.isDraft ? 'true' : undefined}
                       style={large ? { height: rowHeight } : undefined}
                       aria-current={activeId === n.id ? 'page' : undefined}
-                      draggable
+                      draggable={!n.isDraft}
                       onDragStart={(e) => {
+                        if (n.isDraft) return;
                         e.dataTransfer.setData(
                           'application/x-t-note-notes',
                           JSON.stringify(selected.includes(n.id) ? selected : [n.id]),
@@ -238,6 +239,10 @@ export function NoteList({
                       }}
                       onClick={(e) => chooseNote(n.id, e)}
                       onContextMenu={(e) => {
+                        if (n.isDraft) {
+                          e.preventDefault();
+                          return;
+                        }
                         if (!selected.includes(n.id)) chooseNote(n.id, {});
                         context(e, { type: 'note', id: n.id });
                       }}
@@ -261,7 +266,7 @@ export function NoteList({
                           <i className="unread" title={tr('Updated by an agent')} />
                         )}
                         {n.status !== 'none' && <StateIcon status={n.status} />}
-                        <span>{highlight(n.title || tr('Untitled'))}</span>
+                        <span>{n.title ? highlight(n.title) : ''}</span>
                       </strong>
                       <div className="note-meta">
                         <time title={new Date(n.updatedAt).toLocaleString(getLocale())}>
@@ -292,7 +297,7 @@ export function NoteList({
                           ) : null;
                         })}
                       </div>
-                      <div className="excerpt">{highlight(excerpt)}</div>
+                      <div className="excerpt">{excerpt ? highlight(excerpt) : ''}</div>
                     </button>
                   </MotionSurface>
                 );

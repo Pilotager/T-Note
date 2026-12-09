@@ -490,6 +490,7 @@ textarea:focus-visible,
   gap: 5px;
   font-size: 14px;
   font-weight: 600;
+  min-height: 1.4em;
   margin: 0 0 8px;
 }
 .note-row strong span:last-child {
@@ -525,6 +526,7 @@ textarea:focus-visible,
 .excerpt {
   color: var(--dim);
   font-size: 13px;
+  min-height: 1.4em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
