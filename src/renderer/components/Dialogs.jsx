@@ -230,12 +230,11 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
           }}
         />
       </div>
-      <div className="picker-items" id={listId} role="listbox" aria-label={tr(title)}>
+      <div className="picker-items" id={listId} aria-label={tr(title)}>
         {visible.map(({ item, label, detail, indices }, i) => (
           <button
             id={`${listId}-opt-${i}`}
-            role="option"
-            aria-selected={index === i}
+            aria-current={index === i ? 'true' : undefined}
             className={index === i ? 'picked' : ''}
             ref={i === index ? active : null}
             key={item.key || item.label}
