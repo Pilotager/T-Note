@@ -292,6 +292,7 @@ function createServices({
       case 'settings:set':
         return serial(() => configure(p));
       case 'sync:run':
+      case 'sync:now':
         return runSync();
       case 'sync:fullResync':
         resetSyncCheckpoint(userDir, config.couchURL);

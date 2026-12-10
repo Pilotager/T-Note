@@ -158,7 +158,7 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     }
     case 'syncNow':
-      await fold.service('sync:now');
+      await fold.service('sync:run');
       await reload();
       notify('Sync finished');
       return;
