@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   ArrowDown,
@@ -36,12 +36,28 @@ function sectionLabelForNote(note, field, now) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
 }
 
+const VIRTUAL_THRESHOLD = 60;
+const PIN_STRIP_HEIGHT = 28;
+const SECTION_HEADER_HEIGHT = 26;
+
+function findItemAtOffset(items, offset) {
+  let lo = 0;
+  let hi = items.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (items[mid].top + items[mid].height < offset) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 export const NoteList = React.memo(function NoteList({
   db,
   rows,
   selected,
   activeId,
   scope,
+  workspace,
   scopeName,
   sidebar,
   chooseNote,
@@ -55,25 +71,122 @@ export const NoteList = React.memo(function NoteList({
   activity = [],
 }) {
   const scrollRef = useRef(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  const scrollFrame = useRef(0);
   const [height, setHeight] = useState(800);
-  const large = rows.length > 120;
+  const [visibleRange, setVisibleRange] = useState({ start: 0, end: 40 });
+  const large = rows.length > VIRTUAL_THRESHOLD;
   const rowHeight = scope.startsWith('book:') ? 82 : 100;
-  const start = large ? Math.max(0, Math.min(rows.length - 1, Math.floor(scrollTop / rowHeight) - 6)) : 0;
-  const end = large ? Math.min(rows.length, start + Math.ceil(height / rowHeight) + 13) : rows.length;
+
+  const { items: virtualItems, totalHeight, noteItemIndex } = useMemo(() => {
+    const now = new Date();
+    const items = [];
+    const noteIndex = new Map();
+    let y = 0;
+    let prevSection = '';
+    for (let i = 0; i < rows.length; i++) {
+      const n = rows[i];
+      if (n.pinned && (i === 0 || !rows[i - 1].pinned)) {
+        items.push({ kind: 'pin', key: 'pin-strip', top: y, height: PIN_STRIP_HEIGHT });
+        y += PIN_STRIP_HEIGHT;
+      }
+      const section = sectionLabelForNote(n, sort.field, now);
+      if (!n.pinned && section && section !== prevSection) {
+        items.push({
+          kind: 'section',
+          key: 'sec:' + i + ':' + section,
+          label: section,
+          top: y,
+          height: SECTION_HEADER_HEIGHT,
+        });
+        y += SECTION_HEADER_HEIGHT;
+      }
+      prevSection = section;
+      noteIndex.set(n.id, items.length);
+      items.push({ kind: 'note', key: n.sessionKey || n.id, note: n, top: y, height: rowHeight });
+      y += rowHeight;
+    }
+    return { items, totalHeight: y, noteItemIndex: noteIndex };
+  }, [rows, sort.field, rowHeight]);
+
+  const computeRange = (scrollTop, viewportHeight) => {
+    if (!large || !virtualItems.length) return { start: 0, end: virtualItems.length };
+    const first = findItemAtOffset(virtualItems, scrollTop);
+    const startIdx = Math.max(0, first - 6);
+    const bottomEdge = scrollTop + viewportHeight;
+    let endIdx = first;
+    while (endIdx < virtualItems.length && virtualItems[endIdx].top < bottomEdge) endIdx++;
+    return { start: startIdx, end: Math.min(virtualItems.length, endIdx + 8) };
+  };
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setHeight(el.clientHeight));
+    setHeight(el.clientHeight || 800);
+    const observer = new ResizeObserver(() => setHeight(el.clientHeight || 800));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    setScrollTop(0);
-  }, [scope, query, sort.field, sort.desc]);
+    setVisibleRange(computeRange(0, scrollRef.current?.clientHeight || height));
+  }, [scope, global, workspace, query, sort.field, sort.desc]);
+
+  useLayoutEffect(() => {
+    if (!large) return;
+    const top = scrollRef.current?.scrollTop || 0;
+    const next = computeRange(top, height);
+    setVisibleRange((prev) =>
+      prev.start === next.start && prev.end === next.end ? prev : next,
+    );
+  }, [large, virtualItems.length, height]);
+
+  useLayoutEffect(() => {
+    return () => cancelAnimationFrame(scrollFrame.current);
+  }, []);
+
+  useEffect(() => {
+    if (!activeId || !scrollRef.current) return;
+    const list = scrollRef.current;
+    const existing = list.querySelector('[data-note-id="' + CSS.escape(activeId) + '"]');
+    if (existing) {
+      const listRect = list.getBoundingClientRect();
+      const rowRect = existing.getBoundingClientRect();
+      if (rowRect.top < listRect.top || rowRect.bottom > listRect.bottom) {
+        existing.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
+    if (large) {
+      const idx = noteItemIndex.get(activeId);
+      if (idx != null) {
+        const item = virtualItems[idx];
+        if (item.top < list.scrollTop) {
+          list.scrollTop = Math.max(0, item.top - 16);
+        } else if (item.top + item.height > list.scrollTop + list.clientHeight) {
+          list.scrollTop = Math.max(0, item.top + item.height - list.clientHeight + 16);
+        }
+      }
+    }
+  }, [activeId, large, noteItemIndex, virtualItems]);
+
+  const start = large ? Math.min(visibleRange.start, virtualItems.length) : 0;
+  const end = large ? Math.min(visibleRange.end, virtualItems.length) : virtualItems.length;
+
+  const handleScroll = large
+    ? () => {
+        if (scrollFrame.current) return;
+        scrollFrame.current = requestAnimationFrame(() => {
+          scrollFrame.current = 0;
+          const el = scrollRef.current;
+          if (!el) return;
+          const next = computeRange(el.scrollTop, el.clientHeight || height);
+          setVisibleRange((prev) =>
+            prev.start === next.start && prev.end === next.end ? prev : next,
+          );
+        });
+      }
+    : undefined;
 
   const terms =
     query
@@ -148,113 +261,109 @@ export const NoteList = React.memo(function NoteList({
     return computed;
   }
 
-  const now = new Date();
-  const renderRow = (n, offset) => {
-    const i = start + offset;
+  const renderItem = (item) => {
+    if (item.kind === 'pin') {
+      return (
+        <div key={item.key} className="pin-strip">
+          <Pin size={11} /> {tr('Pinned')}
+        </div>
+      );
+    }
+    if (item.kind === 'section') {
+      return (
+        <div key={item.key} className="note-section-header">
+          {item.label}
+        </div>
+      );
+    }
+    const n = item.note;
     const { total, checked, excerpt } = noteMetrics(n);
-    const section = !large ? sectionLabelForNote(n, sort.field, now) : '';
-    const prevSection = !large && i > 0 ? sectionLabelForNote(rows[i - 1], sort.field, now) : '';
-    const showSection = !large && !n.pinned && section && section !== prevSection;
     const latest = latestActivityByNote.get(n.id);
     const since = latest ? Date.now() - latest.time : Infinity;
     const content = (
-      <>
-        {!large && n.pinned && (i === 0 || !rows[i - 1].pinned) && (
-          <div className="pin-strip">
-            <Pin size={11} /> {tr('Pinned')}
+      <button
+        className={'note-row ' + (selectedSet.has(n.id) || activeId === n.id ? 'selected' : '')}
+        data-note-id={n.id}
+        data-draft={n.isDraft ? 'true' : undefined}
+        style={large ? { height: rowHeight } : undefined}
+        aria-current={activeId === n.id ? 'page' : undefined}
+        draggable={!n.isDraft}
+        onDragStart={(e) => {
+          if (n.isDraft) return;
+          e.dataTransfer.setData(
+            'application/x-t-note-notes',
+            JSON.stringify(selectedSet.has(n.id) ? selected : [n.id]),
+          );
+          e.dataTransfer.setData(
+            'text/plain',
+            '[' + (n.title || 'Untitled') + '](t-note://note/' + n.id + ')',
+          );
+        }}
+        onClick={(e) => chooseNote(n.id, e)}
+        onContextMenu={(e) => {
+          if (n.isDraft) {
+            e.preventDefault();
+            return;
+          }
+          if (!selectedSet.has(n.id)) chooseNote(n.id, {});
+          context(e, { type: 'note', id: n.id });
+        }}
+      >
+        {since >= 0 && since < 1600 && (
+          <i
+            key={latest.action + latest.time}
+            aria-hidden="true"
+            className={'agent-flash ' + (latest.action === 'read_note' ? 'read' : 'write')}
+            style={{ animationDelay: -since + 'ms' }}
+          />
+        )}
+        {!scope.startsWith('book:') && (
+          <div className="note-book">
+            <Notebook />
+            {bookPathById.get(n.bookId) || ''}
           </div>
         )}
-        {showSection && <div className="note-section-header">{section}</div>}
-        <button
-          className={'note-row ' + (selectedSet.has(n.id) || activeId === n.id ? 'selected' : '')}
-          data-note-id={n.id}
-          data-draft={n.isDraft ? 'true' : undefined}
-          style={large ? { height: rowHeight } : undefined}
-          aria-current={activeId === n.id ? 'page' : undefined}
-          draggable={!n.isDraft}
-          onDragStart={(e) => {
-            if (n.isDraft) return;
-            e.dataTransfer.setData(
-              'application/x-t-note-notes',
-              JSON.stringify(selectedSet.has(n.id) ? selected : [n.id]),
-            );
-            e.dataTransfer.setData(
-              'text/plain',
-              '[' + (n.title || 'Untitled') + '](t-note://note/' + n.id + ')',
-            );
-          }}
-          onClick={(e) => chooseNote(n.id, e)}
-          onContextMenu={(e) => {
-            if (n.isDraft) {
-              e.preventDefault();
-              return;
-            }
-            if (!selectedSet.has(n.id)) chooseNote(n.id, {});
-            context(e, { type: 'note', id: n.id });
-          }}
-        >
-          {since >= 0 && since < 1600 && (
-            <i
-              key={latest.action + latest.time}
-              aria-hidden="true"
-              className={'agent-flash ' + (latest.action === 'read_note' ? 'read' : 'write')}
-              style={{ animationDelay: -since + 'ms' }}
-            />
+        <strong>
+          {unreadSet.has(n.id) && (
+            <i className="unread" title={tr('Updated by an agent')} />
           )}
-          {!scope.startsWith('book:') && (
-            <div className="note-book">
-              <Notebook />
-              {bookPathById.get(n.bookId) || ''}
-            </div>
+          {n.status !== 'none' && <StateIcon status={n.status} />}
+          <span>{n.title ? highlight(n.title) : ''}</span>
+        </strong>
+        <div className="note-meta">
+          <time title={new Date(n.updatedAt).toLocaleString(getLocale())}>
+            {formatRelativeTime(n.updatedAt)}
+          </time>
+          {total > 0 && (
+            <small className={'list-task-progress' + (checked === total ? ' completed' : '')}>
+              <span className="list-task-bar" aria-hidden="true">
+                <span className="progress" style={{ width: (checked / total) * 28 + 'px' }} />
+                <span className="progress-remaining" />
+              </span>
+              {tr('{done} of {total}', { done: checked, total })}
+            </small>
           )}
-          <strong>
-            {unreadSet.has(n.id) && (
-              <i className="unread" title={tr('Updated by an agent')} />
-            )}
-            {n.status !== 'none' && <StateIcon status={n.status} />}
-            <span>{n.title ? highlight(n.title) : ''}</span>
-          </strong>
-          <div className="note-meta">
-            <time title={new Date(n.updatedAt).toLocaleString(getLocale())}>
-              {formatRelativeTime(n.updatedAt)}
-            </time>
-            {total > 0 && (
-              <small className={'list-task-progress' + (checked === total ? ' completed' : '')}>
-                <span className="list-task-bar" aria-hidden="true">
-                  <span className="progress" style={{ width: (checked / total) * 28 + 'px' }} />
-                  <span className="progress-remaining" />
-                </span>
-                {tr('{done} of {total}', { done: checked, total })}
-              </small>
-            )}
-            {n.tagIds.map((tagId) => {
-              const tag = tagById.get(tagId);
-              return tag ? (
-                <span className="mini-tag" key={tagId} style={{ '--tag': tag.color }}>
-                  {tag.name}
-                </span>
-              ) : null;
-            })}
-          </div>
-          <div className="excerpt">{excerpt ? highlight(excerpt) : ''}</div>
-        </button>
-      </>
+          {n.tagIds.map((tagId) => {
+            const tag = tagById.get(tagId);
+            return tag ? (
+              <span className="mini-tag" key={tagId} style={{ '--tag': tag.color }}>
+                {tag.name}
+              </span>
+            ) : null;
+          })}
+        </div>
+        <div className="excerpt">{excerpt ? highlight(excerpt) : ''}</div>
+      </button>
     );
     if (large) {
       return (
-        <div key={n.sessionKey || n.id} className="note-motion-row">
+        <div key={item.key} className="note-motion-row">
           {content}
         </div>
       );
     }
     return (
-      <MotionSurface
-        key={n.sessionKey || n.id}
-        effect="note"
-        layout="position"
-        layoutDependency={i}
-        className="note-motion-row"
-      >
+      <MotionSurface key={item.key} effect="note" className="note-motion-row">
         {content}
       </MotionSurface>
     );
@@ -317,7 +426,7 @@ export const NoteList = React.memo(function NoteList({
           onChange={(e) => onQuery(e.target.value)}
         />
         {query && (
-          <button title={tr('Clear')} onClick={() => onQuery('')}>
+          <button title={tr('Clear')} aria-label={tr('Clear')} onClick={() => onQuery('')}>
             <X />
           </button>
         )}
@@ -333,12 +442,14 @@ export const NoteList = React.memo(function NoteList({
         data-row-height={large ? rowHeight : undefined}
         tabIndex={0}
         ref={scrollRef}
-        onScroll={large ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}
+        onScroll={handleScroll}
       >
-        {large && start > 0 && <div aria-hidden="true" style={{ height: start * rowHeight }} />}
+        {large && start > 0 && virtualItems[start] && (
+          <div aria-hidden="true" style={{ height: virtualItems[start].top }} />
+        )}
         {large ? (
-          rows.length ? (
-            rows.slice(start, end).map(renderRow)
+          virtualItems.length ? (
+            virtualItems.slice(start, end).map(renderItem)
           ) : (
             <div className="list-empty">{query ? tr('No matching notes') : tr('No notes')}</div>
           )
@@ -346,17 +457,22 @@ export const NoteList = React.memo(function NoteList({
           <AnimatePresence
             initial={false}
             mode="popLayout"
-            key={JSON.stringify([scope, global, query, sort.field, sort.desc])}
+            key={JSON.stringify([scope, global, sort.field, sort.desc])}
           >
-            {rows.length ? (
-              rows.slice(start, end).map(renderRow)
+            {virtualItems.length ? (
+              virtualItems.map(renderItem)
             ) : (
               <div className="list-empty">{query ? tr('No matching notes') : tr('No notes')}</div>
             )}
           </AnimatePresence>
         )}
-        {large && end < rows.length && (
-          <div aria-hidden="true" style={{ height: (rows.length - end) * rowHeight }} />
+        {large && end < virtualItems.length && virtualItems[end - 1] && (
+          <div
+            aria-hidden="true"
+            style={{
+              height: Math.max(0, totalHeight - (virtualItems[end - 1].top + virtualItems[end - 1].height)),
+            }}
+          />
         )}
       </div>
     </section>

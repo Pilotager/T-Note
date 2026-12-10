@@ -1006,6 +1006,7 @@ export default function WorkspaceApp() {
                 activeId={draft ? draft.id : id}
                 selected={selected}
                 scope={scope}
+                workspace={workspace}
                 scopeName={scopeName || tr('All Notes')}
                 sidebar={showRail}
                 chooseNote={stableSelect}
