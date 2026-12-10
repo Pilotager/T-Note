@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   ArrowLeft,
@@ -6,6 +6,7 @@ import {
   Book,
   Check,
   ChevronDown,
+  ChevronRight,
   Columns2,
   EllipsisVertical,
   Eye,
@@ -16,11 +17,105 @@ import {
   Pin,
 } from 'lucide-react';
 import { tr } from '../../lib/locale';
-import { notebookPath } from '../../lib/notebooks';
+import { flattenBookTree } from '../../lib/notebooks';
 import { TagChoices } from '../../components/ControlKeys';
 import { MotionSurface } from '../../components/MotionSurfaces';
 import { statuses } from './constants';
 import { Button, Menu } from './EditorPrimitives';
+
+function BookTreeMenu({ books, currentId, onPick, onClose }) {
+  const [query, setQuery] = useState('');
+  const [collapsed, setCollapsed] = useState({});
+  const tree = useMemo(() => flattenBookTree(books), [books]);
+  const q = query.trim().toLowerCase();
+
+  const visible = useMemo(() => {
+    if (q) {
+      return tree.filter(
+        (node) => node.name.toLowerCase().includes(q) || node.path.toLowerCase().includes(q),
+      );
+    }
+    const hidden = new Set();
+    return tree.filter((node) => {
+      if (node.parentId && (collapsed[node.parentId] || hidden.has(node.parentId))) {
+        hidden.add(node.book.id);
+        return false;
+      }
+      return true;
+    });
+  }, [tree, collapsed, q]);
+
+  return (
+    <Menu key="books" name="books">
+      <h4>{tr('Move to Notebook')}</h4>
+      <input
+        type="text"
+        className="ed-book-filter"
+        aria-label={tr('Filter notebooks…')}
+        placeholder={tr('Filter notebooks…')}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          } else if (e.key === 'Enter' && visible.length) {
+            e.preventDefault();
+            onPick(visible[0].book.id);
+          }
+        }}
+      />
+      <div className="ed-book-tree" role="tree">
+        {visible.length ? (
+          visible.map((node) => {
+            const isCollapsed = !!collapsed[node.book.id];
+            const isCurrent = node.book.id === currentId;
+            return (
+              <div
+                key={node.book.id}
+                role="treeitem"
+                aria-expanded={node.hasChildren ? !isCollapsed : undefined}
+                aria-selected={isCurrent}
+                className={'ed-book-row' + (isCurrent ? ' current' : '') + (node.depth > 0 && !q ? ' nested' : '')}
+                style={!q && node.depth > 0 ? { '--book-depth': node.depth } : undefined}
+              >
+                {!q &&
+                  (node.hasChildren ? (
+                    <button
+                      type="button"
+                      className="ed-book-toggle"
+                      aria-label={isCollapsed ? tr('Expand') : tr('Collapse')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCollapsed((prev) => ({ ...prev, [node.book.id]: !prev[node.book.id] }));
+                      }}
+                    >
+                      <ChevronRight className={isCollapsed ? '' : 'open'} />
+                    </button>
+                  ) : (
+                    <span className="ed-book-leaf-spacer" aria-hidden="true" />
+                  ))}
+                <button
+                  type="button"
+                  className="ed-book-pick"
+                  title={node.path}
+                  onClick={() => onPick(node.book.id)}
+                >
+                  <Book />
+                  <span className="ed-book-label">{q ? node.path : node.name}</span>
+                  {isCurrent && <Check className="ed-book-check" />}
+                </button>
+              </div>
+            );
+          })
+        ) : (
+          <p>{tr('No matching notebooks')}</p>
+        )}
+      </div>
+    </Menu>
+  );
+}
 
 export function EditorHeader({
   note,
@@ -135,22 +230,15 @@ export function EditorHeader({
           </button>
           <AnimatePresence initial={false}>
             {panel === 'books' && (
-              <Menu key="books" name="books">
-                <h4>{tr('Move to Notebook')}</h4>
-                {books.map((b) => (
-                  <button
-                    key={b.id}
-                    onClick={() => {
-                      onEdit({ bookId: b.id });
-                      setPanel('');
-                    }}
-                  >
-                    <Book />
-                    {notebookPath(books, b.id)}
-                    {b.id === book?.id && <Check />}
-                  </button>
-                ))}
-              </Menu>
+              <BookTreeMenu
+                books={books}
+                currentId={book?.id}
+                onPick={(bookId) => {
+                  onEdit({ bookId });
+                  setPanel('');
+                }}
+                onClose={() => setPanel('')}
+              />
             )}
           </AnimatePresence>
         </div>

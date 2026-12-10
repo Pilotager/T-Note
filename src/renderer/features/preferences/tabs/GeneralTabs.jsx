@@ -1,5 +1,6 @@
 import React from 'react';
-import { bookName, tr } from '../../../lib/locale';
+import { tr } from '../../../lib/locale';
+import { flattenBookTree } from '../../../lib/notebooks';
 import { parseVimMappings } from '../../editor/vim-mode';
 import { Field, Section, Toggle } from '../primitives';
 
@@ -28,9 +29,9 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
             value={prefs.defaultBookId || 'inbox'}
             onChange={(e) => updatePrefs({ defaultBookId: e.target.value })}
           >
-            {books.map((b) => (
-              <option key={b.id} value={b.id}>
-                {bookName(b)}
+            {flattenBookTree(books).map(({ book, path }) => (
+              <option key={book.id} value={book.id}>
+                {path}
               </option>
             ))}
           </select>

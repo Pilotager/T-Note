@@ -7,7 +7,7 @@ import { dispatchEditorEvent, onPluginsChanged } from '../../lib/events';
 import { disposeAllPlugins, syncPluginRuntime } from '../../lib/plugin-runtime';
 import { catalog as bindingCatalog, installKeyRouter } from '../../lib/key-router';
 import { bookName, feedback, getLocale, tr } from '../../lib/locale';
-import { bookBranch, notebookPath } from '../../lib/notebooks';
+import { bookBranch, flattenBookTree, notebookPath } from '../../lib/notebooks';
 import { dispatchWorkspaceKey } from '../../lib/workspace-commands';
 import { Fields, Picker } from '../../components/Dialogs';
 import { MotionSurface, useReducedWorkspaceMotion, workspaceSpring } from '../../components/MotionSurfaces';
@@ -717,7 +717,8 @@ export default function WorkspaceApp() {
     handle.addEventListener('lostpointercapture', done);
   }
 
-  const locateBooks = () => db.books.map((b) => ({ value: b.id, label: notebookPath(db.books, b.id) }));
+  const locateBooks = () =>
+    flattenBookTree(db.books).map(({ book, path }) => ({ value: book.id, label: path }));
   const chooseItem = (title, items, fn) => setModal({ kind: 'picker', title, items, fn });
   const form = (title, fields, fn, submit, detail) =>
     setModal({ kind: 'fields', title, fields, fn, submit, detail });
