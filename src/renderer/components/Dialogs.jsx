@@ -216,8 +216,6 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
         <Search size={17} />
         <input
           autoFocus
-          role="combobox"
-          aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={activeOptionId}
           aria-autocomplete="list"
