@@ -1,13 +1,13 @@
-export function setPreviewHighlights(root, query, index, regexp, caseSensitive) {
-  if (!root || !window.Highlight || !CSS.highlights) return { ranges: [], current: null };
+export function collectPreviewHighlights(root, query, regexp, caseSensitive) {
+  if (!root || !window.Highlight || !CSS.highlights) return [];
   CSS.highlights.delete('t-note-found');
   CSS.highlights.delete('t-note-selected');
-  if (!query) return { ranges: [], current: null };
+  if (!query) return [];
   let pattern;
   try {
     pattern = new RegExp(regexp ? query : RegExp.escape(query), caseSensitive ? 'gu' : 'giu');
   } catch {
-    return { ranges: [], current: null };
+    return [];
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const groups = new Map();
@@ -39,8 +39,21 @@ export function setPreviewHighlights(root, query, index, regexp, caseSensitive) 
     }
     if (ranges.length === 3000) break;
   }
-  CSS.highlights.set('t-note-found', new Highlight(...ranges));
-  const current = ranges.length ? ranges[((index % ranges.length) + ranges.length) % ranges.length] : null;
+  if (ranges.length) CSS.highlights.set('t-note-found', new Highlight(...ranges));
+  return ranges;
+}
+
+export function selectPreviewHighlight(ranges, index) {
+  if (!window.Highlight || !CSS.highlights) return null;
+  CSS.highlights.delete('t-note-selected');
+  if (!ranges || !ranges.length) return null;
+  const current = ranges[((index % ranges.length) + ranges.length) % ranges.length];
   if (current) CSS.highlights.set('t-note-selected', new Highlight(current));
+  return current;
+}
+
+export function setPreviewHighlights(root, query, index, regexp, caseSensitive) {
+  const ranges = collectPreviewHighlights(root, query, regexp, caseSensitive);
+  const current = selectPreviewHighlight(ranges, index);
   return { ranges, current };
 }

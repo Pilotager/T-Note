@@ -4,7 +4,7 @@ import { EditorView } from '@codemirror/view';
 import { closeSearchPanel, openSearchPanel } from '@codemirror/search';
 import { FileText, Minimize2 } from 'lucide-react';
 import { fold } from '../../lib/bridge';
-import { renderDiagrams } from '../../lib/diagrams';
+import { hydrateCachedDiagrams, renderDiagrams } from '../../lib/diagrams';
 import { onEditorEvent } from '../../lib/events';
 import { getLocale, tr } from '../../lib/locale';
 import { headingSlug, onMarkdownEnhance, parseNote, parseNoteLink } from '../../lib/markdown';
@@ -32,7 +32,8 @@ import { EditorHeader } from './EditorHeader';
 import { EditorDialogs, EditorMenus } from './EditorOverlays';
 import { Button } from './EditorPrimitives';
 import { runEditorKeyCommand } from './keymap';
-import { setPreviewHighlights } from './preview-highlights';
+import { collectPreviewHighlights, selectPreviewHighlight } from './preview-highlights';
+import { morphPreviewBody } from './preview-morph';
 import { PreviewMetadata } from './PreviewMetadata';
 import {
   getEditorTopLine,
@@ -87,6 +88,7 @@ const Editor = React.memo(function Editor({
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
   const [findCount, setFindCount] = useState(0);
+  const [findRevision, setFindRevision] = useState(0);
   const [previewRegex, setPreviewRegex] = useState(false);
   const [previewCase, setPreviewCase] = useState(false);
   const [linkForm, setLinkForm] = useState(null);
@@ -100,6 +102,8 @@ const Editor = React.memo(function Editor({
   const host = useRef(null);
   const pane = useRef(null);
   const preview = useRef(null);
+  const previewBodyRef = useRef(null);
+  const findRangesRef = useRef([]);
   const viewRef = useRef(null);
   const api = useRef({});
   const fileInput = useRef(null);
@@ -132,7 +136,6 @@ const Editor = React.memo(function Editor({
   );
   const getOutline = () =>
     needsParsed ? parsed.outline : parseNote(note?.body || '', assetUrl, { notes, tags }).outline;
-  const previewHTML = useMemo(() => ({ __html: parsed.html }), [parsed.html]);
   const [statusId, statusName, StatusIcon] = statuses.find(([s]) => s === note?.status) || statuses[0];
   const book = books.find((b) => b.id === note?.bookId);
   const [backlinks, setBacklinks] = useState([]);
@@ -1303,30 +1306,49 @@ const Editor = React.memo(function Editor({
     setTableTool(null);
   }, [mode, focusMode]);
 
+  useLayoutEffect(() => {
+    if (mode === 'edit' || !previewBodyRef.current) return;
+    morphPreviewBody(previewBodyRef.current, parsed.html);
+    hydrateCachedDiagrams(previewBodyRef.current, dark);
+  }, [parsed.html, mode, dark]);
+
   useEffect(() => {
     if (mode === 'edit' || !preview.current) return;
+    const pendingDiagrams = hydrateCachedDiagrams(preview.current, dark);
+    if (!pendingDiagrams) return;
     let stopped = false;
-    renderDiagrams(preview.current, dark, () => stopped);
+    const delay = mode === 'split' ? 200 : 0;
+    const timer = setTimeout(() => {
+      if (!stopped && preview.current) void renderDiagrams(preview.current, dark, () => stopped);
+    }, delay);
     return () => {
       stopped = true;
+      clearTimeout(timer);
     };
   }, [parsed.html, mode, dark]);
 
   useEffect(() => {
-    const { ranges, current } = setPreviewHighlights(
+    const ranges = collectPreviewHighlights(
       preview.current,
       panel === 'find' ? findQuery : '',
-      findIndex,
       previewRegex,
       previewCase,
     );
+    findRangesRef.current = ranges;
     setFindCount(ranges.length);
-    current?.startContainer?.parentElement?.scrollIntoView({ block: 'nearest' });
+    setFindRevision((n) => n + 1);
     return () => {
+      findRangesRef.current = [];
       CSS.highlights?.delete('t-note-found');
       CSS.highlights?.delete('t-note-selected');
     };
-  }, [findQuery, findIndex, panel, parsed.html, previewRegex, previewCase]);
+  }, [findQuery, panel, parsed.html, previewRegex, previewCase]);
+
+  useEffect(() => {
+    if (panel !== 'find' || !findQuery) return;
+    const current = selectPreviewHighlight(findRangesRef.current, findIndex);
+    current?.startContainer?.parentElement?.scrollIntoView({ block: 'nearest' });
+  }, [findIndex, findRevision, panel, findQuery]);
 
   useEffect(() => {
     if (mode !== 'split' || !bodyLoaded || !viewRef.current || !preview.current) return;
@@ -1623,7 +1645,7 @@ const Editor = React.memo(function Editor({
               onEdit={onEdit}
               openNote={openNote}
             />
-            <div className="ed-preview-body" dangerouslySetInnerHTML={previewHTML} />
+            <div className="ed-preview-body" ref={previewBodyRef} />
             {prefs.scrollPastEnd !== false && <div className="ed-preview-scroll-past-end" aria-hidden="true" />}
           </div>
         </div>

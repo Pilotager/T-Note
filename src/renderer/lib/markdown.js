@@ -91,17 +91,41 @@ const md = new MarkdownIt({ html: false, linkify: true, typographer: false })
   .use(subscript)
   .use(superscript)
   .use(emoji);
+const KATEX_CACHE_MAX = 200;
+const katexCache = new Map();
+const FENCE_HLJS_CACHE_MAX = 128;
+const fenceHljsCache = new Map();
+
+function lruGet(map, key) {
+  const hit = map.get(key);
+  if (hit === undefined) return undefined;
+  map.delete(key);
+  map.set(key, hit);
+  return hit;
+}
+
+function lruSet(map, key, value, max) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > max) map.delete(map.keys().next().value);
+}
+
 const formula = (text, displayMode) => {
   if (!katexLib) {
     ensureKatex();
     return '<code class="eq-pending">' + escapeHTML(text) + '</code>';
   }
-  return katexLib.renderToString(text, {
+  const key = (displayMode ? 'D:' : 'I:') + text;
+  const cached = lruGet(katexCache, key);
+  if (cached !== undefined) return cached;
+  const html = katexLib.renderToString(text, {
     displayMode,
     throwOnError: false,
     trust: false,
     output: 'htmlAndMathml',
   });
+  lruSet(katexCache, key, html, KATEX_CACHE_MAX);
+  return html;
 };
 
 md.block.ruler.before('fence', 'equation', (state, start, end, silent) => {
@@ -382,9 +406,17 @@ md.renderer.rules.fence = (tokens, i) => {
       '</pre></figure>'
     );
   if (lang && !hljs.getLanguage(lang)) ensureLanguage(lang);
-  const marked = hljs.getLanguage(lang)
-    ? hljs.highlight(source, { language: lang, ignoreIllegals: true }).value
-    : escapeHTML(source);
+  let marked;
+  if (hljs.getLanguage(lang)) {
+    const cacheKey = lang + '\0' + source;
+    marked = lruGet(fenceHljsCache, cacheKey);
+    if (marked === undefined) {
+      marked = hljs.highlight(source, { language: lang, ignoreIllegals: true }).value;
+      lruSet(fenceHljsCache, cacheKey, marked, FENCE_HLJS_CACHE_MAX);
+    }
+  } else {
+    marked = escapeHTML(source);
+  }
   const title = meta.title || '';
   const filename = meta.filename || meta.file || '';
   const rawUrl = meta.url || '';
