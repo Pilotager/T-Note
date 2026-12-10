@@ -176,3 +176,61 @@ test('note.discardEmpty removes only completely blank untagged unpinned notes', 
   assert.ok(ids.includes(pinned.id));
   assert.ok(ids.includes(tagged.id));
 });
+
+test('draft store recovers edits to deleted notes and clears unrecoverable failures without deadlock', (t) => {
+  const { createDraftStore } = require('../../src/main/storage/drafts.cjs');
+  const { lib } = fixture(t);
+  const sent = [];
+  const sender = {
+    id: 7,
+    isDestroyed: () => false,
+    send: (ch, payload) => sent.push({ ch, payload }),
+  };
+  let changed = 0;
+  const drafts = createDraftStore({
+    getLibrary: () => lib,
+    broadcast: () => {},
+    onChanged: () => {
+      changed++;
+    },
+  });
+
+  const note = lib.command('note.create', { title: 'Drafted', body: 'initial' });
+  drafts.enqueue(sender, {
+    id: note.id,
+    patch: { title: 'Drafted', body: 'unsaved work' },
+    version: note.updatedAt,
+    token: 1,
+  });
+  lib.command('note.trash', { id: note.id, trashed: true });
+  lib.command('note.delete', { id: note.id });
+
+  assert.doesNotThrow(() => drafts.flush());
+  assert.equal(drafts.hasPending(), false);
+  assert.ok(changed >= 1);
+  const recovered = lib.load().notes.find((n) => n.title.includes('(recovered)'));
+  assert.ok(recovered);
+  assert.equal(recovered.body, 'unsaved work');
+
+  // Unrecoverable validation error must drop pending entry instead of deadlocking flush
+  const note2 = lib.command('note.create', { title: 'Second', body: 'ok' });
+  drafts.enqueue(sender, {
+    id: note2.id,
+    patch: { status: 'invalid-status-value' },
+    version: note2.updatedAt,
+    token: 2,
+  });
+  assert.doesNotThrow(() => drafts.flush());
+  assert.equal(drafts.hasPending(), false);
+
+  // clearWindow cancels pending drafts for closed window
+  drafts.enqueue(sender, {
+    id: note2.id,
+    patch: { body: 'later' },
+    version: note2.updatedAt,
+    token: 3,
+  });
+  assert.equal(drafts.hasPending(note2.id), true);
+  drafts.clearWindow(7);
+  assert.equal(drafts.hasPending(note2.id), false);
+});

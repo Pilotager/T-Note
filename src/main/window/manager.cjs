@@ -214,20 +214,34 @@ function createWindowManager({
         else routeNote(url, w);
       }
     });
+    const wid = w.webContents.id;
     w.on('close', (e) => {
       try {
         flushDrafts();
       } catch (error) {
-        e.preventDefault();
-        dialog.showErrorBox(tr('Save failed'), error.message);
-        return;
+        const discard =
+          !headless &&
+          dialog.showMessageBoxSync(w, {
+            type: 'warning',
+            buttons: [tr('Cancel'), tr('Discard & Close')],
+            defaultId: 0,
+            cancelId: 0,
+            message: tr('Save failed'),
+            detail: error.message,
+          }) === 1;
+        if (discard) {
+          clearWindowDrafts(wid);
+        } else {
+          e.preventDefault();
+          if (headless) dialog.showErrorBox(tr('Save failed'), error.message);
+          return;
+        }
       }
       if (runInBackground && !quitting && windows.size === 1) {
         e.preventDefault();
         w.hide();
       }
     });
-    const wid = w.webContents.id;
     w.on('closed', () => {
       windows.delete(w);
       clearWindowDrafts(wid);

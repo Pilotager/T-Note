@@ -191,9 +191,23 @@ app.on('before-quit', (event) => {
   try {
     drafts.flush();
   } catch (err) {
-    windowManager.setQuitting(false);
-    dialog.showErrorBox(tr('Save failed'), err.message);
-    return;
+    const discard =
+      !headless &&
+      dialog.showMessageBoxSync({
+        type: 'warning',
+        buttons: [tr('Cancel'), tr('Discard & Quit')],
+        defaultId: 0,
+        cancelId: 0,
+        message: tr('Save failed'),
+        detail: err.message,
+      }) === 1;
+    if (discard) {
+      drafts.clearAll();
+    } else {
+      windowManager.setQuitting(false);
+      if (headless) dialog.showErrorBox(tr('Save failed'), err.message);
+      return;
+    }
   }
   shutdownTask = Promise.resolve(services?.close())
     .catch((e) => console.error(e.message))

@@ -3,6 +3,24 @@
 const { CHANNELS } = require('../../shared/ipc.cjs');
 const { mergeNoteThreeWay } = require('./three-way-merge.cjs');
 
+const MAX_VERSIONS_PER_KEY = 16;
+const MAX_SAVED_VERSION_KEYS = 200;
+const UNRECOVERABLE_ERROR =
+  /no longer exists|Invalid note ID|Unknown note status|Expected a list of tags|Invalid creation time|Invalid update time/i;
+
+function recordSavedVersion(map, key, entry) {
+  if (entry.versions.size > MAX_VERSIONS_PER_KEY) {
+    const recent = [...entry.versions].slice(-MAX_VERSIONS_PER_KEY);
+    entry.versions = new Set(recent);
+  }
+  map.delete(key);
+  map.set(key, entry);
+  while (map.size > MAX_SAVED_VERSION_KEYS) {
+    const oldest = map.keys().next().value;
+    map.delete(oldest);
+  }
+}
+
 function createDraftStore({ getLibrary, broadcast, onChanged }) {
   const savedVersions = new Map();
   const pending = new Map();
@@ -25,7 +43,7 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       const result = lib.command('note.update', { id: draft.id, ...draft.patch, expectedUpdatedAt: version });
       const versions = ownBase ? new Set(previous.versions) : new Set([draft.version]);
       versions.add(result.updatedAt);
-      savedVersions.set(key, {
+      recordSavedVersion(savedVersions, key, {
         from: ownBase ? Math.min(previous.from, result.updatedAt) : Math.min(draft.version, result.updatedAt),
         to: result.updatedAt,
         versions,
@@ -34,10 +52,46 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
         draft.sender.send(CHANNELS.saved, { id: draft.id, token: draft.token, note: result });
       broadcast(CHANNELS.changed, { type: 'note', note: result }, draft.sender.id);
     } catch (error) {
+      const msg = String(error?.message || error);
       // Attempt an automatic 3-way merge before falling back to a conflict copy.
-      if (!String(error.message).includes('modified in another window')) {
+      if (!msg.includes('modified in another window')) {
+        const senderGone = draft.sender.isDestroyed();
+        if (msg.includes('no longer exists')) {
+          savedVersions.delete(key);
+          const hasText = Boolean((draft.patch.title && draft.patch.title.trim()) || (draft.patch.body && draft.patch.body.trim()));
+          if (hasText) {
+            try {
+              const recovered = lib.command('note.create', {
+                title: (draft.patch.title || 'Untitled') + ' (recovered)',
+                body: draft.patch.body || '',
+                bookId: draft.patch.bookId,
+              });
+              if (!senderGone) {
+                draft.sender.send(CHANNELS.saved, {
+                  id: draft.id,
+                  token: draft.token,
+                  note: recovered,
+                  conflictId: recovered.id,
+                });
+                draft.sender.send(
+                  CHANNELS.error,
+                  'This note was deleted elsewhere; your edits were saved to a recovered copy.',
+                );
+              }
+              onChanged();
+              return;
+            } catch {}
+          }
+          if (!senderGone) draft.sender.send(CHANNELS.error, msg);
+          return;
+        }
+        if (senderGone || UNRECOVERABLE_ERROR.test(msg)) {
+          savedVersions.delete(key);
+          if (!senderGone) draft.sender.send(CHANNELS.error, msg);
+          return;
+        }
         pending.set(key, draft);
-        if (!draft.sender.isDestroyed()) draft.sender.send(CHANNELS.error, error.message);
+        draft.sender.send(CHANNELS.error, msg);
         return;
       }
       const current = lib.command('note.get', { id: draft.id });
@@ -62,7 +116,7 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
               tagIds: merged.note.tagIds,
               expectedUpdatedAt: current.updatedAt,
             });
-            savedVersions.set(key, {
+            recordSavedVersion(savedVersions, key, {
               from: Math.min(draft.version, saved.updatedAt),
               to: saved.updatedAt,
               versions: new Set([draft.version, saved.updatedAt]),
@@ -91,9 +145,10 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
         broadcast(CHANNELS.error, 'A concurrent edit was preserved in a conflict copy.');
         onChanged();
       } catch (failure) {
-        if (!draft.sender.isDestroyed())
+        if (!draft.sender.isDestroyed()) {
           draft.sender.send(CHANNELS.error, 'Could not save your edit: ' + failure.message);
-        pending.set(key, draft);
+          pending.set(key, draft);
+        }
       }
     }
   }
@@ -113,18 +168,42 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
     draft.timer = setTimeout(() => saveDraft(key), 360);
   }
 
-  function flush() {
-    for (const key of [...pending.keys()]) saveDraft(key);
-    if (pending.size) throw Error('An edit could not be saved.');
+  function flush(noteId) {
+    const keys = [...pending.keys()].filter((key) => !noteId || pending.get(key)?.id === noteId);
+    for (const key of keys) saveDraft(key);
+    const remaining = noteId
+      ? [...pending.values()].some((d) => d.id === noteId)
+      : pending.size > 0;
+    if (remaining) throw Error('An edit could not be saved.');
+  }
+
+  function hasPending(noteId) {
+    if (!noteId) return pending.size > 0;
+    for (const draft of pending.values()) {
+      if (draft.id === noteId) return true;
+    }
+    return false;
   }
 
   function clearWindow(webContentsId) {
+    const prefix = webContentsId + ':';
+    for (const [key, draft] of pending.entries()) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(draft.timer);
+        pending.delete(key);
+      }
+    }
     for (const key of savedVersions.keys()) {
-      if (key.startsWith(webContentsId + ':')) savedVersions.delete(key);
+      if (key.startsWith(prefix)) savedVersions.delete(key);
     }
   }
 
-  return { enqueue, flush, clearWindow };
+  function clearAll() {
+    for (const draft of pending.values()) clearTimeout(draft.timer);
+    pending.clear();
+  }
+
+  return { enqueue, flush, hasPending, clearWindow, clearAll };
 }
 
 module.exports = { createDraftStore };
