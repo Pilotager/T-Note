@@ -484,12 +484,42 @@ export function createExtensions(api) {
     EditorView.updateListener.of((update) => {
       const hostApi = update.state.facet(hostFacet);
       if (!hostApi?.current) return;
-      if (update.docChanged && !hostApi.current.applyingExternal)
-        hostApi.current.onEdit({ body: update.state.doc.toString() });
-      if (update.selectionSet || update.docChanged || update.focusChanged)
+      if (update.docChanged && !hostApi.current.applyingExternal) {
+        if (update.view.composing) {
+          hostApi.current.dirtyDuringComposition = true;
+        } else {
+          hostApi.current.dirtyDuringComposition = false;
+          hostApi.current.onEdit({ body: update.state.doc.toString() });
+        }
+      }
+      if (!update.view.composing && (update.selectionSet || update.docChanged || update.focusChanged))
         hostApi.current.selectionChanged(update.view);
     }),
     EditorView.domEventHandlers({
+      compositionend: (_e, v) => {
+        const hostApi = v.state.facet(hostFacet);
+        if (!hostApi?.current) return false;
+        requestAnimationFrame(() => {
+          const live = v.state.facet(hostFacet)?.current;
+          if (!live || v.composing) return;
+          if (live.dirtyDuringComposition) {
+            live.dirtyDuringComposition = false;
+            live.onEdit({ body: v.state.doc.toString() });
+          } else if (typeof live.pendingExternalBody === 'string') {
+            const nextBody = live.pendingExternalBody;
+            live.pendingExternalBody = null;
+            if (v.state.doc.toString() !== nextBody) {
+              live.applyingExternal = true;
+              try {
+                v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: nextBody } });
+              } finally {
+                live.applyingExternal = false;
+              }
+            }
+          }
+        });
+        return false;
+      },
       mousedown: (e, v) => {
         const hostApi = v.state.facet(hostFacet);
         if (!hostApi?.current || !e.metaKey || e.button !== 0) return false;

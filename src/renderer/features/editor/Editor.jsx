@@ -1230,6 +1230,11 @@ const Editor = React.memo(function Editor({
     if (lastEmittedBodyRef.current?.key === sessionKey && lastEmittedBodyRef.current.body === note.body) {
       return;
     }
+    if (v.composing) {
+      api.current.pendingExternalBody = note.body;
+      return;
+    }
+    api.current.pendingExternalBody = null;
     if (v.state.doc.toString() === note.body) return;
     api.current.applyingExternal = true;
     try {

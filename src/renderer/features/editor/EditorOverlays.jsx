@@ -383,6 +383,7 @@ export function EditorMenus({
               setFindIndex(0);
             }}
             onKeyDown={(e) => {
+              if (e.isComposing || e.keyCode === 229) return;
               if (e.key === 'Enter') setFindIndex((i) => i + (e.shiftKey ? -1 : 1));
             }}
           />

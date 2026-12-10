@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   ArrowLeft,
@@ -56,6 +56,7 @@ function BookTreeMenu({ books, currentId, onPick, onClose }) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
+          if (e.isComposing || e.keyCode === 229) return;
           if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
@@ -143,6 +144,13 @@ export function EditorHeader({
   act,
   command,
 }) {
+  const [composingTitle, setComposingTitle] = useState(null);
+  const titleComposingRef = useRef(false);
+  useEffect(() => {
+    titleComposingRef.current = false;
+    setComposingTitle(null);
+  }, [note?.id]);
+
   return (
     <>
       <div className="ed-top drag">
@@ -210,9 +218,25 @@ export function EditorHeader({
           className="ed-title"
           aria-label={tr('Note title')}
           placeholder={tr('Untitled')}
-          value={note.title || ''}
+          value={composingTitle !== null ? composingTitle : note.title || ''}
           readOnly={readonly}
-          onChange={(e) => onEdit({ title: e.target.value })}
+          onCompositionStart={(e) => {
+            titleComposingRef.current = true;
+            setComposingTitle(e.currentTarget.value);
+          }}
+          onCompositionEnd={(e) => {
+            titleComposingRef.current = false;
+            const next = e.currentTarget.value;
+            setComposingTitle(null);
+            if (next !== (note.title || '')) onEdit({ title: next });
+          }}
+          onChange={(e) => {
+            if (titleComposingRef.current || e.nativeEvent?.isComposing) {
+              setComposingTitle(e.target.value);
+              return;
+            }
+            onEdit({ title: e.target.value });
+          }}
         />
       </div>
       <div className="ed-meta" ref={chipKeys}>

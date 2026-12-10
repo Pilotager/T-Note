@@ -52,6 +52,7 @@ function MetadataDateTime({ field, value, readonly, onSubmit }) {
         onFocus={(e) => e.target.select()}
         onBlur={() => setEditing(false)}
         onKeyDown={(e) => {
+          if (e.isComposing || e.keyCode === 229) return;
           if (e.key === 'Enter') {
             e.preventDefault();
             e.stopPropagation();
