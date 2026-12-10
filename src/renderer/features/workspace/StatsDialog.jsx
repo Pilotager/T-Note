@@ -1,17 +1,39 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { getLocale, tr } from '../../lib/locale';
 import { Dialog } from '../../components/Dialogs';
 
+function localDayKey(d) {
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
 export function StatsDialog({ notes, onClose }) {
-  const days = Array.from({ length: 364 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - 363 + i);
-    const k = d.toLocaleDateString(getLocale());
-    return {
-      date: k,
-      count: notes.filter((n) => new Date(n.createdAt).toLocaleDateString(getLocale()) === k).length,
-    };
-  });
+  const locale = getLocale();
+  const { days, activeCount, completedCount } = useMemo(() => {
+    const counts = new Map();
+    let activeCount = 0;
+    let completedCount = 0;
+    for (const n of notes) {
+      const k = localDayKey(new Date(n.createdAt));
+      counts.set(k, (counts.get(k) || 0) + 1);
+      if (!n.trashed) {
+        activeCount++;
+        if (n.status === 'completed') completedCount++;
+      }
+    }
+    const fmt = new Intl.DateTimeFormat(locale);
+    const today = new Date();
+    const days = Array.from({ length: 364 }, (_, i) => {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 363 + i);
+      const k = localDayKey(d);
+      return {
+        key: k,
+        date: fmt.format(d),
+        count: counts.get(k) || 0,
+      };
+    });
+    return { days, activeCount, completedCount };
+  }, [notes, locale]);
+
   return (
     <Dialog title="Activity Stats" onClose={onClose} wide>
       <div className="stats">
@@ -19,7 +41,7 @@ export function StatsDialog({ notes, onClose }) {
         <div className="heatmap">
           {days.map((d) => (
             <i
-              key={d.date}
+              key={d.key}
               title={d.date + ' · ' + tr('{n} notes', { n: d.count })}
               style={{ opacity: d.count ? Math.min(1, 0.48 + d.count * 0.12) : 0.12 }}
             />
@@ -27,8 +49,8 @@ export function StatsDialog({ notes, onClose }) {
         </div>
         <p>
           {tr('{n} notes · {done} completed', {
-            n: notes.filter((n) => !n.trashed).length,
-            done: notes.filter((n) => !n.trashed && n.status === 'completed').length,
+            n: activeCount,
+            done: completedCount,
           })}
         </p>
       </div>

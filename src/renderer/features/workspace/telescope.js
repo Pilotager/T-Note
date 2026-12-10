@@ -1,10 +1,49 @@
 import { dispatchEditorEvent } from '../../lib/events';
 import { focusScopes, keySymbol } from '../../lib/key-router';
-import { parseNote } from '../../lib/markdown';
 import { getPluginRuntimeCommands } from '../../lib/plugin-runtime';
-import { flattenBookTree, notebookPath } from '../../lib/notebooks';
+import { flattenBookTree } from '../../lib/notebooks';
 import { shellActions } from '../../lib/workspace-commands';
 import { commandCatalog } from './layout';
+
+export function scanNoteOutline(body = '') {
+  const lines = String(body || '').split(/\r?\n/);
+  const outline = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const fence = raw.match(/^\s*(`{3,}|~{3,})/);
+    if (fence) {
+      const ch = fence[1][0];
+      const len = fence[1].length;
+      if (!inFence) {
+        inFence = true;
+        fenceChar = ch;
+        fenceLen = len;
+      } else if (ch === fenceChar && len >= fenceLen && /^\s*(`{3,}|~{3,})\s*$/.test(raw)) {
+        inFence = false;
+      }
+      continue;
+    }
+    if (inFence) continue;
+    const heading = raw.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (heading) {
+      outline.push({ line: i + 1, level: heading[1].length, label: heading[2].trim(), task: false });
+      continue;
+    }
+    const task = raw.match(/^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\]\s+(.+)$/);
+    if (task) {
+      outline.push({
+        line: i + 1,
+        level: 0,
+        label: (task[1].toLowerCase() === 'x' ? '☑ ' : '☐ ') + task[2].trim(),
+        task: true,
+      });
+    }
+  }
+  return outline;
+}
 
 export function buildTelescopeModal({
   source,
@@ -37,6 +76,15 @@ export function buildTelescopeModal({
     if (!bound.has(row.command) || row.scope !== 'global') bound.set(row.command, row);
   }
 
+  const flattenedBooks = flattenBookTree(db.books);
+  const bookPathById = new Map(flattenedBooks.map(({ book, path }) => [book.id, path]));
+  const boundByAction = new Map();
+  for (const row of bound.values()) {
+    const actionKey = shellActions[row.command];
+    if (actionKey && !boundByAction.has(actionKey)) boundByAction.set(actionKey, row);
+  }
+  const catalogKeys = new Set(commandCatalog.map(([key]) => key));
+
   const items = [
     ...db.notes
       .filter((n) => !n.trashed)
@@ -45,12 +93,12 @@ export function buildTelescopeModal({
         noteId: n.id,
         label: n.title || 'Untitled',
         labelKey: n.title ? undefined : 'Untitled',
-        detail: notebookPath(db.books, n.bookId),
+        detail: bookPathById.get(n.bookId) || '',
         status: n.status,
         source: 'n',
       })),
     ...commandCatalog.map(([key, label, shortcut]) => {
-      const mapped = [...bound.values()].find((row) => shellActions[row.command] === key);
+      const mapped = boundByAction.get(key);
       return {
         key,
         label,
@@ -61,7 +109,7 @@ export function buildTelescopeModal({
       };
     }),
     ...[...bound.values()]
-      .filter((row) => !commandCatalog.some(([key]) => shellActions[row.command] === key))
+      .filter((row) => !catalogKeys.has(shellActions[row.command]))
       .map((row) => ({
         key: 'binding-' + row.command,
         commandId: row.command,
@@ -69,7 +117,7 @@ export function buildTelescopeModal({
         detail: keySymbol(row.sequence),
         source: '>',
       })),
-    ...flattenBookTree(db.books).map(({ book, path }) => ({
+    ...flattenedBooks.map(({ book, path }) => ({
       key: book.id,
       label: path,
       source: 'b',
@@ -77,7 +125,7 @@ export function buildTelescopeModal({
       detailKey: 'Notebook',
     })),
     ...db.tags.map((t) => ({ key: t.id, label: t.name, source: 't', detail: 'Tag', detailKey: 'Tag' })),
-    ...(note ? parseNote(note.body, (url) => url).outline : []).map((h) => ({
+    ...(note ? scanNoteOutline(note.body) : []).map((h) => ({
       key: 'outline-' + h.line,
       label: h.label,
       detail: h.task ? 'Task' : 'Heading',

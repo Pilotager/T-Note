@@ -3,10 +3,12 @@ import { useControlKeys, moveIndex } from './ControlKeys';
 import { MotionSurface } from './MotionSurfaces';
 import { useIsPresent } from 'motion/react';
 import { IconPicker } from './NotebookIcon';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, X, Command, Notebook, Tag, FileText, Hash, CheckSquare } from 'lucide-react';
 export function Dialog({ title, onClose, children, wide = false, animated = true, className = '' }) {
   const ref = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const returnFocus = useRef(null),
     present = useIsPresent();
   useEffect(() => {
@@ -20,7 +22,7 @@ export function Dialog({ title, onClose, children, wide = false, animated = true
     function trap(e) {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current?.();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -134,36 +136,56 @@ function renderHighlighted(text, indices) {
   return out;
 }
 
+const PICKER_VISIBLE_LIMIT = 120;
+
 export function Picker({ title, items, onChoose, onClose, initial = '', placeholder = 'Search…' }) {
   const [query, setQuery] = useState(initial),
     [index, setIndex] = useState(0),
     active = useRef(null);
+  const listId = useId();
+  const locale = getLocale();
   const source = query.match(/^([>nbth#])\s+/)?.[1],
     search = query.replace(/^([>nbth#])\s+/, '').toLocaleLowerCase();
-  const itemLabel = (item) =>
-    item.labelKey
-      ? tr(item.labelKey)
-      : item.commandId && getLocale() !== 'en'
-        ? commandLabel(item.commandId)
-        : item.label;
-  const itemDetail = (item) => (item.detailKey ? tr(item.detailKey) : item.detail);
-  const scored = [];
-  for (const item of items) {
-    if (source && item.source !== source) continue;
-    const label = itemLabel(item);
-    const detail = itemDetail(item);
-    const labelHit = fuzzyMatch(label, search);
-    if (labelHit.matched) {
-      scored.push({ item, label, detail, score: labelHit.score + 5, indices: labelHit.indices });
-      continue;
+
+  const indexed = useMemo(() => {
+    return items.map((item) => {
+      const label = item.labelKey
+        ? tr(item.labelKey)
+        : item.commandId && locale !== 'en'
+          ? commandLabel(item.commandId)
+          : item.label;
+      const detail = item.detailKey ? tr(item.detailKey) : item.detail;
+      const combined = [item.label, item.detail, label, detail].filter(Boolean).join(' ');
+      return { item, label, detail, combined };
+    });
+  }, [items, locale]);
+
+  const { visible, totalMatched } = useMemo(() => {
+    const scored = [];
+    for (const entry of indexed) {
+      if (source && entry.item.source !== source) continue;
+      if (!search) {
+        scored.push({ ...entry, score: 0, indices: [] });
+        continue;
+      }
+      const labelHit = fuzzyMatch(entry.label, search);
+      if (labelHit.matched) {
+        scored.push({ ...entry, score: labelHit.score + 5, indices: labelHit.indices });
+        continue;
+      }
+      const combinedHit = fuzzyMatch(entry.combined, search);
+      if (combinedHit.matched) {
+        scored.push({ ...entry, score: combinedHit.score, indices: [] });
+      }
     }
-    const combinedHit = fuzzyMatch([item.label, item.detail, label, detail].filter(Boolean).join(' '), search);
-    if (combinedHit.matched) {
-      scored.push({ item, label, detail, score: combinedHit.score, indices: [] });
-    }
-  }
-  if (search) scored.sort((a, b) => b.score - a.score);
-  const rows = scored.map((entry) => entry.item);
+    if (search) scored.sort((a, b) => b.score - a.score);
+    return {
+      visible: scored.length > PICKER_VISIBLE_LIMIT ? scored.slice(0, PICKER_VISIBLE_LIMIT) : scored,
+      totalMatched: scored.length,
+    };
+  }, [indexed, source, search]);
+
+  const rows = useMemo(() => visible.map((entry) => entry.item), [visible]);
   const scope = title === 'Telescope' ? 'telescope' : 'notebookPicker';
   const control = useControlKeys((cmd, e) => {
     const move = moveIndex(cmd, index, rows.length);
@@ -187,12 +209,18 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
   useEffect(() => {
     active.current?.scrollIntoView({ block: 'nearest' });
   }, [index, query]);
+  const activeOptionId = rows[index] ? `${listId}-opt-${index}` : undefined;
   return (
     <Dialog title={title} onClose={onClose} animated={title !== 'Telescope'} className="picker-modal">
       <div className="picker-input" data-key-scope={scope} ref={control}>
         <Search size={17} />
         <input
           autoFocus
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-activedescendant={activeOptionId}
+          aria-autocomplete="list"
           value={query}
           placeholder={tr(placeholder)}
           aria-label={tr('{title} search', { title: tr(title) })}
@@ -202,14 +230,19 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
           }}
         />
       </div>
-      <div className="picker-items">
-        {scored.map(({ item, label, detail, indices }, i) => (
+      <div className="picker-items" id={listId} role="listbox" aria-label={tr(title)}>
+        {visible.map(({ item, label, detail, indices }, i) => (
           <button
+            id={`${listId}-opt-${i}`}
+            role="option"
+            aria-selected={index === i}
             className={index === i ? 'picked' : ''}
             ref={i === index ? active : null}
             key={item.key || item.label}
             title={detail ? `${label} — ${detail}` : label}
-            onMouseEnter={() => setIndex(i)}
+            onMouseEnter={() => {
+              if (index !== i) setIndex(i);
+            }}
             onClick={(e) => onChoose(item, e)}
           >
             {item.source === 'b' ? (
@@ -231,10 +264,13 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
             <small>{detail}</small>
           </button>
         ))}
-        {!scored.length && <p className="no-results">{tr('No matches')}</p>}
+        {!visible.length && <p className="no-results">{tr('No matches')}</p>}
       </div>
       <footer className="picker-footer">
         {tr('↑ ↓ to select')} <span>{tr('↵ to open')}</span>
+        {totalMatched > visible.length && (
+          <span> · {visible.length}/{totalMatched}</span>
+        )}
       </footer>
     </Dialog>
   );
