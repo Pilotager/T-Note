@@ -42,8 +42,25 @@ import {
   scrollEditorToLine,
   scrollPreviewToLine,
 } from './scroll-sync';
-import { closeTransientVimPanel, scrollVimPreview } from './vim-mode';
-import '../../styles/editor.css';
+import { scrollVimPreview } from '../../lib/vim-mappings';
+
+let cachedVimMod = null;
+let vimModPromise = null;
+function loadVimMode() {
+  if (cachedVimMod) return Promise.resolve(cachedVimMod);
+  if (!vimModPromise) {
+    vimModPromise = import('./vim-mode')
+      .then((mod) => {
+        cachedVimMod = mod;
+        return mod;
+      })
+      .catch(() => {
+        vimModPromise = null;
+        return null;
+      });
+  }
+  return vimModPromise;
+}
 
 const savedEditors = new Map();
 
@@ -121,7 +138,18 @@ const Editor = React.memo(function Editor({
   const initialDisplayViewRef = useRef(null);
 
   const [mdRevision, setMdRevision] = useState(0);
+  const [vimMod, setVimMod] = useState(() => cachedVimMod);
   useEffect(() => onMarkdownEnhance(() => setMdRevision((n) => n + 1)), []);
+  useEffect(() => {
+    if (!prefs.vimMode || vimMod) return;
+    let alive = true;
+    loadVimMode().then((mod) => {
+      if (alive && mod) setVimMod(mod);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [prefs.vimMode, vimMod]);
 
   const currentId = note?.id;
   const sessionKey = note?.sessionKey || currentId;
@@ -1118,6 +1146,7 @@ const Editor = React.memo(function Editor({
     mode,
     dark,
     readonly,
+    vimMod,
   };
 
   useEffect(() => {
@@ -1204,7 +1233,7 @@ const Editor = React.memo(function Editor({
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(selectionTick.current);
-      closeTransientVimPanel(v);
+      cachedVimMod?.closeTransientVimPanel?.(v);
       savedEditors.delete(key);
       savedEditors.set(key, {
         noteId: note.id,
@@ -1273,10 +1302,11 @@ const Editor = React.memo(function Editor({
       initialDisplayViewRef.current = null;
       return;
     }
-    v.dispatch({ effects: displaySettings.reconfigure(displayExtensions(prefs, api)) });
+    v.dispatch({ effects: displaySettings.reconfigure(displayExtensions(prefs, api, vimMod)) });
   }, [
     sessionKey,
     dark,
+    vimMod,
     prefs.wrapLines,
     prefs.unwrapAtCursor,
     prefs.showLineNumbers,

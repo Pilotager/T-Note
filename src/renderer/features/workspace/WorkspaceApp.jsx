@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ClipboardList } from 'lucide-react';
 import { fold } from '../../lib/bridge';
@@ -12,13 +12,20 @@ import { dispatchWorkspaceKey } from '../../lib/workspace-commands';
 import { Fields, Picker } from '../../components/Dialogs';
 import { MotionSurface, useReducedWorkspaceMotion, workspaceSpring } from '../../components/MotionSurfaces';
 import Editor from '../editor/Editor';
-import { GettingStarted } from '../guide/GettingStarted';
 import { NoteList, Rail, statuses } from '../navigation';
 import { buildContextItems } from './context-menu';
-import { HistoryView } from './HistoryView';
 import { initDB, PaneSlot, savedLayout } from './layout';
-import { StatsDialog } from './StatsDialog';
 import { runWorkspaceAction } from './workspace-actions';
+
+const GettingStarted = lazy(() =>
+  import('../guide/GettingStarted').then((m) => ({ default: m.GettingStarted })),
+);
+const HistoryView = lazy(() =>
+  import('./HistoryView').then((m) => ({ default: m.HistoryView })),
+);
+const StatsDialog = lazy(() =>
+  import('./StatsDialog').then((m) => ({ default: m.StatsDialog })),
+);
 
 const initial = savedLayout();
 const IDENTITY_ASSET_URL = (src) => src;
@@ -1356,26 +1363,31 @@ export default function WorkspaceApp() {
           />
         )}
         {modal?.kind === 'history' && (
-          <HistoryView
-            key="revision-history"
-            note={modal.note}
-            revisions={modal.revisions}
-            tags={db.tags}
-            onClose={() => setModal(null)}
-            restore={async (r) => {
-              await command('revision.restore', { id: r.noteId, revisionId: r.id });
-              setModal(null);
-              notify('Revision restored');
-            }}
-          />
+          <Suspense fallback={null} key="revision-history">
+            <HistoryView
+              note={modal.note}
+              revisions={modal.revisions}
+              tags={db.tags}
+              onClose={() => setModal(null)}
+              restore={async (r) => {
+                await command('revision.restore', { id: r.noteId, revisionId: r.id });
+                setModal(null);
+                notify('Revision restored');
+              }}
+            />
+          </Suspense>
         )}
         {modal?.kind === 'stats' && (
-          <StatsDialog key="activity-stats" notes={db.notes} onClose={() => setModal(null)} />
+          <Suspense fallback={null} key="activity-stats">
+            <StatsDialog notes={db.notes} onClose={() => setModal(null)} />
+          </Suspense>
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
         {showGuide && (
-          <GettingStarted key="guide" prefs={db.prefs} onPrefs={prefs} onClose={() => setShowGuide(false)} />
+          <Suspense fallback={null} key="guide">
+            <GettingStarted prefs={db.prefs} onPrefs={prefs} onClose={() => setShowGuide(false)} />
+          </Suspense>
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>

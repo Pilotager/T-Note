@@ -1,7 +1,7 @@
 import React from 'react';
 import { tr } from '../../../lib/locale';
 import { flattenBookTree } from '../../../lib/notebooks';
-import { parseVimMappings } from '../../editor/vim-mode';
+import { parseVimMappings } from '../../../lib/vim-mappings';
 import { Field, Section, Toggle } from '../primitives';
 
 export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {

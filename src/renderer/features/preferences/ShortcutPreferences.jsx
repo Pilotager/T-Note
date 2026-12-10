@@ -3,7 +3,6 @@ import { fold } from '../../lib/bridge';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronRight, RotateCcw, Search } from 'lucide-react';
 import { catalog, scopeNames, keySymbol, keyEvent, normalize } from '../../lib/key-router';
-import '../../styles/shortcuts.css';
 
 const sources = {
   mac: 'macOS',

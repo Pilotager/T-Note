@@ -70,17 +70,13 @@ export async function ensureMarkdownAssets(body = '') {
   const jobs = [];
   if (source.includes('$')) jobs.push(ensureKatex());
   const fences = source.matchAll(/^\s*(?:`{3,}|~{3,})([^\n]*)/gm);
+  const seenLangs = new Set();
   for (const m of fences) {
     const { lang } = parseFenceMeta(m[1] || '');
-    if (lang && !hljs.getLanguage(lang)) {
-      ensureLanguage(lang);
-      jobs.push(new Promise((resolve) => {
-        const off = onHljsReady(() => {
-          off();
-          resolve();
-        });
-      }));
-      break;
+    if (lang && !seenLangs.has(lang) && !hljs.getLanguage(lang)) {
+      seenLangs.add(lang);
+      const pendingLang = ensureLanguage(lang);
+      if (pendingLang) jobs.push(pendingLang);
     }
   }
   if (jobs.length) await Promise.all(jobs);

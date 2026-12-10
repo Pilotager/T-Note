@@ -81,7 +81,8 @@ function buildFencedCodeDecorations(view) {
         const { lang } = parseFenceMeta(openMatch[1]);
         if (!lang || lang === 'mermaid') return false;
         if (!hljs.getLanguage(lang)) {
-          ensureLanguage(lang);
+          const head = view.state.selection.main.head;
+          if (head < openLine.from || head > openLine.to) ensureLanguage(lang);
           return false;
         }
 

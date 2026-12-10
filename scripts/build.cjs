@@ -21,6 +21,19 @@ const splitMainPlugin = {
   },
 };
 
+const woff2OnlyKatexPlugin = {
+  name: 'katex-woff2-only',
+  setup(build) {
+    build.onLoad({ filter: /katex(?:\/|\\)dist(?:\/|\\)katex\.min\.css$/ }, (args) => {
+      const css = fs
+        .readFileSync(args.path, 'utf8')
+        .replace(/,url\(fonts\/[^)]+\.woff\) format\("woff"\)/g, '')
+        .replace(/,url\(fonts\/[^)]+\.ttf\) format\("truetype"\)/g, '');
+      return { contents: css, loader: 'css', resolveDir: path.dirname(args.path) };
+    });
+  },
+};
+
 async function build() {
   const out = fs.mkdtempSync(path.join(process.cwd(), '.t-note-build-'));
   try {
@@ -71,6 +84,7 @@ async function build() {
         splitting: true,
         chunkNames: 'chunks/[name]-[hash]',
         assetNames: 'assets/[name]-[hash]',
+        plugins: [woff2OnlyKatexPlugin],
         loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.svg': 'dataurl' },
         define: { 'process.env.NODE_ENV': '"production"' },
         minify: true,

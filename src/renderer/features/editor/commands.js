@@ -1,7 +1,6 @@
 import { tr, getLocale } from '../../lib/locale';
 import { parseNote } from '../../lib/markdown';
 import { getPluginSlashCommands } from '../../lib/plugin-runtime';
-import { vimExtensions, relativeNumbers } from './vim-mode';
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
 import {
   Decoration,
@@ -51,9 +50,27 @@ import {
   taskMarkerExtension,
   unwrapAtCursorPlugin,
 } from './cm-markdown-ui';
-import { convertHtmlToMarkdown, hasRichHtml } from './html-paste';
 import { editingKeyExtensions, runEditorKeyCommand } from './keymap.js';
 import { tableCommand } from './table-keys.js';
+
+const RICH_HTML_RE = /<(?:a|b|strong|i|em|s|del|ul|ol|li|code|pre|table|h[1-6]|blockquote|hr|img)\b/i;
+let htmlPasteMod = null;
+let htmlPastePromise = null;
+function loadHtmlPaste() {
+  if (htmlPasteMod) return Promise.resolve(htmlPasteMod);
+  if (!htmlPastePromise) {
+    htmlPastePromise = import('./html-paste')
+      .then((m) => {
+        htmlPasteMod = m;
+        return m;
+      })
+      .catch(() => {
+        htmlPastePromise = null;
+        return null;
+      });
+  }
+  return htmlPastePromise;
+}
 
 export const insertions = {
   'Heading 1': '# ',
@@ -318,8 +335,9 @@ const lightEditorTheme = EditorView.theme(editorThemeStyles, { dark: false });
 const darkEditorTheme = EditorView.theme(editorThemeStyles, { dark: true });
 
 export const displaySettings = new Compartment();
-export function displayExtensions(prefs = {}, api) {
+export function displayExtensions(prefs = {}, api, vimMod = null) {
   const tabSize = prefs.editorTabSize === 4 ? 4 : 2;
+  const activeVim = prefs.vimMode ? vimMod || api?.current?.vimMod : null;
   return [
     api?.current?.dark ? darkEditorTheme : lightEditorTheme,
     EditorState.tabSize.of(tabSize),
@@ -332,12 +350,12 @@ export function displayExtensions(prefs = {}, api) {
     prefs.inlineImageWidgets !== false ? inlineImageWidgetsExtension() : [],
     prefs.showInvisibleChars === true ? highlightWhitespace() : [],
     prefs.highlightTrailingWhitespace === true ? highlightTrailingWhitespace() : [],
-    prefs.vimMode ? vimExtensions() : [],
+    activeVim ? activeVim.vimExtensions() : [],
     prefs.wrapLines !== false ? EditorView.lineWrapping : [],
     prefs.wrapLines !== false && prefs.unwrapAtCursor === true ? unwrapAtCursorPlugin : [],
     prefs.showLineNumbers === true
       ? [
-          prefs.vimMode && prefs.vimRelativeLineNumbers ? relativeNumbers : lineNumbers(),
+          activeVim && prefs.vimRelativeLineNumbers ? activeVim.relativeNumbers : lineNumbers(),
           highlightActiveLineGutter(),
         ]
       : [],
@@ -587,7 +605,7 @@ export function createExtensions(api) {
           return true;
         }
         const html = e.clipboardData?.getData('text/html') || '';
-        if (html && hasRichHtml(html)) {
+        if (html && RICH_HTML_RE.test(html)) {
           let inCode = false;
           for (let cur = syntaxTree(v.state).resolveInner(sel.from, -1); cur; cur = cur.parent) {
             if (['FencedCode', 'CodeBlock', 'InlineCode', 'CodeText'].includes(cur.type.name)) {
@@ -596,10 +614,31 @@ export function createExtensions(api) {
             }
           }
           if (!inCode) {
-            const converted = convertHtmlToMarkdown(html, hostApi.current.prefs?.bulletListMarker || '-');
-            if (converted) {
-              v.dispatch(v.state.replaceSelection(converted), { userEvent: 'input.paste', scrollIntoView: true });
+            const bullet = hostApi.current.prefs?.bulletListMarker || '-';
+            if (htmlPasteMod) {
+              const converted = htmlPasteMod.convertHtmlToMarkdown(html, bullet);
+              if (converted) {
+                v.dispatch(v.state.replaceSelection(converted), {
+                  userEvent: 'input.paste',
+                  scrollIntoView: true,
+                });
+                e.preventDefault();
+                return true;
+              }
+            } else {
               e.preventDefault();
+              const fallbackPlain = text;
+              void loadHtmlPaste().then((mod) => {
+                if (!v.dom?.isConnected) return;
+                const converted = mod?.convertHtmlToMarkdown(html, bullet);
+                const insertText = converted || fallbackPlain;
+                if (insertText) {
+                  v.dispatch(v.state.replaceSelection(insertText), {
+                    userEvent: 'input.paste',
+                    scrollIntoView: true,
+                  });
+                }
+              });
               return true;
             }
           }

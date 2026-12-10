@@ -12,7 +12,6 @@ import {
   PluginsTab,
   SyncTab,
 } from './tabs/ServiceTabs';
-import '../../styles/preferences.css';
 
 const SETTINGS_INDEX = [
   { id: 'language', tab: 'General', label: 'Language', keywords: 'language locale 语言 中文 english' },
