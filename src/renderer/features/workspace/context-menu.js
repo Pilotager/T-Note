@@ -6,6 +6,7 @@ export function buildContextItems({ menu, db, sort, setSort, runAction }) {
       ['Date Updated', 'updatedAt'],
       ['Date Created', 'createdAt'],
       ['Title', 'title'],
+      ['Relevance', 'relevance'],
     ]
       .map(([label, field]) => [
         (sort.field === field ? '✓  ' : '') + label,

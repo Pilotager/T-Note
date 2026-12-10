@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMem
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ClipboardList } from 'lucide-react';
 import { fold } from '../../lib/bridge';
-import { filterNotes } from '../../lib/catalog';
+import { filterNotes, queryTerms } from '../../lib/catalog';
 import { dispatchEditorEvent, onPluginsChanged } from '../../lib/events';
 import { disposeAllPlugins, syncPluginRuntime } from '../../lib/plugin-runtime';
 import { catalog as bindingCatalog, installKeyRouter } from '../../lib/key-router';
@@ -55,7 +55,7 @@ export default function WorkspaceApp() {
   const [serviceInfo, setServiceInfo] = useState({});
   const [showGuide, setShowGuide] = useState(false);
   const [osDark, setOsDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
-  const [ftsMatchIds, setFtsMatchIds] = useState(null);
+  const [ftsState, setFtsState] = useState({ hits: null, truncated: false });
   const [pendingAnchor, setPendingAnchor] = useState(null);
   const [liveBody, setLiveBody] = useState(null);
   const [backlinkVersion, setBacklinkVersion] = useState(0);
@@ -120,38 +120,54 @@ export default function WorkspaceApp() {
   }, []);
 
   const deferredQuery = useDeferredValue(query);
+  const searchTrashOnly = !global && scope === 'trash';
   useEffect(() => {
     const raw = String(deferredQuery || '').trim();
     if (!raw) {
-      setFtsMatchIds(null);
+      setFtsState({ hits: null, truncated: false });
       return;
     }
-    const freeTerms = raw
-      .replace(/(?:^|\s)-?(?:book|tag|status|title):(?:"[^"]*"|\S+)/gi, ' ')
-      .replace(/(?:^|\s)body:/gi, ' ')
-      .replace(/"/g, ' ')
-      .trim();
+    const parsed = queryTerms(raw);
+    const positiveBodyTerms = parsed
+      .filter((t) => !t.exclude && (t.field === null || t.field === 'body'))
+      .map((t) => t.value);
+    const excludeBodyTerms = parsed
+      .filter((t) => t.exclude && (t.field === null || t.field === 'body'))
+      .map((t) => t.value);
+    const freeTerms = positiveBodyTerms.join(' ').trim();
     if (!freeTerms) {
-      setFtsMatchIds(null);
+      setFtsState({ hits: null, truncated: false });
       return;
     }
     let cancelled = false;
-    const shortQuery = freeTerms.split(/\s+/).some((t) => [...t].length < 3);
+    const FTS_LIMIT = 300;
+    const shortQuery = positiveBodyTerms.some((t) => [...t].length < 3);
     const timer = setTimeout(() => {
       fold
-        .command('note.search', { query: freeTerms, limit: 300 })
+        .command('note.search', {
+          query: freeTerms,
+          exclude: excludeBodyTerms,
+          onlyTrashed: searchTrashOnly,
+          limit: FTS_LIMIT,
+        })
         .then((hits) => {
-          if (!cancelled) setFtsMatchIds(new Set((hits || []).map((h) => h.id)));
+          if (cancelled) return;
+          const list = Array.isArray(hits) ? hits : [];
+          const map = new Map();
+          for (const h of list) {
+            map.set(h.id, { rank: h.rank ?? 0, snippet: h.snippet || '' });
+          }
+          setFtsState({ hits: map, truncated: list.length >= FTS_LIMIT });
         })
         .catch(() => {
-          if (!cancelled) setFtsMatchIds(null);
+          if (!cancelled) setFtsState({ hits: null, truncated: false });
         });
     }, shortQuery ? 240 : 140);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [deferredQuery]);
+  }, [deferredQuery, searchTrashOnly]);
   const workspaceBooks = useMemo(
     () => (workspace ? bookBranch(db.books, workspace) : null),
     [workspace, db.books],
@@ -175,19 +191,29 @@ export default function WorkspaceApp() {
       return true;
     });
   }, [db.notes, db.books, global, scope, workspaceBooks, collapsed]);
-  const rows = useMemo(
-    () =>
-      filterNotes(localRows, deferredQuery, db.books, db.tags, ftsMatchIds)
-        .slice()
-        .sort(
-          (a, b) =>
-            Number(b.pinned) - Number(a.pinned) ||
-            (typeof a[sort.field] === 'string'
-              ? a[sort.field].localeCompare(b[sort.field])
-              : a[sort.field] - b[sort.field]) * (sort.desc ? -1 : 1),
-        ),
-    [localRows, deferredQuery, db.books, db.tags, ftsMatchIds, sort.field, sort.desc],
-  );
+  const rows = useMemo(() => {
+    const hits = ftsState.hits;
+    const useRelevance = sort.field === 'relevance' && hits && hits.size > 0;
+    return filterNotes(localRows, deferredQuery, db.books, db.tags, hits)
+      .slice()
+      .sort((a, b) => {
+        const pinDiff = Number(b.pinned) - Number(a.pinned);
+        if (pinDiff) return pinDiff;
+        if (useRelevance) {
+          const ra = hits.get(a.id)?.rank ?? 1e9;
+          const rb = hits.get(b.id)?.rank ?? 1e9;
+          const diff = (ra - rb) * (sort.desc ? 1 : -1);
+          if (diff) return diff;
+          return (b.updatedAt || 0) - (a.updatedAt || 0);
+        }
+        const field = sort.field === 'relevance' ? 'updatedAt' : sort.field;
+        return (
+          (typeof a[field] === 'string'
+            ? a[field].localeCompare(b[field])
+            : (a[field] || 0) - (b[field] || 0)) * (sort.desc ? -1 : 1)
+        );
+      });
+  }, [localRows, deferredQuery, db.books, db.tags, ftsState.hits, sort.field, sort.desc]);
   const scopeName = global
     ? tr('Search')
     : scope === 'all'
@@ -1100,6 +1126,12 @@ export default function WorkspaceApp() {
     canBack,
     canForward,
   };
+  const selectedNotes = useMemo(() => {
+    if (selected.length <= 1) return [];
+    const set = new Set(selected);
+    return db.notes.filter((n) => set.has(n.id));
+  }, [db.notes, selected]);
+
   const contextRows = buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
   const reduceMotion = useReducedWorkspaceMotion();
   // Project positions only on visibility changes; dividers must follow the pointer while dragging.
@@ -1162,6 +1194,9 @@ export default function WorkspaceApp() {
                 global={global}
                 onGlobal={stableOnGlobal}
                 sort={sort}
+                onSort={setSort}
+                ftsHits={ftsState.hits}
+                ftsTruncated={ftsState.truncated}
                 context={stableContext}
                 activity={activity}
               />
@@ -1213,14 +1248,16 @@ export default function WorkspaceApp() {
                       <label>{tr('Status')}</label>
                       <div className="batch-pills">
                         {[['none', 'No Status'], ...Object.entries(statuses)].map(([sid, label]) => {
-                          const selectedNotes = db.notes.filter((n) => selected.includes(n.id));
-                          const allSame =
-                            selectedNotes.length > 0 && selectedNotes.every((n) => n.status === sid);
+                          let count = 0;
+                          for (const n of selectedNotes) if (n.status === sid) count++;
+                          const allSame = selectedNotes.length > 0 && count === selectedNotes.length;
+                          const someSame = count > 0 && count < selectedNotes.length;
                           return (
                             <button
                               key={sid}
                               type="button"
-                              className={allSame ? 'active' : ''}
+                              className={allSame ? 'active' : someSame ? 'partial' : ''}
+                              aria-pressed={allSame ? true : someSame ? 'mixed' : false}
                               onClick={() =>
                                 command('note.bulk', { ids: selected, status: sid }).catch(fail)
                               }
@@ -1236,15 +1273,16 @@ export default function WorkspaceApp() {
                         <label>{tr('Tags')}</label>
                         <div className="batch-pills">
                           {db.tags.map((t) => {
-                            const selectedNotes = db.notes.filter((n) => selected.includes(n.id));
-                            const allHave =
-                              selectedNotes.length > 0 &&
-                              selectedNotes.every((n) => n.tagIds.includes(t.id));
+                            let count = 0;
+                            for (const n of selectedNotes) if (n.tagIds.includes(t.id)) count++;
+                            const allHave = selectedNotes.length > 0 && count === selectedNotes.length;
+                            const someHave = count > 0 && count < selectedNotes.length;
                             return (
                               <button
                                 key={t.id}
                                 type="button"
-                                className={allHave ? 'active' : ''}
+                                className={allHave ? 'active' : someHave ? 'partial' : ''}
+                                aria-pressed={allHave ? true : someHave ? 'mixed' : false}
                                 style={{ '--tag': t.color }}
                                 onClick={() =>
                                   command(
@@ -1255,7 +1293,7 @@ export default function WorkspaceApp() {
                                   ).catch(fail)
                                 }
                               >
-                                {allHave ? '✓ ' : '+ '}
+                                {allHave ? '✓ ' : someHave ? '− ' : '+ '}
                                 {t.name}
                               </button>
                             );

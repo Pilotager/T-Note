@@ -451,7 +451,18 @@ textarea:focus-visible,
   margin: 0 12px;
   display: flex;
   align-items: flex-start;
+  gap: 6px;
   padding-top: 4px;
+}
+.sort-chip.relevance-chip {
+  color: var(--accent, var(--ink));
+  border-color: color-mix(in srgb, var(--accent, var(--line)) 45%, var(--line));
+}
+.list-truncated {
+  padding: 10px 12px 14px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
 }
 .sort-chip {
   display: flex;
@@ -1087,6 +1098,11 @@ html:has(.print-note) {
 .batch-pills button.active {
   border-color: var(--tag, var(--accent));
   background: color-mix(in srgb, var(--tag, var(--accent)) 20%, var(--paper));
+}
+.batch-pills button.partial {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--tag, var(--accent)) 72%, var(--line));
+  background: color-mix(in srgb, var(--tag, var(--accent)) 10%, var(--paper));
 }
 .rev-toolbar {
   display: flex;

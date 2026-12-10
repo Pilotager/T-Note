@@ -255,4 +255,22 @@ test('SQLite engine skips revisions on metadata-only edits, caps revision retent
   const many = lib.command('note.getMany', { ids: [n.id, 'missing'] });
   assert.equal(many.length, 1);
   assert.equal(many[0].id, n.id);
+
+  // Exclusion terms, trashed-only body search, and short-token contextual snippets
+  const trashed = lib.command('note.create', {
+    title: 'Trashed note',
+    body: 'x'.repeat(120) + ' 架构讨论 archivedtoken secretword',
+  });
+  lib.command('note.trash', { id: trashed.id });
+  assert.equal(lib.command('note.search', { query: 'archivedtoken' }).length, 0);
+  const trashHits = lib.command('note.search', { query: 'archivedtoken', onlyTrashed: true });
+  assert.equal(trashHits.length, 1);
+  assert.equal(trashHits[0].id, trashed.id);
+  assert.equal(
+    lib.command('note.search', { query: 'archivedtoken', exclude: ['secretword'], onlyTrashed: true }).length,
+    0,
+  );
+  const shortTrashHits = lib.command('note.search', { query: '架构', onlyTrashed: true });
+  assert.equal(shortTrashHits.length, 1);
+  assert.ok(shortTrashHits[0].snippet.includes('架构'));
 });

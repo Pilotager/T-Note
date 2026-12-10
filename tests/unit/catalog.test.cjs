@@ -21,6 +21,17 @@ test('range search combines notebook paths, quoted phrases, exclusions and tags'
   assert.deepEqual(filterNotes(notes, '-"deadline missed"', books, tags), []);
   assert.deepEqual(filterNotes(notes, 'title:"case b"', books, tags), [notes[1]]);
   assert.equal(filterNotes(notes, '', books, tags), notes);
+
+  // Unloaded catalog notes with ftsHits Map + exclusion terms must not falsely reject on -exclude
+  const catalogNotes = [
+    { id: 'n1', title: 'Alpha', excerpt: 'intro text', tagIds: [], bookId: 'a', status: 'none' },
+    { id: 'n2', title: 'Alpha Beta', excerpt: 'intro text', tagIds: [], bookId: 'a', status: 'none' },
+  ];
+  const ftsMap = new Map([['n1', { rank: -1.5, snippet: 'deep alpha match' }]]);
+  assert.deepEqual(
+    filterNotes(catalogNotes, 'alpha -beta', books, tags, ftsMap).map((n) => n.id),
+    ['n1'],
+  );
 });
 test('Kindle import remembers passages and merges additional passages with user edits', async () => {
   const { parseClippings, saveHighlights } = await import('../../integrations/clipper/kindle.js');

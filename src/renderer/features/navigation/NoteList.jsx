@@ -11,13 +11,18 @@ import {
   SquarePen,
   X,
 } from 'lucide-react';
+import { queryTerms } from '../../lib/catalog';
 import { getLocale, tr } from '../../lib/locale';
 import { countMarkdownTasks } from '../../lib/markdown-helpers';
 import { MotionSurface } from '../../components/MotionSurfaces';
 import { formatRelativeTime, notebookPath, StateIcon } from './helpers';
 
-function sectionLabelForNote(note, field, now) {
+function sectionLabelForNote(note, field, now, hasQuery) {
   if (note.pinned) return tr('Pinned');
+  if (field === 'relevance') {
+    if (hasQuery) return '';
+    field = 'updatedAt';
+  }
   if (field === 'title') {
     const ch = (note.title || '').trim()[0];
     return ch ? ch.toLocaleUpperCase() : '#';
@@ -67,6 +72,9 @@ export const NoteList = React.memo(function NoteList({
   global,
   onGlobal,
   sort,
+  onSort,
+  ftsHits = null,
+  ftsTruncated = false,
   context,
   activity = [],
 }) {
@@ -76,6 +84,7 @@ export const NoteList = React.memo(function NoteList({
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 40 });
   const large = rows.length > VIRTUAL_THRESHOLD;
   const rowHeight = scope.startsWith('book:') ? 82 : 100;
+  const hasQuery = Boolean(query && query.trim());
 
   const { items: virtualItems, totalHeight, noteItemIndex } = useMemo(() => {
     const now = new Date();
@@ -89,7 +98,7 @@ export const NoteList = React.memo(function NoteList({
         items.push({ kind: 'pin', key: 'pin-strip', top: y, height: PIN_STRIP_HEIGHT });
         y += PIN_STRIP_HEIGHT;
       }
-      const section = sectionLabelForNote(n, sort.field, now);
+      const section = sectionLabelForNote(n, sort.field, now, hasQuery);
       if (!n.pinned && section && section !== prevSection) {
         items.push({
           kind: 'section',
@@ -106,7 +115,7 @@ export const NoteList = React.memo(function NoteList({
       y += rowHeight;
     }
     return { items, totalHeight: y, noteItemIndex: noteIndex };
-  }, [rows, sort.field, rowHeight]);
+  }, [rows, sort.field, rowHeight, hasQuery]);
 
   const computeRange = (scrollTop, viewportHeight) => {
     if (!large || !virtualItems.length) return { start: 0, end: virtualItems.length };
@@ -188,12 +197,14 @@ export const NoteList = React.memo(function NoteList({
       }
     : undefined;
 
-  const terms =
-    query
-      .match(/"[^"]+"|[^\s]+/g)
-      ?.filter((t) => !t.startsWith('-') && !t.includes(':'))
-      .map((t) => t.replace(/^"|"$/g, ''))
-      .filter(Boolean) || [];
+  const terms = useMemo(
+    () =>
+      queryTerms(String(query || ''))
+        .filter((t) => !t.exclude && (t.field === null || t.field === 'title' || t.field === 'body'))
+        .map((t) => t.value)
+        .filter(Boolean),
+    [query],
+  );
 
   function highlight(text) {
     if (!terms.length) return text;
@@ -278,6 +289,8 @@ export const NoteList = React.memo(function NoteList({
     }
     const n = item.note;
     const { total, checked, excerpt } = noteMetrics(n);
+    const ftsSnippet = hasQuery ? ftsHits?.get(n.id)?.snippet : '';
+    const displayExcerpt = ftsSnippet || excerpt;
     const latest = latestActivityByNote.get(n.id);
     const since = latest ? Date.now() - latest.time : Infinity;
     const content = (
@@ -352,7 +365,7 @@ export const NoteList = React.memo(function NoteList({
             ) : null;
           })}
         </div>
-        <div className="excerpt">{excerpt ? highlight(excerpt) : ''}</div>
+        <div className="excerpt">{displayExcerpt ? highlight(displayExcerpt) : ''}</div>
       </button>
     );
     if (large) {
@@ -433,9 +446,24 @@ export const NoteList = React.memo(function NoteList({
       </div>
       <div className="sortbar">
         <button className="sort-chip" onClick={(e) => context(e, { type: 'sort' })}>
-          {tr({ updatedAt: 'Date Updated', createdAt: 'Date Created', title: 'Title' }[sort.field])}{' '}
+          {tr(
+            {
+              updatedAt: 'Date Updated',
+              createdAt: 'Date Created',
+              title: 'Title',
+              relevance: 'Relevance',
+            }[sort.field] || 'Date Updated',
+          )}{' '}
           {sort.desc ? <ArrowDown /> : <ArrowUp />}
         </button>
+        {hasQuery && ftsHits && ftsHits.size > 0 && sort.field !== 'relevance' && onSort && (
+          <button
+            className="sort-chip relevance-chip"
+            onClick={() => onSort({ field: 'relevance', desc: true })}
+          >
+            {tr('Relevance')}
+          </button>
+        )}
       </div>
       <div
         className="note-scroll"
@@ -473,6 +501,11 @@ export const NoteList = React.memo(function NoteList({
               height: Math.max(0, totalHeight - (virtualItems[end - 1].top + virtualItems[end - 1].height)),
             }}
           />
+        )}
+        {hasQuery && ftsTruncated && (
+          <div className="list-truncated">
+            {tr('Showing top {n} full-text matches', { n: 300 })}
+          </div>
         )}
       </div>
     </section>

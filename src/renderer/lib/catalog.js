@@ -6,7 +6,7 @@ const normalize = (value) =>
     .toLocaleLowerCase();
 const qualifiers = new Set(['book', 'tag', 'status', 'title', 'body']);
 
-function queryTerms(query) {
+export function queryTerms(query) {
   const terms = [];
   let token = '',
     quoted = false;
@@ -67,7 +67,10 @@ export function filterNotes(notes, query = '', books = [], tags = [], ftsMatchId
     const title = normalize(note.title),
       body = normalize(note.body ?? note.excerpt);
     const hasFullBody = typeof note.body === 'string';
-    const ftsHit = ftsMatchIds instanceof Set && ftsMatchIds.has(note.id);
+    const ftsHit =
+      ftsMatchIds instanceof Map
+        ? ftsMatchIds.has(note.id)
+        : ftsMatchIds instanceof Set && ftsMatchIds.has(note.id);
     const labels = (note.tagIds || []).map((id) => tagNames.get(id) || normalize(id));
     return terms.every(({ field, value, exclude }) => {
       let matches;
@@ -85,11 +88,14 @@ export function filterNotes(notes, query = '', books = [], tags = [], ftsMatchId
           matches = title.includes(value);
           break;
         case 'body':
-          matches = body.includes(value) || (!hasFullBody && ftsHit);
+          matches = body.includes(value) || (!exclude && !hasFullBody && ftsHit);
           break;
         default:
           matches =
-            title.includes(value) || body.includes(value) || labels.includes(value) || (!hasFullBody && ftsHit);
+            title.includes(value) ||
+            body.includes(value) ||
+            labels.includes(value) ||
+            (!exclude && !hasFullBody && ftsHit);
       }
       return exclude ? !matches : matches;
     });
