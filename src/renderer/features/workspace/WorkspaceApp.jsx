@@ -54,6 +54,7 @@ export default function WorkspaceApp() {
   const [backlinkVersion, setBacklinkVersion] = useState(0);
 
   const toastTimer = useRef();
+  const desktopRef = useRef(null);
   const pending = useRef(new Map());
   const bodyCache = useRef(new Map());
   const seq = useRef(0);
@@ -760,16 +761,30 @@ export default function WorkspaceApp() {
     e.preventDefault();
     const start = e.clientX;
     const original = sizes.slice();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const move = (ev) => {
-      const next = original.slice();
-      next[idx] = Math.max(idx ? 180 : 155, Math.min(idx ? 530 : 370, original[idx] + ev.clientX - start));
-      setSizes(next);
-    };
+    const latest = original.slice();
+    const prop = idx === 0 ? '--rail-width' : '--list-width';
+    let frame = 0;
     const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    document.documentElement.classList.add('is-resizing', 'is-pane-resizing');
+    const move = (ev) => {
+      latest[idx] = Math.max(
+        idx ? 180 : 155,
+        Math.min(idx ? 530 : 370, original[idx] + ev.clientX - start),
+      );
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        desktopRef.current?.style.setProperty(prop, latest[idx] + 'px');
+      });
+    };
     const done = () => {
+      cancelAnimationFrame(frame);
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('lostpointercapture', done);
+      document.documentElement.classList.remove('is-resizing', 'is-pane-resizing');
+      desktopRef.current?.style.setProperty(prop, latest[idx] + 'px');
+      if (latest[idx] !== original[idx]) setSizes(latest);
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('lostpointercapture', done);
@@ -946,6 +961,7 @@ export default function WorkspaceApp() {
 
   return (
     <div
+      ref={desktopRef}
       className={'desktop theme-' + actualTheme + (focus ? ' focus-mode' : '')}
       style={{ '--rail-width': sizes[0] + 'px', '--list-width': sizes[1] + 'px' }}
       onMouseDown={() => {
