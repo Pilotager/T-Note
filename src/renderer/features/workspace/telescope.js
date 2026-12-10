@@ -2,7 +2,7 @@ import { dispatchEditorEvent } from '../../lib/events';
 import { focusScopes, keySymbol } from '../../lib/key-router';
 import { parseNote } from '../../lib/markdown';
 import { getPluginRuntimeCommands } from '../../lib/plugin-runtime';
-import { notebookPath } from '../../lib/notebooks';
+import { flattenBookTree, notebookPath } from '../../lib/notebooks';
 import { shellActions } from '../../lib/workspace-commands';
 import { commandCatalog } from './layout';
 
@@ -69,9 +69,9 @@ export function buildTelescopeModal({
         detail: keySymbol(row.sequence),
         source: '>',
       })),
-    ...db.books.map((b) => ({
-      key: b.id,
-      label: notebookPath(db.books, b.id),
+    ...flattenBookTree(db.books).map(({ book, path }) => ({
+      key: book.id,
+      label: path,
       source: 'b',
       detail: 'Notebook',
       detailKey: 'Notebook',

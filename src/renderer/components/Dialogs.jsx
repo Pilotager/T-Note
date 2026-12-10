@@ -4,8 +4,8 @@ import { MotionSurface } from './MotionSurfaces';
 import { useIsPresent } from 'motion/react';
 import { IconPicker } from './NotebookIcon';
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, X, Command, Notebook, Tag, FileText } from 'lucide-react';
-export function Dialog({ title, onClose, children, wide = false, animated = true }) {
+import { Search, X, Command, Notebook, Tag, FileText, Hash, CheckSquare } from 'lucide-react';
+export function Dialog({ title, onClose, children, wide = false, animated = true, className = '' }) {
   const ref = useRef(null);
   const returnFocus = useRef(null),
     present = useIsPresent();
@@ -74,7 +74,7 @@ export function Dialog({ title, onClose, children, wide = false, animated = true
         as="section"
         effect="dialog"
         enabled={animated}
-        className={'modal ' + (wide ? 'wide' : '')}
+        className={['modal', wide ? 'wide' : '', className].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"
         aria-label={tr(title)}
@@ -188,7 +188,7 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
     active.current?.scrollIntoView({ block: 'nearest' });
   }, [index, query]);
   return (
-    <Dialog title={title} onClose={onClose} animated={title !== 'Telescope'}>
+    <Dialog title={title} onClose={onClose} animated={title !== 'Telescope'} className="picker-modal">
       <div className="picker-input" data-key-scope={scope} ref={control}>
         <Search size={17} />
         <input
@@ -208,6 +208,7 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
             className={index === i ? 'picked' : ''}
             ref={i === index ? active : null}
             key={item.key || item.label}
+            title={detail ? `${label} — ${detail}` : label}
             onMouseEnter={() => setIndex(i)}
             onClick={(e) => onChoose(item, e)}
           >
@@ -217,6 +218,12 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
               <Tag />
             ) : item.source === '>' ? (
               <Command />
+            ) : item.source === '#' ? (
+              item.detailKey === 'Task' ? (
+                <CheckSquare />
+              ) : (
+                <Hash />
+              )
             ) : (
               <FileText />
             )}

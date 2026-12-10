@@ -603,6 +603,9 @@ textarea:focus-visible,
 .modal.wide {
   width: min(770px, 95vw);
 }
+.modal.picker-modal {
+  width: min(560px, 92vw);
+}
 .modal-header {
   display: flex;
   align-items: center;
@@ -684,26 +687,44 @@ textarea:focus-visible,
 }
 .picker-items {
   padding: 3px 6px;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   max-height: 47vh;
   min-height: 35px;
 }
 .picker-items button {
   height: 31px;
+  min-height: 31px;
+  padding: 0 8px;
   border-radius: 4px;
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   text-align: left;
   font-size: 13px;
+}
+.picker-items button > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .picker-items svg {
   width: 14px;
   height: 14px;
+  flex-shrink: 0;
 }
 .picker-items small {
   margin-left: auto;
+  flex-shrink: 0;
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 11px;
 }
@@ -736,6 +757,9 @@ textarea:focus-visible,
   padding: 4px 9px;
   border-radius: 4px;
   font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .context-menu button:hover,
 .revisions button:hover {
