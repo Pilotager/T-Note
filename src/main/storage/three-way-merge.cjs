@@ -1,6 +1,7 @@
 'use strict';
 
-const { diffLines } = require('diff');
+let diffLib;
+const getDiffLines = () => (diffLib ??= require('diff')).diffLines;
 
 function splitLines(text) {
   const s = String(text ?? '');
@@ -10,7 +11,7 @@ function splitLines(text) {
 
 function computeHunks(baseText, targetText) {
   const baseLines = splitLines(baseText);
-  const parts = diffLines(
+  const parts = getDiffLines()(
     baseLines.length ? baseLines.join('\n') + '\n' : '',
     targetText ? String(targetText) + '\n' : '',
   );

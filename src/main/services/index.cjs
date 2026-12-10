@@ -15,7 +15,8 @@ const { runAI } = require('./ai.cjs');
 const { fetchGithubSnippet } = require('./github-snippet.cjs');
 const { fetchPageTitle } = require('./page-title.cjs');
 const { listPlugins, importPlugin, resolveThemeAppearance } = require('./plugins.cjs');
-const { publishNote } = require('./share.cjs');
+let shareModule;
+const getShare = () => (shareModule ??= require('./share.cjs'));
 
 const defaults = {
   couchURL: '',
@@ -437,9 +438,9 @@ function createServices({
       case 'plugins:folder':
         return shell?.openPath(pluginDir);
       case 'share:publish':
-        return publishNote({ payload: p, remove: false, config, library, readSecret, fetcher, profileName });
+        return getShare().publishNote({ payload: p, remove: false, config, library, readSecret, fetcher, profileName });
       case 'share:unpublish':
-        return publishNote({ payload: p, remove: true, config, library, readSecret, fetcher, profileName });
+        return getShare().publishNote({ payload: p, remove: true, config, library, readSecret, fetcher, profileName });
       default:
         throw Error('Unknown desktop service: ' + name);
     }

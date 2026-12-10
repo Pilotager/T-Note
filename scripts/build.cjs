@@ -2,6 +2,25 @@ const fs = require('node:fs');
 const path = require('node:path');
 const esbuild = require('esbuild');
 const destination = path.resolve('build');
+const lazyMainChunks = new Map([
+  [path.resolve('src/main/exchange/index.cjs'), './exchange.cjs'],
+  [path.resolve('src/main/exchange/import-json-backup.cjs'), './import-json-backup.cjs'],
+  [path.resolve('src/main/services/share.cjs'), './share.cjs'],
+]);
+
+const splitMainPlugin = {
+  name: 'split-main-chunks',
+  setup(build) {
+    build.onResolve({ filter: /^\./ }, (args) => {
+      if (!args.resolveDir) return null;
+      const resolved = path.resolve(args.resolveDir, args.path);
+      const ext = lazyMainChunks.get(resolved);
+      if (ext) return { path: ext, external: true };
+      return null;
+    });
+  },
+};
+
 async function build() {
   const out = fs.mkdtempSync(path.join(process.cwd(), '.t-note-build-'));
   try {
@@ -10,6 +29,24 @@ async function build() {
         entryPoints: {
           main: 'src/main/index.cjs',
           preload: 'src/preload/index.cjs',
+        },
+        bundle: true,
+        platform: 'node',
+        format: 'cjs',
+        target: 'node24',
+        external: ['electron'],
+        plugins: [splitMainPlugin],
+        outdir: out,
+        outExtension: { '.js': '.cjs' },
+        minify: true,
+        legalComments: 'eof',
+        metafile: true,
+      }),
+      esbuild.build({
+        entryPoints: {
+          exchange: 'src/main/exchange/index.cjs',
+          'import-json-backup': 'src/main/exchange/import-json-backup.cjs',
+          share: 'src/main/services/share.cjs',
         },
         bundle: true,
         platform: 'node',

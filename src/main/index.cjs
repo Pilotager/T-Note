@@ -1,5 +1,9 @@
 'use strict';
 
+try {
+  require('node:module').enableCompileCache?.();
+} catch {}
+
 const {
   app,
   BrowserWindow,

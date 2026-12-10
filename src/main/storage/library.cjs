@@ -5,7 +5,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { mkdirSync } = require('node:fs');
 const { join, basename } = require('node:path');
 
-const { rewriteLinks } = require('../exchange/index.cjs');
+const { rewriteLinks } = require('./rewrite-links.cjs');
 
 const STATUS = new Set(['none', 'active', 'onHold', 'completed', 'dropped']);
 const INBOX = 'inbox';
