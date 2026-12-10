@@ -1,3 +1,4 @@
+import { fold } from '../../lib/bridge';
 import { tr, getLocale } from '../../lib/locale';
 import { parseNote } from '../../lib/markdown';
 import { getPluginSlashCommands } from '../../lib/plugin-runtime';
@@ -364,6 +365,25 @@ export function displayExtensions(prefs = {}, api, vimMod = null) {
 function wikiEnd(v, to) {
   return to + (v.state.sliceDoc(to, to + 2).match(/^\]{1,2}/)?.[0].length || 0);
 }
+const wikiPreviewCache = new Map();
+function cacheWikiPreview(key, body) {
+  wikiPreviewCache.delete(key);
+  wikiPreviewCache.set(key, body);
+  if (wikiPreviewCache.size > 48) {
+    wikiPreviewCache.delete(wikiPreviewCache.keys().next().value);
+  }
+}
+function renderWikiPreviewNode(body, hostCurrent) {
+  if (!body || !hostCurrent) return null;
+  const wrap = document.createElement('div');
+  wrap.className = 'cm-note-link-preview ed-preview';
+  const excerpt = body.length > 2400 ? body.slice(0, 2400) + '\n\n…' : body;
+  wrap.innerHTML = parseNote(excerpt, hostCurrent.assetUrl, {
+    notes: hostCurrent.notes,
+    tags: hostCurrent.tags,
+  }).html;
+  return wrap;
+}
 export function createExtensions(api) {
   const complete = (context) => {
     const hostApi = context.state.facet(hostFacet);
@@ -371,6 +391,7 @@ export function createExtensions(api) {
     const wiki = context.matchBefore(/\[\[[^\]\n]*$/);
     if (wiki && !isInsideCode(context.state, context.pos)) {
       const q = wiki.text.slice(2).toLowerCase();
+      const bookById = new Map(hostApi.current.books.map((b) => [b.id, b.name]));
       const options = hostApi.current.notes
         .filter(
           (n) =>
@@ -381,20 +402,27 @@ export function createExtensions(api) {
         .slice(0, 100)
         .map((n) => ({
           label: n.title || tr('Untitled'),
-          detail: hostApi.current.books.find((b) => b.id === n.bookId)?.name,
+          detail: bookById.get(n.bookId),
           type: 'reference',
-          info: n.body
-            ? () => {
-                const wrap = document.createElement('div');
-                wrap.className = 'cm-note-link-preview ed-preview';
-                const excerpt = n.body.length > 2400 ? n.body.slice(0, 2400) + '\n\n…' : n.body;
-                wrap.innerHTML = parseNote(excerpt, hostApi.current.assetUrl, {
-                  notes: hostApi.current.notes,
-                  tags: hostApi.current.tags,
-                }).html;
-                return wrap;
-              }
-            : undefined,
+          info:
+            typeof n.body === 'string'
+              ? n.body
+                ? () => renderWikiPreviewNode(n.body, hostApi.current)
+                : undefined
+              : async () => {
+                  const cacheKey = n.id + ':' + (n.updatedAt || 0);
+                  let body = wikiPreviewCache.get(cacheKey);
+                  if (body === undefined) {
+                    try {
+                      const full = await fold.command('note.get', { id: n.id });
+                      body = typeof full?.body === 'string' ? full.body : n.excerpt || '';
+                    } catch {
+                      body = n.excerpt || '';
+                    }
+                    cacheWikiPreview(cacheKey, body);
+                  }
+                  return renderWikiPreviewNode(body, hostApi.current);
+                },
           apply: (view, _, from, to) =>
             view.dispatch({
               changes: { from: from - 2, to: wikiEnd(view, to), insert: noteMarkdownLink(n) },

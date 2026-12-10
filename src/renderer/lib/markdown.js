@@ -3,6 +3,7 @@ import { applyPluginMarkdownTransforms } from './plugin-runtime';
 import {
   countMarkdownTasks,
   cssImageDimension,
+  noteTaskCounts,
   parseFenceMeta,
   parseImageSize,
 } from './markdown-helpers';
@@ -241,7 +242,7 @@ md.core.ruler.after('inline', 'note_structure', (state) => {
                     : '(#' + parsedLink.anchor + ')';
                   parts.push('<span class="note-link-anchor">' + escapeHTML(anchorLabel) + '</span>');
                 }
-                const counts = countMarkdownTasks(target.body);
+                const counts = noteTaskCounts(target);
                 if (counts.total > 0) {
                   const done = counts.checked === counts.total;
                   const fill = (counts.checked / counts.total) * 28;

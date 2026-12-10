@@ -90,3 +90,15 @@ export function countMarkdownTasks(body = '') {
   }
   return { total, checked };
 }
+
+export function noteTaskCounts(note) {
+  if (!note) return { total: 0, checked: 0 };
+  if (typeof note.body === 'string') return countMarkdownTasks(note.body);
+  if (Number.isFinite(note.numOfTasks)) {
+    return {
+      total: Math.max(0, note.numOfTasks),
+      checked: Math.max(0, Math.min(note.numOfTasks, note.numOfCheckedTasks || 0)),
+    };
+  }
+  return { total: 0, checked: 0 };
+}

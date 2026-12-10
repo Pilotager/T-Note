@@ -37,7 +37,7 @@ test('image sizing helpers handle percentages, pixels, auto, and preserve alt te
 });
 
 test('countMarkdownTasks ignores checkboxes inside fenced code blocks', async () => {
-  const { countMarkdownTasks } = await loadEsm('../../src/renderer/lib/markdown-helpers.js');
+  const { countMarkdownTasks, noteTaskCounts } = await loadEsm('../../src/renderer/lib/markdown-helpers.js');
   const body = [
     '- [x] done one',
     '- [ ] todo two',
@@ -48,6 +48,11 @@ test('countMarkdownTasks ignores checkboxes inside fenced code blocks', async ()
     '  - [X] nested done',
   ].join('\n');
   assert.deepEqual(countMarkdownTasks(body), { total: 3, checked: 2 });
+  assert.deepEqual(noteTaskCounts({ numOfTasks: 5, numOfCheckedTasks: 3 }), { total: 5, checked: 3 });
+  assert.deepEqual(noteTaskCounts({ body: '- [x] live', numOfTasks: 5, numOfCheckedTasks: 3 }), {
+    total: 1,
+    checked: 1,
+  });
 });
 
 test('interpolateScroll maps fractional source lines smoothly across anchors', async () => {
