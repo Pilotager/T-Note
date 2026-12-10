@@ -32,6 +32,7 @@ export async function runWorkspaceAction(name, p, ctx) {
     setModal,
     setQuery,
     setShowGuide,
+    setWorkspace,
     reload,
     command,
     prefs,
@@ -462,8 +463,13 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     case 'history':
       if (target) {
-        const revisions = await fold.command('revision.list', { id: target.id });
-        setModal({ kind: 'history', note: target, revisions });
+        const [revisions, fullNote] = await Promise.all([
+          fold.command('revision.list', { id: target.id }),
+          typeof target.body === 'string'
+            ? Promise.resolve(target)
+            : fold.command('note.get', { id: target.id }).catch(() => target),
+        ]);
+        setModal({ kind: 'history', note: fullNote || target, revisions });
       }
       return;
     case 'backlinks':

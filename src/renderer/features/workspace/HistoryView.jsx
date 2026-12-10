@@ -11,7 +11,7 @@ export function HistoryView({ note, revisions, tags = [], restore, onClose }) {
   const [copied, setCopied] = useState(false);
   const revision = revisions[index];
   const diff = useMemo(
-    () => (revision ? diffLines(revision.snapshot.body, note.body) : []),
+    () => (revision ? diffLines(revision.snapshot.body || '', note.body || '') : []),
     [revision, note.body],
   );
   const previewHTML = useMemo(

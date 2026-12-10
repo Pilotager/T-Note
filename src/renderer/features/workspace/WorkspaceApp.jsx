@@ -763,6 +763,7 @@ export default function WorkspaceApp() {
       setModal,
       setQuery,
       setShowGuide,
+      setWorkspace,
       reload,
       command,
       prefs,
