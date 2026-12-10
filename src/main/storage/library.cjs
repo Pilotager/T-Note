@@ -219,6 +219,7 @@ function openLibrary(directory, profileName = 'T-Note') {
       }
     });
   }
+  let mutationCounter = 0;
   let depth = 0;
   function transaction(fn) {
     if (depth) return fn();
@@ -852,15 +853,12 @@ function openLibrary(directory, profileName = 'T-Note') {
         throw new Error('Unknown library action: ' + name);
     }
   }
-  function dump() {
+  function dumpLight() {
     const data = load();
     return {
       format: backupFormat,
       version: 1,
       ...data,
-      revisions: sql('SELECT * FROM revisions ORDER BY createdAt,rowid')
-        .all()
-        .map((r) => ({ ...r, snapshot: translateNoteLinks(JSON.parse(r.snapshot), profileScheme) })),
       attachments: sql('SELECT * FROM attachments')
         .all()
         .map((a) => ({
@@ -869,6 +867,15 @@ function openLibrary(directory, profileName = 'T-Note') {
           mime: a.mime,
           data: Buffer.from(a.bytes).toString('base64'),
         })),
+    };
+  }
+  function dump() {
+    const data = dumpLight();
+    return {
+      ...data,
+      revisions: sql('SELECT * FROM revisions ORDER BY createdAt,rowid')
+        .all()
+        .map((r) => ({ ...r, snapshot: translateNoteLinks(JSON.parse(r.snapshot), profileScheme) })),
     };
   }
   function restore(data) {
@@ -930,6 +937,7 @@ function openLibrary(directory, profileName = 'T-Note') {
       for (const [key, value] of Object.entries({ ...data.prefs }))
         sql('INSERT INTO prefs(key,value) VALUES(?,?)').run(key, JSON.stringify(value));
     });
+    mutationCounter++;
     return load();
   }
   const READ_ONLY_COMMANDS = new Set([
@@ -951,11 +959,25 @@ function openLibrary(directory, profileName = 'T-Note') {
     books: allBooks,
     tags: allTags,
     noteCount,
-    command: (name, p = {}) => (READ_ONLY_COMMANDS.has(name) ? dispatch(name, p) : transaction(() => dispatch(name, p))),
-    insertImportedNote: (note) => transaction(() => insertNote(note)),
+    mutationSeq: () => mutationCounter,
+    command: (name, p = {}) => {
+      if (READ_ONLY_COMMANDS.has(name)) return dispatch(name, p);
+      return transaction(() => {
+        const res = dispatch(name, p);
+        mutationCounter++;
+        return res;
+      });
+    },
+    insertImportedNote: (note) =>
+      transaction(() => {
+        const res = insertNote(note);
+        mutationCounter++;
+        return res;
+      }),
     attachment,
     transaction,
     dump: () => transaction(dump),
+    dumpLight: () => transaction(dumpLight),
     restore,
     close: () => {
       try {

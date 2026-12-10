@@ -21,11 +21,36 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 const same = (a, b) => canonical(a) === canonical(b);
+const syncKeyCache = new Map();
+function deriveSyncKey(passphrase, salt) {
+  const cacheKey = passphrase + '\0' + salt;
+  const cached = syncKeyCache.get(cacheKey);
+  if (cached) return Promise.resolve(cached);
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(passphrase, Buffer.from(salt, 'base64'), 32, (err, derived) => {
+      if (err) return reject(err);
+      syncKeyCache.set(cacheKey, derived);
+      if (syncKeyCache.size > 8) syncKeyCache.delete(syncKeyCache.keys().next().value);
+      resolve(derived);
+    });
+  });
+}
+async function runConcurrent(items, limit, fn) {
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      await fn(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+}
 function atomicFile(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = file + '.' + crypto.randomUUID() + '.tmp';
+  const payload = typeof value === 'string' ? value : JSON.stringify(value);
   try {
-    fs.writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
+    fs.writeFileSync(temp, payload, { mode: 0o600, flush: true });
     fs.renameSync(temp, file);
   } finally {
     fs.rmSync(temp, { force: true });
@@ -35,33 +60,6 @@ function dataOf(snapshot) {
   return Object.fromEntries(
     kinds.map((k) => [k, [...(snapshot[k] || [])].sort((a, b) => a.id.localeCompare(b.id))]),
   );
-}
-function mergeText(base, left, right) {
-  const [b, l, r] = [base, left, right].map((s) => s.split('\n'));
-  if (b.length === l.length && b.length === r.length) {
-    const merged = [];
-    for (let i = 0; i < b.length; i++) {
-      if (l[i] !== b[i] && r[i] !== b[i] && l[i] !== r[i]) return null;
-      merged.push(l[i] === b[i] ? r[i] : l[i]);
-    }
-    return merged.join('\n');
-  }
-  function change(next) {
-    let start = 0,
-      end = b.length,
-      limit = next.length;
-    while (start < end && start < limit && b[start] === next[start]) start++;
-    while (start < end && start < limit && b[end - 1] === next[limit - 1]) {
-      end--;
-      limit--;
-    }
-    return { start, end, lines: next.slice(start, limit) };
-  }
-  const edits = [change(l), change(r)].sort((a, b) => a.start - b.start);
-  if (edits[0].end > edits[1].start || edits[0].start === edits[1].start) return null;
-  const out = b.slice();
-  for (const e of edits.reverse()) out.splice(e.start, e.end - e.start, ...e.lines);
-  return out.join('\n');
 }
 function mergeRecords(base, left, right) {
   const result = {},
@@ -220,7 +218,7 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
     const notes = snapshot.notes.map(note => translateNoteLinks(note, 't-note', namespace));
     return dataOf({ ...snapshot, notes });
   }
-  const initial = wireData(library.dump());
+  const initial = wireData(library.dumpLight ? library.dumpLight() : library.dump());
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt) head = await request(manifestId);
     const exists = head.status === 200;
@@ -232,7 +230,7 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
     if (exists && head.body.type !== namespace + '-v2')
       throw Error('The remote database contains an incompatible sync index.');
     const salt = exists ? head.body.salt : crypto.randomBytes(16).toString('base64');
-    const key = crypto.scryptSync(secrets.syncKey, Buffer.from(salt, 'base64'), 32);
+    const key = await deriveSyncKey(secrets.syncKey, salt);
     const blobKey = crypto.createHmac('sha256', key).update(identity + ' record identity').digest();
     const recordId = (bytes) =>
       blobPrefix + crypto.createHmac('sha256', blobKey).update(bytes).digest('hex');
@@ -264,24 +262,32 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
           for (const obj of snapshot[k]) {
             for (const frag of splitRecord(obj)) existingFragments.set(frag.id, frag.bytes);
           }
+      const missingIds = [];
+      const seenMissing = new Set();
       for (const k of kinds) {
         for (const entry of remoteIndex[k]) {
           if (!Array.isArray(entry) || !entry.length) throw Error('Invalid entry in the remote sync index.');
-          const data = [];
           for (const id of entry) {
             if (typeof id !== 'string' || !id.startsWith(blobPrefix) || !/^[0-9a-f]{64}$/.test(id.slice(blobPrefix.length)))
               throw Error('Invalid record identifier.');
-            let bytes = existingFragments.get(id);
-            if (!bytes) {
-              const doc = await request(id);
-              if (doc.status !== 200 || typeof doc.body.data !== 'string')
-                throw Error('The remote library is incomplete.');
-              bytes = Buffer.from(decode(Buffer.from(doc.body.data, 'base64'), key), 'base64');
-              if (recordId(bytes) !== id) throw Error('Sync record checksum mismatch.');
-              existingFragments.set(id, bytes);
+            if (!existingFragments.has(id) && !seenMissing.has(id)) {
+              seenMissing.add(id);
+              missingIds.push(id);
             }
-            data.push(bytes);
           }
+        }
+      }
+      await runConcurrent(missingIds, 6, async (id) => {
+        const doc = await request(id);
+        if (doc.status !== 200 || typeof doc.body.data !== 'string')
+          throw Error('The remote library is incomplete.');
+        const bytes = Buffer.from(decode(Buffer.from(doc.body.data, 'base64'), key), 'base64');
+        if (recordId(bytes) !== id) throw Error('Sync record checksum mismatch.');
+        existingFragments.set(id, bytes);
+      });
+      for (const k of kinds) {
+        for (const entry of remoteIndex[k]) {
+          const data = entry.map((id) => existingFragments.get(id));
           remote[k].push(JSON.parse(Buffer.concat(data).toString('utf8')));
         }
       }
@@ -291,22 +297,26 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
     let rev = head.body._rev;
     if (!exists || !same(combined, remote)) {
       const known = new Set(kinds.flatMap((k) => (remoteIndex[k] || []).flat())),
-        nextIndex = {};
+        nextIndex = {},
+        toUpload = [];
       for (const k of kinds) {
         nextIndex[k] = [];
         for (const item of combined[k]) {
           const pieces = splitRecord(item);
-          for (const { id, bytes } of pieces) {
-            if (known.has(id)) continue;
-            const payload = encode(bytes.toString('base64'), key).toString('base64');
-            const response = await request(id, 'PUT', { data: payload });
-            if (![201, 202, 409].includes(response.status))
-              throw Error('Could not write to CouchDB. Verify the database exists and is writable.');
-            known.add(id);
+          for (const piece of pieces) {
+            if (known.has(piece.id)) continue;
+            known.add(piece.id);
+            toUpload.push(piece);
           }
           nextIndex[k].push(pieces.map((p) => p.id));
         }
       }
+      await runConcurrent(toUpload, 6, async ({ id, bytes }) => {
+        const payload = encode(bytes.toString('base64'), key).toString('base64');
+        const response = await request(id, 'PUT', { data: payload });
+        if (![201, 202, 409].includes(response.status))
+          throw Error('Could not write to CouchDB. Verify the database exists and is writable.');
+      });
       const next = {
         type: namespace + '-v2',
         salt,
@@ -318,10 +328,11 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
       if (!commit.body.ok) throw Error('Could not commit the sync index.');
       rev = commit.body.rev;
     }
-    const current = library.dump();
-    const localBefore = wireData(current);
+    const currentLight = library.dumpLight ? library.dumpLight() : library.dump();
+    const localBefore = wireData(currentLight);
     const localAfter = mergeRecords(initial, localBefore, combined);
     if (!same(localAfter, localBefore)) {
+      const current = library.dump();
       const liveIds = new Set(localAfter.notes.map((n) => n.id));
       const afterById = new Map(localAfter.notes.map((n) => [n.id, n]));
       const revisions = current.revisions.filter((r) => liveIds.has(r.noteId));
@@ -335,7 +346,9 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
           });
       library.restore({ ...current, ...localAfter, format: namespace + '-library', revisions });
     }
-    atomicFile(checkpoint, { manifestId, revision: rev, data: combined });
+    if (cached.revision !== rev || !same(cached.data, combined) || !fs.existsSync(checkpoint)) {
+      atomicFile(checkpoint, { manifestId, revision: rev, data: combined });
+    }
     return { notes: combined.notes.length, time: Date.now() };
   }
   throw Error('The database changed during sync. Try again.');

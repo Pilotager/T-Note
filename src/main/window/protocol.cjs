@@ -39,6 +39,7 @@ function installProtocols({ protocol, net, bundleDir, getLibrary }) {
       return new Response(item.data, {
         headers: {
           'content-type': item.mime,
+          'cache-control': 'public, max-age=31536000, immutable',
           'access-control-allow-origin': '*',
           'content-security-policy': "default-src 'none'",
         },

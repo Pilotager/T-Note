@@ -259,15 +259,29 @@ function createServices({
     return syncJob;
   }
 
+  let lastBackupSeq = -1;
+  let lastBackupTarget = '';
   function backup() {
     if (!config.backupDirectory) throw Error('Choose a backup folder first.');
     const target = path.join(config.backupDirectory, 'T-Note-backup.json');
+    const currentSeq = typeof library.mutationSeq === 'function' ? library.mutationSeq() : null;
+    if (
+      currentSeq !== null &&
+      currentSeq === lastBackupSeq &&
+      lastBackupTarget === target &&
+      fs.existsSync(target)
+    ) {
+      return { path: target, time: lastBackup };
+    }
     const snapshot = library.dump();
-    const digest = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+    const serialized = JSON.stringify(snapshot);
+    const digest = crypto.createHash('sha256').update(serialized).digest('hex');
     if (lastBackupDigest !== digest || !fs.existsSync(target)) {
-      atomicFile(target, snapshot);
+      atomicFile(target, serialized);
       lastBackupDigest = digest;
     }
+    lastBackupSeq = currentSeq ?? -1;
+    lastBackupTarget = target;
     lastBackup = Date.now();
     return { path: target, time: lastBackup };
   }
@@ -282,7 +296,19 @@ function createServices({
     return typeof result === 'string' ? result : Array.isArray(result) ? result[0] : result?.filePaths?.[0];
   }
 
-  const plugins = () => listPlugins(pluginDir, config.disabledPlugins);
+  let pluginCache = null;
+  let pluginCacheKey = '';
+  const invalidatePlugins = () => {
+    pluginCache = null;
+    pluginCacheKey = '';
+  };
+  const plugins = (force = false) => {
+    const key = (config.disabledPlugins || []).join('\0');
+    if (!force && pluginCache && pluginCacheKey === key) return pluginCache;
+    pluginCache = listPlugins(pluginDir, config.disabledPlugins);
+    pluginCacheKey = key;
+    return pluginCache;
+  };
 
   async function call(name, p = {}) {
     if (closed) throw Error('Services are closed.');
@@ -386,24 +412,27 @@ function createServices({
       case 'backup:run':
         return backup();
       case 'plugins:list':
+        return plugins(false);
       case 'plugins:reload':
-        return plugins();
+        return plugins(true);
       case 'plugins:install':
-        return serial(() =>
-          importPlugin({
+        return serial(async () => {
+          const res = await importPlugin({
             pluginDir,
             disabledPlugins: config.disabledPlugins,
             chooseFolder: folder,
             onChanged: changed,
-          }),
-        );
+          });
+          invalidatePlugins();
+          return res;
+        });
       case 'plugins:toggle':
         return serial(async () => {
           if (!plugins().some((x) => x.id === p.id)) throw Error('Plugin not found.');
           const ids = new Set(config.disabledPlugins);
           p.enabled ? ids.delete(p.id) : ids.add(p.id);
           await configure({ disabledPlugins: [...ids] });
-          return plugins();
+          return plugins(true);
         });
       case 'plugins:folder':
         return shell?.openPath(pluginDir);
@@ -445,6 +474,9 @@ function createServices({
   }
 
   function themeAppearance(id) {
+    if (!id || id === 'kanagawa' || id === 'dark') return 'dark';
+    if (id === 'light') return 'light';
+    if (id === 'system') return 'system';
     return resolveThemeAppearance(id, plugins());
   }
 

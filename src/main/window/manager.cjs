@@ -289,7 +289,19 @@ function createWindowManager({
     if (!note) throw Error('Select a note first.');
     const printWindow = new BrowserWindow({
       show: false,
-      webPreferences: sharedWebPreferences(),
+      webPreferences: {
+        ...sharedWebPreferences(),
+        backgroundThrottling: false,
+      },
+    });
+    printWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    printWindow.webContents.on('will-navigate', (event, url) => {
+      if (!url.startsWith(PAGE_URL)) event.preventDefault();
+    });
+    const crashed = new Promise((_, reject) => {
+      printWindow.webContents.once('render-process-gone', (_e, details) => {
+        reject(Error('Print renderer exited: ' + (details?.reason || 'crashed')));
+      });
     });
     try {
       const params = new URLSearchParams({
@@ -297,13 +309,16 @@ function createWindowManager({
         title: options.includeTitle === false ? '0' : '1',
         meta: options.includeMeta ? '1' : '0',
       });
-      await printWindow.loadURL(PAGE_URL + '#print?' + params.toString());
-      await printWindow.webContents.executeJavaScript(`new Promise((resolve,reject)=>{
+      await Promise.race([printWindow.loadURL(PAGE_URL + '#print?' + params.toString()), crashed]);
+      await Promise.race([
+        printWindow.webContents.executeJavaScript(`new Promise((resolve,reject)=>{
    const timeout=setTimeout(()=>{clearInterval(check);reject(Error('Print preview timed out'))},18000)
    const check=setInterval(()=>{const root=document.querySelector('[data-print-ready]');if(!root||root.dataset.printReady==='pending')return
     clearTimeout(timeout);clearInterval(check);root.dataset.printReady==='yes'?resolve(true):reject(Error(root.dataset.error||'Print preview failed'))
    },40)
-  })`);
+  })`),
+        crashed,
+      ]);
       if (asPdf) {
         const out = await dialog.showSaveDialog(parentWindow, {
           defaultPath: (note.title || 'Note').replace(/[/:]/g, '-') + '.pdf',
