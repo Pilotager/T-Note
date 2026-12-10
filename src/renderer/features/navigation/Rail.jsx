@@ -74,6 +74,7 @@ export const Rail = React.memo(function Rail({
     [db.books],
   );
   const [activityOpen, setActivityOpen] = useState(false);
+  const [dropTarget, setDropTarget] = useState(null);
   const enteredWorkspace = Boolean(workspace);
   const navigationTransition = {
     initial: { opacity: 0, x: enteredWorkspace ? 80 : -80 },
@@ -82,36 +83,76 @@ export const Rail = React.memo(function Rail({
     transition: workspaceSpring,
   };
 
-  const row = (key, name, icon, count, ctx, indent = 0, extra = null) => (
-    <MotionSurface
-      effect="row"
-      layout="position"
-      layoutDependency={booksLayoutKey}
-      key={key}
-      className={'navline ' + (scope === key ? 'picked' : '')}
-      onContextMenu={ctx ? (e) => context(e, ctx) : undefined}
-      onDragOver={key.startsWith('book:') ? (e) => e.preventDefault() : undefined}
-      onDrop={
-        key.startsWith('book:')
-          ? (e) => {
-              e.preventDefault();
-              const ids = e.dataTransfer.getData('application/x-t-note-notes');
-              const book = e.dataTransfer.getData('application/x-t-note-book');
-              if (ids) action('dropNotes', { ids: JSON.parse(ids), bookId: key.slice(5) });
-              if (book && book !== key.slice(5)) {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const frac = (e.clientY - rect.top) / rect.height;
-                action('dropBook', {
-                  id: book,
-                  parentId: key.slice(5),
-                  sibling: frac < 0.25 || frac > 0.75 ? key.slice(5) : null,
-                  after: frac > 0.75,
-                });
+  const row = (key, name, icon, count, ctx, indent = 0, extra = null) => {
+    const isBook = key.startsWith('book:');
+    const dropZone = dropTarget?.key === key ? dropTarget.zone : null;
+    return (
+      <MotionSurface
+        effect="row"
+        layout="position"
+        layoutDependency={booksLayoutKey}
+        key={key}
+        className={
+          'navline ' + (scope === key ? 'picked' : '') + (dropZone ? ' drop-' + dropZone : '')
+        }
+        onContextMenu={ctx ? (e) => context(e, ctx) : undefined}
+        onDragOver={
+          isBook
+            ? (e) => {
+                e.preventDefault();
+                const isBookDrag = Array.from(e.dataTransfer?.types || []).includes(
+                  'application/x-t-note-book',
+                );
+                let zone = 'inside';
+                if (isBookDrag) {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const frac = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+                  zone = frac < 0.25 ? 'before' : frac > 0.75 ? 'after' : 'inside';
+                }
+                setDropTarget((prev) =>
+                  prev?.key === key && prev?.zone === zone ? prev : { key, zone },
+                );
               }
-            }
-          : undefined
-      }
-    >
+            : undefined
+        }
+        onDragLeave={
+          isBook
+            ? (e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) {
+                  setDropTarget((prev) => (prev?.key === key ? null : prev));
+                }
+              }
+            : undefined
+        }
+        onDrop={
+          isBook
+            ? (e) => {
+                e.preventDefault();
+                setDropTarget(null);
+                const ids = e.dataTransfer.getData('application/x-t-note-notes');
+                const book = e.dataTransfer.getData('application/x-t-note-book');
+                if (ids) {
+                  try {
+                    const parsed = JSON.parse(ids);
+                    if (Array.isArray(parsed) && parsed.length) {
+                      action('dropNotes', { ids: parsed, bookId: key.slice(5) });
+                    }
+                  } catch {}
+                }
+                if (book && book !== key.slice(5)) {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const frac = (e.clientY - rect.top) / rect.height;
+                  action('dropBook', {
+                    id: book,
+                    parentId: key.slice(5),
+                    sibling: frac < 0.25 || frac > 0.75 ? key.slice(5) : null,
+                    after: frac > 0.75,
+                  });
+                }
+              }
+            : undefined
+        }
+      >
       {extra}
       <button
         className="railitem"
@@ -133,7 +174,8 @@ export const Rail = React.memo(function Rail({
         {count !== undefined && <small>{count}</small>}
       </button>
     </MotionSurface>
-  );
+    );
+  };
 
   const heading = (key, label, tools) => (
     <div key={key} className="nav-heading">
@@ -232,6 +274,7 @@ export const Rail = React.memo(function Rail({
                 <>
                   <button
                     title={tr('Find Notebook')}
+                    aria-label={tr('Find Notebook')}
                     onClick={() => action('telescope', { source: 'books' })}
                   >
                     <Search />
@@ -265,7 +308,11 @@ export const Rail = React.memo(function Rail({
               {heading(
                 'tags',
                 'Tags',
-                <button title={tr('Find Tag')} onClick={() => action('telescope', { source: 'tags' })}>
+                <button
+                  title={tr('Find Tag')}
+                  aria-label={tr('Find Tag')}
+                  onClick={() => action('telescope', { source: 'tags' })}
+                >
                   <Search />
                 </button>,
               )}

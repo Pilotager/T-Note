@@ -151,16 +151,21 @@
 .fold-editor button:disabled {
   opacity: 0.4;
 }
-.fold-editor button:focus,
+.fold-editor button:focus:not(:focus-visible),
+.fold-editor input:focus:not(:focus-visible),
+.fold-editor select:focus:not(:focus-visible),
+.fold-editor textarea:focus:not(:focus-visible),
+.fold-editor [tabindex]:focus:not(:focus-visible) {
+  outline: none;
+}
 .fold-editor button:focus-visible,
-.fold-editor input:focus,
-.fold-editor input:focus-visible,
-.fold-editor select:focus,
 .fold-editor select:focus-visible,
-.fold-editor textarea:focus,
-.fold-editor textarea:focus-visible,
-.fold-editor [tabindex]:focus,
 .fold-editor [tabindex]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ed-link, #7e9cd8) 82%, transparent);
+  outline-offset: 1px;
+}
+.fold-editor .ed-title:focus-visible,
+.fold-editor .cm-content:focus-visible {
   outline: none;
 }
 .fold-editor [hidden] {

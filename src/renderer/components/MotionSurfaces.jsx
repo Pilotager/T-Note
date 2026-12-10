@@ -101,18 +101,26 @@ export function MotionSurface({ ref, as = 'div', effect, enabled = true, layout,
   );
 }
 
-// Keep them reachable while they have keyboard focus, including after the pointer stops.
+// Keep them reachable while hovered or focused, including after the pointer stops.
 export function FloatingViewActions({ pane, mode, onMode }) {
   const [visible, setVisible] = React.useState(false);
-  const timer = React.useRef(null),
-    group = React.useRef(null);
-  const arm = React.useCallback(() => {
+  const timer = React.useRef(null);
+  const group = React.useRef(null);
+  const hovered = React.useRef(false);
+  const lastMove = React.useRef(0);
+  const scheduleHide = React.useCallback(() => {
     clearTimeout(timer.current);
-    setVisible(true);
     timer.current = setTimeout(() => {
-      if (!group.current?.contains(document.activeElement)) setVisible(false);
+      if (!hovered.current && !group.current?.contains(document.activeElement)) setVisible(false);
     }, 3000);
   }, []);
+  const arm = React.useCallback(() => {
+    const now = performance.now();
+    if (now - lastMove.current < 200) return;
+    lastMove.current = now;
+    setVisible(true);
+    scheduleHide();
+  }, [scheduleHide]);
   React.useEffect(() => {
     const editor = pane.current;
     editor?.addEventListener('pointermove', arm, { passive: true });
@@ -131,7 +139,15 @@ export function FloatingViewActions({ pane, mode, onMode }) {
           className="floating-view-controls"
           role="group"
           aria-label={tr('Floating view controls')}
-          onBlur={arm}
+          onPointerEnter={() => {
+            hovered.current = true;
+            clearTimeout(timer.current);
+          }}
+          onPointerLeave={() => {
+            hovered.current = false;
+            scheduleHide();
+          }}
+          onBlur={scheduleHide}
         >
           <button
             aria-label={tr('Toggle reading view')}

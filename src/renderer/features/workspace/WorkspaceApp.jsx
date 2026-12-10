@@ -53,6 +53,7 @@ export default function WorkspaceApp() {
   const [liveBody, setLiveBody] = useState(null);
   const [backlinkVersion, setBacklinkVersion] = useState(0);
 
+  const menuRef = useRef(null);
   const toastTimer = useRef();
   const desktopRef = useRef(null);
   const pending = useRef(new Map());
@@ -935,6 +936,34 @@ export default function WorkspaceApp() {
   }, []);
   const stableFocusMode = useCallback((v) => setFocus((prev) => (typeof v === 'boolean' ? v : !prev)), []);
 
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = (e) => {
+      if (!menuRef.current?.contains(e.target)) setMenu(null);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenu(null);
+      }
+    };
+    const frame = requestAnimationFrame(() => {
+      menuRef.current?.querySelector('button')?.focus();
+    });
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [menu]);
+
+  const historyState = history.current;
+  const canBack = historyState.index > 0;
+  const canForward = historyState.index >= 0 && historyState.index < historyState.ids.length - 1;
+
   const editorProps = {
     note,
     notes: db.notes,
@@ -953,6 +982,9 @@ export default function WorkspaceApp() {
     prefs: db.prefs,
     onPrefs: stablePrefs,
     backlinkVersion,
+    loading: !ready,
+    canBack,
+    canForward,
   };
   const contextRows = buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
   const reduceMotion = useReducedWorkspaceMotion();
@@ -1145,31 +1177,47 @@ export default function WorkspaceApp() {
         </AnimatePresence>
       </MotionConfig>
       {menu && (
-        <>
-          <div className="context-catcher" onMouseDown={() => setMenu(null)} />
-          <div
-            className="context-menu"
-            role="menu"
-            style={{
-              left: Math.max(2, Math.min(innerWidth - 220, menu.x)),
-              top: Math.max(2, Math.min(innerHeight - contextRows.length * 30 - 12, menu.y)),
-            }}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            {contextRows.map(([l, fn]) => (
-              <button
-                key={l}
-                role="menuitem"
-                onClick={() => {
-                  setMenu(null);
-                  fn();
-                }}
-              >
-                {l.startsWith('✓  ') ? '✓  ' + tr(l.slice(3)) : tr(l)}
-              </button>
-            ))}
-          </div>
-        </>
+        <div
+          ref={menuRef}
+          className="context-menu"
+          role="menu"
+          style={{
+            left: Math.max(2, Math.min(innerWidth - 220, menu.x)),
+            top: Math.max(2, Math.min(innerHeight - contextRows.length * 30 - 12, menu.y)),
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            const buttons = [...(menuRef.current?.querySelectorAll('button') || [])];
+            if (!buttons.length) return;
+            const idx = buttons.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              buttons[(idx + 1 + buttons.length) % buttons.length].focus();
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              buttons[(idx - 1 + buttons.length) % buttons.length].focus();
+            } else if (e.key === 'Home') {
+              e.preventDefault();
+              buttons[0].focus();
+            } else if (e.key === 'End') {
+              e.preventDefault();
+              buttons[buttons.length - 1].focus();
+            }
+          }}
+        >
+          {contextRows.map(([l, fn]) => (
+            <button
+              key={l}
+              role="menuitem"
+              onClick={() => {
+                setMenu(null);
+                fn();
+              }}
+            >
+              {l.startsWith('✓  ') ? '✓  ' + tr(l.slice(3)) : tr(l)}
+            </button>
+          ))}
+        </div>
       )}
       <AnimatePresence initial={false}>
         {modal?.kind === 'picker' && (

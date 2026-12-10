@@ -276,7 +276,8 @@ export default function Preferences({
       requestAnimationFrame(() => {
         const el = scrollRef.current?.querySelector(`[data-setting-id="${CSS.escape(focusId)}"]`);
         if (!el) return;
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'center' });
         el.classList.remove('fp-jump-highlight');
         void el.offsetWidth;
         el.classList.add('fp-jump-highlight');

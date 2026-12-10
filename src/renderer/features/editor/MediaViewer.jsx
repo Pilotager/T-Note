@@ -14,14 +14,37 @@ const ZOOM_PRESETS = [
 
 export function MediaViewer({ item, onClose, onError, onNotice }) {
   const overlay = useRef(null);
+  const mediaBox = useRef(null);
+  const imgRef = useRef(null);
   const drag = useRef(null);
   const [scale, setScale] = useState(1);
   const [preset, setPreset] = useState('fit');
   const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const zoom = (delta) => {
-    setPreset('custom');
-    setScale((s) => Math.max(0.25, Math.min(8, Math.round((s + delta) * 100) / 100)));
+  const effectiveScale = () => {
+    if (preset !== 'fit') return scale;
+    const img = imgRef.current;
+    if (img && img.naturalWidth > 0 && img.clientWidth > 0) {
+      return img.clientWidth / img.naturalWidth;
+    }
+    return 1;
   };
+  const zoomTo = (nextRaw, anchorClient) => {
+    const baseScale = effectiveScale();
+    const nextScale = Math.max(0.2, Math.min(8, Math.round(nextRaw * 1000) / 1000));
+    setPreset('custom');
+    setScale(nextScale);
+    if (anchorClient && mediaBox.current && baseScale > 0) {
+      const rect = mediaBox.current.getBoundingClientRect();
+      const cx = anchorClient.x - (rect.left + rect.width / 2);
+      const cy = anchorClient.y - (rect.top + rect.height / 2);
+      const ratio = nextScale / baseScale;
+      setOffset((prev) => ({
+        x: Math.round(cx - (cx - prev.x) * ratio),
+        y: Math.round(cy - (cy - prev.y) * ratio),
+      }));
+    }
+  };
+  const zoom = (delta) => zoomTo(effectiveScale() + delta);
   const applyPreset = (id, nextScale) => {
     setPreset(id);
     setScale(nextScale);
@@ -94,6 +117,7 @@ export function MediaViewer({ item, onClose, onError, onNotice }) {
       }}
     >
       <MotionSurface
+        ref={mediaBox}
         effect="dialog"
         className="ed-media"
         onPointerDown={begin}
@@ -103,7 +127,17 @@ export function MediaViewer({ item, onClose, onError, onNotice }) {
         onLostPointerCapture={() => {
           drag.current = null;
         }}
-        onWheel={(e) => zoom(e.deltaY < 0 ? 0.15 : -0.15)}
+        onDoubleClick={(e) => {
+          if (e.target.closest('button')) return;
+          if (preset === 'fit') zoomTo(2, { x: e.clientX, y: e.clientY });
+          else applyPreset('fit', 1);
+        }}
+        onWheel={(e) => {
+          e.preventDefault();
+          const sensitivity = e.ctrlKey ? 0.01 : 0.0025;
+          const factor = Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * sensitivity);
+          zoomTo(effectiveScale() * factor, { x: e.clientX, y: e.clientY });
+        }}
       >
         <div className="ed-media-tools">
           <button aria-label={tr('Zoom out')} onClick={() => zoom(-0.25)}>
@@ -148,6 +182,7 @@ export function MediaViewer({ item, onClose, onError, onNotice }) {
         <div className="ed-image-pan" style={panStyle}>
           {item.src ? (
             <img
+              ref={imgRef}
               draggable={false}
               className={preset === 'fit' ? 'is-fit' : 'is-free'}
               style={style}

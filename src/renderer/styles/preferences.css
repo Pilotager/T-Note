@@ -51,9 +51,12 @@
 .fp-window button {
   cursor: pointer;
 }
-.fp-window :focus,
-.fp-window :focus-visible {
+.fp-window :focus:not(:focus-visible) {
   outline: none;
+}
+.fp-window :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--fp-focus, #7e9cd8) 82%, transparent);
+  outline-offset: 1px;
 }
 .fp-nav {
   padding: 18px 8px 12px;
@@ -545,8 +548,8 @@
     padding-inline: 4px;
   }
   .fp-field {
-    flex-wrap: wrap;
-    gap: 4px;
+    grid-template-columns: 1fr;
+    gap: 6px;
   }
   .fp-field input:not([type='checkbox']),
   .fp-field select {

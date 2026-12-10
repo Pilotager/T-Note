@@ -40,17 +40,20 @@ button {
 button:disabled {
   opacity: 0.44;
 }
-button:focus,
-button:focus-visible,
-input:focus,
-input:focus-visible,
-select:focus,
-select:focus-visible,
-textarea:focus,
-textarea:focus-visible,
-[tabindex]:focus,
-[tabindex]:focus-visible {
+button:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible),
+[tabindex]:focus:not(:focus-visible) {
   outline: none;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent, #7e9cd8) 82%, transparent);
+  outline-offset: 1px;
 }
 .desktop {
   position: relative;
@@ -283,13 +286,23 @@ textarea:focus-visible,
 }
 .disclose {
   position: absolute;
-  top: 7px;
-  width: 15px;
-  height: 15px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
 }
 .disclose svg {
   width: 12px;
   height: 12px;
+}
+.navline.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.navline.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.navline.drop-inside {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 6px;
 }
 .tagdot {
   background: color-mix(in srgb, var(--tag) 42%, transparent);

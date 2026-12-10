@@ -78,6 +78,9 @@ const Editor = React.memo(function Editor({
   onPrefs,
   readOnly = false,
   backlinkVersion = 0,
+  loading = false,
+  canBack = true,
+  canForward = true,
 }) {
   const [panel, setPanel] = useState('');
   const [tagInput, setTagInput] = useState('');
@@ -1544,13 +1547,15 @@ const Editor = React.memo(function Editor({
             </Button>
           </div>
         )}
-        <div className="ed-empty">
-          <FileText size={30} strokeWidth={1.25} />
-          <strong>{tr('No note selected')}</strong>
-          <button type="button" onClick={() => act('newNote')}>
-            {tr('Create a note')} <kbd>⌘ N</kbd>
-          </button>
-        </div>
+        {!loading && (
+          <div className="ed-empty">
+            <FileText size={30} strokeWidth={1.25} />
+            <strong>{tr('No note selected')}</strong>
+            <button type="button" onClick={() => act('newNote')}>
+              {tr('Create a note')} <kbd>⌘ N</kbd>
+            </button>
+          </div>
+        )}
       </section>
     );
   }
@@ -1588,6 +1593,8 @@ const Editor = React.memo(function Editor({
         onEdit={onEdit}
         act={act}
         command={command}
+        canBack={canBack}
+        canForward={canForward}
       />
       <EditorMenus
         note={note}

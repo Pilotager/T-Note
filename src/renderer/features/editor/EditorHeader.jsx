@@ -143,6 +143,8 @@ export function EditorHeader({
   onEdit,
   act,
   command,
+  canBack = true,
+  canForward = true,
 }) {
   const [composingTitle, setComposingTitle] = useState(null);
   const titleComposingRef = useRef(false);
@@ -162,10 +164,10 @@ export function EditorHeader({
           >
             {focusMode ? <Minimize2 /> : <Maximize2 />}
           </Button>
-          <Button label={tr('Back')} onClick={() => act('back')}>
+          <Button label={tr('Back')} disabled={!canBack} onClick={() => act('back')}>
             <ArrowLeft />
           </Button>
-          <Button label={tr('Forward')} onClick={() => act('forward')}>
+          <Button label={tr('Forward')} disabled={!canForward} onClick={() => act('forward')}>
             <ArrowRight />
           </Button>
         </div>
