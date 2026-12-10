@@ -8,6 +8,33 @@ export const hostFacet = Facet.define({ combine: (values) => values[0] });
 export const hostCompartment = new Compartment();
 
 const IMAGE_LINE_RE = /!\[((?:\\.|[^\]\n])*)\]\(\s*(?:<([^>\n]+)>|([^\s)\n]+))(?:\s+[^)\n]*)?\)/g;
+const FENCE_MARKER_RE = /^\s*(?:`{3,}|~{3,})/;
+const HLJS_SPAN_CACHE_MAX = 64;
+const hljsSpanCache = new Map();
+
+function getCachedHljsSpans(lang, code) {
+  const key = lang + '\0' + code;
+  const cached = hljsSpanCache.get(key);
+  if (cached) {
+    hljsSpanCache.delete(key);
+    hljsSpanCache.set(key, cached);
+    return cached;
+  }
+  let root;
+  try {
+    root = hljs.highlight(code, { language: lang, ignoreIllegals: true })._emitter?.rootNode;
+  } catch {
+    return null;
+  }
+  if (!root) return null;
+  const spans = [];
+  collectHljsSpans(root, 0, spans);
+  hljsSpanCache.set(key, spans);
+  if (hljsSpanCache.size > HLJS_SPAN_CACHE_MAX) {
+    hljsSpanCache.delete(hljsSpanCache.keys().next().value);
+  }
+  return spans;
+}
 
 function collectHljsSpans(node, offset, spans) {
   let cursor = offset;
@@ -64,19 +91,13 @@ function buildFencedCodeDecorations(view) {
         if (codeTo <= codeFrom || codeTo - codeFrom > 40000) return false;
 
         const code = doc.sliceString(codeFrom, codeTo);
-        let root;
-        try {
-          root = hljs.highlight(code, { language: lang, ignoreIllegals: true })._emitter?.rootNode;
-        } catch {
-          return false;
-        }
-        if (!root) return false;
-
-        const spans = [];
-        collectHljsSpans(root, codeFrom, spans);
+        const spans = getCachedHljsSpans(lang, code);
+        if (!spans) return false;
         for (const s of spans) {
-          if (s.from < s.to && s.from >= codeFrom && s.to <= codeTo) {
-            ranges.push(s);
+          const absFrom = codeFrom + s.from;
+          const absTo = codeFrom + s.to;
+          if (absFrom < absTo && absFrom >= codeFrom && absTo <= codeTo) {
+            ranges.push({ from: absFrom, to: absTo, cls: s.cls });
           }
         }
         return false;
@@ -167,6 +188,33 @@ class InlineImageWidget extends WidgetType {
   }
 }
 
+function collectLineImageWidgets(line, assetUrl, out) {
+  if (!line.text.includes('![')) return;
+  IMAGE_LINE_RE.lastIndex = 0;
+  let match;
+  while ((match = IMAGE_LINE_RE.exec(line.text)) !== null) {
+    const rawSrc = match[2] || match[3] || '';
+    if (!/^(?:t-note-asset:\/\/|https?:\/\/|data:image\/)/i.test(rawSrc)) continue;
+    const resolved = assetUrl ? assetUrl(rawSrc) || rawSrc : rawSrc;
+    const alt = match[1] || '';
+    const { width, height } = parseImageSize(alt);
+    out.push(
+      Decoration.widget({
+        widget: new InlineImageWidget(resolved, rawSrc, alt, width, height),
+        block: true,
+        side: 1,
+      }).range(line.to),
+    );
+  }
+}
+
+function isLineInsideFence(state, pos) {
+  for (let cur = syntaxTree(state).resolveInner(pos, 1); cur; cur = cur.parent) {
+    if (cur.type.name === 'FencedCode' || cur.type.name === 'CodeBlock') return true;
+  }
+  return false;
+}
+
 function buildInlineImageDecorations(state) {
   const builder = new RangeSetBuilder();
   const doc = state.doc;
@@ -192,39 +240,82 @@ function buildInlineImageDecorations(state) {
     }
     if (inFence || !line.text.includes('![')) continue;
 
-    IMAGE_LINE_RE.lastIndex = 0;
-    let match;
-    while ((match = IMAGE_LINE_RE.exec(line.text)) !== null) {
-      const rawSrc = match[2] || match[3] || '';
-      if (!/^(?:t-note-asset:\/\/|https?:\/\/|data:image\/)/i.test(rawSrc)) continue;
-      const resolved = assetUrl ? assetUrl(rawSrc) || rawSrc : rawSrc;
-      const alt = match[1] || '';
-      const { width, height } = parseImageSize(alt);
-      builder.add(
-        line.to,
-        line.to,
-        Decoration.widget({
-          widget: new InlineImageWidget(resolved, rawSrc, alt, width, height),
-          block: true,
-          side: 1,
-        }),
-      );
+    const lineWidgets = [];
+    collectLineImageWidgets(line, assetUrl, lineWidgets);
+    for (const r of lineWidgets) {
+      builder.add(r.from, r.to, r.value);
     }
   }
   return builder.finish();
 }
 
+const inlineImageWidgetsField = StateField.define({
+  create(state) {
+    return buildInlineImageDecorations(state);
+  },
+  update(value, tr) {
+    if (!tr.docChanged) return value;
+    const startDoc = tr.startState.doc;
+    const endDoc = tr.state.doc;
+    let needsFull = false;
+    const dirtyRanges = [];
+    tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+      if (needsFull) return;
+      const startLineA = startDoc.lineAt(fromA).number;
+      const endLineA = startDoc.lineAt(toA).number;
+      if (endLineA - startLineA > 64) {
+        needsFull = true;
+        return;
+      }
+      for (let ln = startLineA; ln <= endLineA; ln++) {
+        if (FENCE_MARKER_RE.test(startDoc.line(ln).text)) {
+          needsFull = true;
+          return;
+        }
+      }
+      const startLineB = endDoc.lineAt(fromB).number;
+      const endLineB = endDoc.lineAt(toB).number;
+      if (endLineB - startLineB > 64) {
+        needsFull = true;
+        return;
+      }
+      for (let ln = startLineB; ln <= endLineB; ln++) {
+        if (FENCE_MARKER_RE.test(endDoc.line(ln).text)) {
+          needsFull = true;
+          return;
+        }
+      }
+      dirtyRanges.push({
+        from: endDoc.line(startLineB).from,
+        to: endDoc.line(endLineB).to,
+        startLine: startLineB,
+        endLine: endLineB,
+      });
+    });
+    if (needsFull) return buildInlineImageDecorations(tr.state);
+    let next = value.map(tr.changes);
+    if (!dirtyRanges.length) return next;
+    const assetUrl = tr.state.facet(hostFacet)?.current?.assetUrl;
+    const add = [];
+    for (const r of dirtyRanges) {
+      for (let ln = r.startLine; ln <= r.endLine; ln++) {
+        const line = endDoc.line(ln);
+        if (line.text.includes('![') && !isLineInsideFence(tr.state, line.from)) {
+          collectLineImageWidgets(line, assetUrl, add);
+        }
+      }
+    }
+    return next.update({
+      filter: (from) => !dirtyRanges.some((r) => from >= r.from && from <= r.to),
+      add,
+      sort: true,
+    });
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 export function inlineImageWidgetsExtension() {
-  return StateField.define({
-    create(state) {
-      return buildInlineImageDecorations(state);
-    },
-    update(value, tr) {
-      if (!tr.docChanged) return value;
-      return buildInlineImageDecorations(tr.state);
-    },
-    provide: (field) => EditorView.decorations.from(field),
-  });
+  return inlineImageWidgetsField;
 }
 
 export function imageAtCursor(state) {

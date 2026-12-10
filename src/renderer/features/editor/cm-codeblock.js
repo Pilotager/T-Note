@@ -27,7 +27,6 @@ function enclosingCodeblock(state, pos) {
         return {
           from: cur.from,
           to: cur.to,
-          content: state.doc.sliceString(cur.from, cur.to),
         };
       }
     }
@@ -196,15 +195,20 @@ export const codeblockCopyButtonPlugin = ViewPlugin.fromClass(
       this.syncVisibility();
     }
 
-    syncVisibility() {
+    syncVisibility(forceMeasure = false) {
       const head = this.view.state.selection.main.head;
       const block = enclosingCodeblock(this.view.state, head);
       if (block) {
+        const prev = this.currentBlock;
+        const startLineNum = this.view.state.doc.lineAt(block.from).number;
+        const changed = !prev || prev.from !== block.from || this.lastStartLine !== startLineNum;
         this.currentBlock = block;
+        this.lastStartLine = startLineNum;
         this.button?.classList.add('visible');
-        this.requestMeasure();
+        if (changed || forceMeasure) this.requestMeasure();
       } else if (this.currentBlock) {
         this.currentBlock = null;
+        this.lastStartLine = null;
         this.hide();
       }
     }
@@ -256,7 +260,8 @@ export const codeblockCopyButtonPlugin = ViewPlugin.fromClass(
 
     async handleCopy() {
       if (!this.currentBlock) return;
-      const code = extractInnerCode(this.currentBlock.content);
+      const raw = this.view.state.doc.sliceString(this.currentBlock.from, this.currentBlock.to);
+      const code = extractInnerCode(raw);
       try {
         await navigator.clipboard.writeText(code);
         this.button.innerHTML = CHECK_SVG;
@@ -277,7 +282,7 @@ export const codeblockCopyButtonPlugin = ViewPlugin.fromClass(
         update.docChanged ||
         syntaxTree(update.startState) !== syntaxTree(update.state)
       ) {
-        this.syncVisibility();
+        this.syncVisibility(update.geometryChanged || update.viewportChanged);
       } else if ((update.geometryChanged || update.viewportChanged) && this.currentBlock) {
         this.requestMeasure();
       }
