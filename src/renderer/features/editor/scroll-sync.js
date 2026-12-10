@@ -1,4 +1,5 @@
 const IGNORED_TAGS = new Set(['STRONG', 'EM', 'I', 'BR', 'SPAN', 'CODE', 'A']);
+const anchorCache = new WeakMap();
 
 function lineValue(el, end = false) {
   if (!el?.dataset) return -1;
@@ -7,19 +8,48 @@ function lineValue(el, end = false) {
   return Number.isFinite(num) && num >= 1 ? num : -1;
 }
 
-function collectPreviewBlocks(container) {
-  const scope = container?.querySelector('.ed-preview-body') || container;
+export function invalidatePreviewAnchors(container) {
+  if (container) anchorCache.delete(container);
+}
+
+function getPreviewAnchors(container) {
+  if (!container) return [];
+  const scrollHeight = container.scrollHeight;
+  const clientWidth = container.clientWidth;
+  const cached = anchorCache.get(container);
+  if (cached && cached.scrollHeight === scrollHeight && cached.clientWidth === clientWidth) {
+    return cached.anchors;
+  }
+  const scope = container.querySelector('.ed-preview-body') || container;
   if (!scope) return [];
+  const baseTop = container.getBoundingClientRect().top - container.scrollTop;
   const blocks = [];
   for (const el of scope.querySelectorAll('[data-source-line]')) {
     if (IGNORED_TAGS.has(el.tagName)) continue;
-    if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) continue;
     const start = lineValue(el, false);
     if (start < 1) continue;
-    blocks.push({ el, start, end: lineValue(el, true) });
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    blocks.push({
+      line: start,
+      end: lineValue(el, true),
+      top: rect.top - baseTop,
+      bottom: rect.bottom - baseTop,
+    });
   }
-  blocks.sort((a, b) => a.start - b.start);
-  return blocks;
+  blocks.sort((a, b) => a.line - b.line);
+  const anchors = [];
+  for (const b of blocks) {
+    const last = anchors[anchors.length - 1];
+    if (last && last.line === b.line) {
+      last.bottom = Math.max(last.bottom, b.bottom);
+      last.end = Math.max(last.end, b.end);
+    } else {
+      anchors.push(b);
+    }
+  }
+  anchorCache.set(container, { anchors, scrollHeight, clientWidth });
+  return anchors;
 }
 
 export function interpolateScroll(anchors, line) {
@@ -29,21 +59,28 @@ export function interpolateScroll(anchors, line) {
     const ratio = (line - 1) / Math.max(1, anchors[0].line - 1);
     return Math.max(0, ratio * anchors[0].top);
   }
-  for (let i = 0; i < anchors.length; i++) {
-    const curr = anchors[i];
-    if (curr.line === line) return curr.top;
-    if (curr.line > line) {
-      const prev = anchors[i - 1];
-      const span = curr.line - prev.line;
-      const t = span > 0 ? (line - prev.line) / span : 0;
-      return prev.top + t * (curr.top - prev.top);
-    }
+  const lastIdx = anchors.length - 1;
+  if (line >= anchors[lastIdx].line) {
+    const last = anchors[lastIdx];
+    if (line === last.line) return last.top;
+    const prev = anchors.length > 1 ? anchors[lastIdx - 1] : { line: 1, top: 0 };
+    const extraSpan = Math.max(1, (last.end || last.line) - prev.line);
+    const ratio = (line - last.line) / extraSpan;
+    return last.top + Math.max(0, ratio) * Math.max(0, last.bottom - last.top);
   }
-  const last = anchors[anchors.length - 1];
-  const prev = anchors.length > 1 ? anchors[anchors.length - 2] : { line: 1, top: 0 };
-  const extraSpan = Math.max(1, (last.end || last.line) - prev.line);
-  const ratio = (line - last.line) / extraSpan;
-  return last.top + Math.max(0, ratio) * Math.max(0, last.bottom - last.top);
+  let lo = 0;
+  let hi = lastIdx;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (anchors[mid].line < line) lo = mid + 1;
+    else hi = mid;
+  }
+  const curr = anchors[lo];
+  if (curr.line === line) return curr.top;
+  const prev = anchors[lo - 1];
+  const span = curr.line - prev.line;
+  const t = span > 0 ? (line - prev.line) / span : 0;
+  return prev.top + t * (curr.top - prev.top);
 }
 
 export function getEditorTopLine(view) {
@@ -68,29 +105,30 @@ export function scrollEditorToLine(view, fractionalLine) {
 
 export function getPreviewTopLine(container) {
   if (!container) return null;
-  if (container.scrollTop <= 0) return 1;
-  const blocks = collectPreviewBlocks(container);
-  if (!blocks.length) return null;
-  const containerRect = container.getBoundingClientRect();
-  let prevLine = 1;
-  let prevOffset = -container.scrollTop;
-  let nextLine = 0;
-  let nextOffset = 0;
-  for (const b of blocks) {
-    const offset = b.el.getBoundingClientRect().top - containerRect.top;
-    if (offset < 0) {
-      prevLine = b.start;
-      prevOffset = offset;
-    } else {
-      nextLine = b.start;
-      nextOffset = offset;
-      break;
-    }
+  const scrollTop = container.scrollTop;
+  if (scrollTop <= 0) return 1;
+  const anchors = getPreviewAnchors(container);
+  if (!anchors.length) return null;
+  let lo = 0;
+  let hi = anchors.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (anchors[mid].top < scrollTop) lo = mid + 1;
+    else hi = mid;
   }
-  if (nextLine < prevLine) {
-    const last = blocks[blocks.length - 1];
-    nextOffset = last.el.getBoundingClientRect().bottom - containerRect.top;
+  const prev = lo > 0 ? anchors[lo - 1] : null;
+  const next = lo < anchors.length ? anchors[lo] : null;
+  const prevLine = prev ? prev.line : 1;
+  const prevOffset = prev ? prev.top - scrollTop : -scrollTop;
+  let nextLine;
+  let nextOffset;
+  if (next) {
+    nextLine = next.line;
+    nextOffset = next.top - scrollTop;
+  } else {
+    const last = anchors[anchors.length - 1];
     nextLine = last.end + 1;
+    nextOffset = last.bottom - scrollTop;
   }
   const denom = nextOffset - prevOffset;
   const progress = denom > 0 ? Math.max(0, Math.min(1, -prevOffset / denom)) : 0;
@@ -103,23 +141,9 @@ export function scrollPreviewToLine(container, fractionalLine) {
     container.scrollTop = 0;
     return;
   }
-  const blocks = collectPreviewBlocks(container);
-  if (!blocks.length) return;
-  const baseTop = container.getBoundingClientRect().top - container.scrollTop;
-  const deduped = [];
-  for (const b of blocks) {
-    const rect = b.el.getBoundingClientRect();
-    const top = rect.top - baseTop;
-    const bottom = rect.bottom - baseTop;
-    const last = deduped[deduped.length - 1];
-    if (last && last.line === b.start) {
-      last.bottom = Math.max(last.bottom, bottom);
-      last.end = Math.max(last.end, b.end);
-    } else {
-      deduped.push({ line: b.start, end: b.end, top, bottom });
-    }
-  }
-  const target = interpolateScroll(deduped, fractionalLine);
+  const anchors = getPreviewAnchors(container);
+  if (!anchors.length) return;
+  const target = interpolateScroll(anchors, fractionalLine);
   if (typeof target === 'number' && Number.isFinite(target)) {
     const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
     container.scrollTop = Math.max(0, Math.min(maxScroll, target));
