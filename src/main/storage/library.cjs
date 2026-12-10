@@ -880,9 +880,90 @@ function openLibrary(directory, profileName = 'T-Note') {
       }
       case 'attachment.add':
         return addAttachment(p);
+      case 'attachment.list':
+        return listAttachments();
+      case 'attachment.pruneOrphans':
+        return pruneOrphanAttachments(p);
       default:
         throw new Error('Unknown library action: ' + name);
     }
+  }
+  function collectAttachmentRefs() {
+    const assetRe = /[a-z][a-z0-9-]*-asset:\/\/file\/([A-Za-z0-9_-]+)/gi;
+    const refs = new Map();
+    const ensure = (id) => {
+      let entry = refs.get(id);
+      if (!entry) {
+        entry = { noteIds: new Set(), inRevisions: false };
+        refs.set(id, entry);
+      }
+      return entry;
+    };
+    for (const row of sql('SELECT id, body FROM notes').all()) {
+      if (!row.body) continue;
+      for (const m of row.body.matchAll(assetRe)) ensure(m[1]).noteIds.add(row.id);
+    }
+    for (const row of sql('SELECT snapshot FROM revisions').all()) {
+      if (!row.snapshot) continue;
+      for (const m of row.snapshot.matchAll(assetRe)) ensure(m[1]).inRevisions = true;
+    }
+    return refs;
+  }
+  function listAttachments() {
+    const refs = collectAttachmentRefs();
+    const rows = sql('SELECT id, name, mime, length(bytes) AS size FROM attachments ORDER BY size DESC, id ASC').all();
+    let totalBytes = 0;
+    let orphanCount = 0;
+    let orphanBytes = 0;
+    const items = rows.map((row) => {
+      const ref = refs.get(row.id);
+      const noteIds = ref ? [...ref.noteIds] : [];
+      const referencedInRevisions = Boolean(ref?.inRevisions);
+      const orphan = noteIds.length === 0 && !referencedInRevisions;
+      const size = Number(row.size) || 0;
+      totalBytes += size;
+      if (orphan) {
+        orphanCount++;
+        orphanBytes += size;
+      }
+      return {
+        id: row.id,
+        name: row.name || row.id,
+        mime: row.mime || 'application/octet-stream',
+        size,
+        noteCount: noteIds.length,
+        noteIds,
+        referencedInRevisions,
+        orphan,
+      };
+    });
+    return {
+      items,
+      totalCount: items.length,
+      totalBytes,
+      orphanCount,
+      orphanBytes,
+    };
+  }
+  function pruneOrphanAttachments(opts = {}) {
+    const summary = listAttachments();
+    const orphans = summary.items.filter((a) => a.orphan);
+    if (!orphans.length) return { deletedCount: 0, freedBytes: 0 };
+    let freedBytes = 0;
+    transaction(() => {
+      const del = sql('DELETE FROM attachments WHERE id=?');
+      for (const item of orphans) {
+        del.run(item.id);
+        freedBytes += item.size;
+      }
+    });
+    mutationCounter++;
+    if (opts?.vacuum !== false) {
+      try {
+        db.exec('VACUUM');
+      } catch {}
+    }
+    return { deletedCount: orphans.length, freedBytes };
   }
   function dumpLight() {
     const data = load();
@@ -981,6 +1062,7 @@ function openLibrary(directory, profileName = 'T-Note') {
     'tag.list',
     'prefs.get',
     'revision.list',
+    'attachment.list',
   ]);
   return {
     load,

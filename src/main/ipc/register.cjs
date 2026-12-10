@@ -63,8 +63,17 @@ function registerIpcHandlers({
       'tag.list',
       'prefs.get',
       'library.catalog',
+      'attachment.list',
     ]);
-    const skipFlush = new Set(['prefs.get', 'book.list', 'tag.list', 'note.backlinks', 'note.list', 'revision.list']);
+    const skipFlush = new Set([
+      'prefs.get',
+      'book.list',
+      'tag.list',
+      'note.backlinks',
+      'note.list',
+      'revision.list',
+      'attachment.list',
+    ]);
     if (!skipFlush.has(name)) {
       if (name === 'note.get') {
         if (drafts.hasPending(p?.id)) drafts.flush(p.id);

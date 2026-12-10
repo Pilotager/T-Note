@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Copy, FolderOpen, PlugZap, RefreshCw, XCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Copy, FolderOpen, PlugZap, RefreshCw, Trash2, XCircle } from 'lucide-react';
+import { fold } from '../../../lib/bridge';
 import { emitPluginsChanged } from '../../../lib/events';
 import { getLocale, tr } from '../../../lib/locale';
 import { Field, Section, Toggle } from '../primitives';
@@ -103,7 +104,28 @@ export function SyncTab({ settings, busy, value, write, input, saveButton, run, 
   );
 }
 
+function formatBytes(bytes = 0) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
 export function BackupTab({ settings, busy, run, service, write, setSettings, onAction }) {
+  const [attachments, setAttachments] = useState(null);
+  const loadAttachments = useCallback(async () => {
+    try {
+      const res = await fold.command('attachment.list');
+      setAttachments(res);
+    } catch {
+      setAttachments(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAttachments();
+  }, [loadAttachments]);
+
   return (
     <>
       <Section id="backup" title={tr('Continuous backup')}>
@@ -145,6 +167,64 @@ export function BackupTab({ settings, busy, run, service, write, setSettings, on
           <button onClick={() => onAction?.('backup')}>{tr('Save backup as…')}</button>
           <button onClick={() => onAction?.('restoreBackup')}>{tr('Restore from backup…')}</button>
         </div>
+      </Section>
+      <Section id="attachments" title={tr('Attachments & Storage')}>
+        <Field
+          title={tr('Stored attachments')}
+          hint={tr('Unused attachments are not referenced by any note or revision.')}
+        >
+          <span className="fp-attach-summary">
+            {attachments
+              ? tr('{count} files ({size}) · {orphans} unused ({orphanSize})', {
+                  count: attachments.totalCount,
+                  size: formatBytes(attachments.totalBytes),
+                  orphans: attachments.orphanCount,
+                  orphanSize: formatBytes(attachments.orphanBytes),
+                })
+              : tr('Loading…')}
+          </span>
+        </Field>
+        <div className="fp-actions">
+          <button
+            disabled={busy || !attachments || attachments.orphanCount === 0}
+            onClick={() =>
+              run(
+                async () => {
+                  const res = await fold.command('attachment.pruneOrphans');
+                  await loadAttachments();
+                  return res;
+                },
+                (r) =>
+                  tr('Removed {count} unused attachments ({size} freed).', {
+                    count: r.deletedCount,
+                    size: formatBytes(r.freedBytes),
+                  }),
+              )
+            }
+          >
+            <Trash2 size={14} /> {tr('Clean Up Unused Attachments')}
+          </button>
+          <button disabled={busy} onClick={() => void loadAttachments()}>
+            <RefreshCw size={14} /> {tr('Refresh')}
+          </button>
+        </div>
+        {attachments?.items?.length > 0 && (
+          <div className="fp-attach-list">
+            {attachments.items.slice(0, 30).map((item) => (
+              <div key={item.id} className={'fp-attach-row' + (item.orphan ? ' orphan' : '')}>
+                <strong title={item.name}>{item.name}</strong>
+                <span className="fp-attach-meta">
+                  {item.orphan
+                    ? tr('Unused')
+                    : item.noteCount > 0
+                      ? tr('{n} notes', { n: item.noteCount })
+                      : tr('Revision only')}
+                </span>
+                <small>{formatBytes(item.size)}</small>
+              </div>
+            ))}
+          </div>
+        )}
       </Section>
     </>
   );

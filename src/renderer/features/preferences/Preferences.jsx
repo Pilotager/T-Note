@@ -31,6 +31,7 @@ const SETTINGS_INDEX = [
   { id: 'keybindings', tab: 'Keybindings', label: 'Keyboard shortcuts', keywords: 'keybindings shortcut sublime vim keymap 快捷键 键位' },
   { id: 'sync', tab: 'Data', label: 'CouchDB', keywords: 'sync couchdb database url 同步 数据库' },
   { id: 'backup', tab: 'Data', label: 'Continuous backup', keywords: 'backup snapshot restore folder 备份 快照 恢复 目录' },
+  { id: 'attachments', tab: 'Data', label: 'Attachments & Storage', keywords: 'attachments storage orphan blob cleanup 附件 存储 清理 空间' },
   { id: 'ai', tab: 'Integrations', label: 'AI Integrations', keywords: 'ai openai anthropic model key prompt 模型 智能' },
   { id: 'mcp', tab: 'Integrations', label: 'MCP and local HTTP server', keywords: 'mcp port token server agent claude codex cursor 端口 令牌 本地服务' },
   { id: 'github', tab: 'Integrations', label: 'GitHub', keywords: 'github token snippet 代码片段' },

@@ -834,3 +834,47 @@
 .fp-mcp-activity {
   margin-top: 12px;
 }
+.fp-attach-summary {
+  font-size: 12px;
+  color: var(--fp-soft);
+  font-variant-numeric: tabular-nums;
+}
+.fp-attach-list {
+  margin-top: 10px;
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--fp-edge);
+  border-radius: 7px;
+  background: var(--fp-nav);
+}
+.fp-attach-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--fp-edge);
+}
+.fp-attach-row:last-child {
+  border-bottom: 0;
+}
+.fp-attach-row strong {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fp-attach-meta {
+  font-size: 11px;
+  color: var(--fp-soft);
+}
+.fp-attach-row.orphan .fp-attach-meta {
+  color: #e46876;
+  font-weight: 500;
+}
+.fp-attach-row small {
+  font-size: 11px;
+  color: var(--fp-soft);
+  font-variant-numeric: tabular-nums;
+}

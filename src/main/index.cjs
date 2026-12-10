@@ -17,6 +17,7 @@ const {
   net,
   globalShortcut,
   nativeTheme,
+  screen,
   Tray,
   nativeImage,
 } = require('electron');
@@ -64,6 +65,8 @@ const windowManager = createWindowManager({
   dialog,
   shell,
   nativeTheme,
+  screen,
+  userDir,
   bundleDir: __dirname,
   getLanguage: () => appLanguage,
   tr,

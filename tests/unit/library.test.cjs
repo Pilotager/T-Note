@@ -274,3 +274,57 @@ test('SQLite engine skips revisions on metadata-only edits, caps revision retent
   assert.equal(shortTrashHits.length, 1);
   assert.ok(shortTrashHits[0].snippet.includes('架构'));
 });
+
+test('attachment manager reports references accurately and prunes only true orphan BLOBs', (t) => {
+  const { lib } = fixture(t);
+  const liveAtt = lib.command('attachment.add', {
+    name: 'live.png',
+    mime: 'image/png',
+    data: Buffer.from('live-bytes-12345'),
+  });
+  const revOnlyAtt = lib.command('attachment.add', {
+    name: 'rev.png',
+    mime: 'image/png',
+    data: Buffer.from('revision-bytes-67890'),
+  });
+  const orphanAtt = lib.command('attachment.add', {
+    name: 'orphan.png',
+    mime: 'image/png',
+    data: Buffer.from('orphan-bytes-abcdef'),
+  });
+
+  const note = lib.command('note.create', {
+    title: 'With images',
+    body: `![live](${liveAtt.url}) ![rev](${revOnlyAtt.url})`,
+  });
+  // Update note so revOnlyAtt is now referenced ONLY inside revision history
+  lib.command('note.update', { id: note.id, body: `![live](${liveAtt.url})` });
+
+  const listed = lib.command('attachment.list');
+  assert.equal(listed.totalCount, 3);
+  assert.equal(listed.orphanCount, 1);
+  assert.equal(listed.orphanBytes, Buffer.from('orphan-bytes-abcdef').length);
+
+  const liveInfo = listed.items.find((a) => a.id === liveAtt.id);
+  assert.equal(liveInfo.noteCount, 1);
+  assert.equal(liveInfo.orphan, false);
+
+  const revInfo = listed.items.find((a) => a.id === revOnlyAtt.id);
+  assert.equal(revInfo.noteCount, 0);
+  assert.equal(revInfo.referencedInRevisions, true);
+  assert.equal(revInfo.orphan, false);
+
+  const orphanInfo = listed.items.find((a) => a.id === orphanAtt.id);
+  assert.equal(orphanInfo.orphan, true);
+
+  const pruned = lib.command('attachment.pruneOrphans');
+  assert.equal(pruned.deletedCount, 1);
+  assert.equal(pruned.freedBytes, Buffer.from('orphan-bytes-abcdef').length);
+
+  const after = lib.command('attachment.list');
+  assert.equal(after.totalCount, 2);
+  assert.equal(after.orphanCount, 0);
+  assert.ok(lib.attachment(liveAtt.id));
+  assert.ok(lib.attachment(revOnlyAtt.id));
+  assert.equal(lib.attachment(orphanAtt.id), null);
+});

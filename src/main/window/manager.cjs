@@ -10,6 +10,8 @@ function createWindowManager({
   dialog,
   shell,
   nativeTheme,
+  screen,
+  userDir,
   bundleDir,
   getLanguage,
   tr,
@@ -20,12 +22,77 @@ function createWindowManager({
   const windows = new Set();
   const preloadPath = path.join(bundleDir, 'preload.cjs');
   const headless = process.env.T_NOTE_HEADLESS === '1';
+  const windowStatePath = userDir ? path.join(userDir, 'window-state.json') : null;
   let preferencesWindow = null;
   let openedURL = null;
   let windowTheme;
   let contentProtection = false;
   let runInBackground = false;
   let quitting = false;
+  let lastWindowState = null;
+
+  function loadWindowState() {
+    if (lastWindowState) return lastWindowState;
+    if (!windowStatePath || headless) return null;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(windowStatePath, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        lastWindowState = parsed;
+        return parsed;
+      }
+    } catch {}
+    return null;
+  }
+
+  function persistWindowState(w) {
+    if (!windowStatePath || headless || !w || w.isDestroyed() || w.isMinimized() || w.isFullScreen()) return;
+    try {
+      const maximized = w.isMaximized();
+      const bounds = maximized && lastWindowState ? lastWindowState : w.getBounds();
+      const next = {
+        width: Math.max(640, Math.round(bounds.width || 1200)),
+        height: Math.max(400, Math.round(bounds.height || 833)),
+        x: Number.isFinite(bounds.x) ? Math.round(bounds.x) : undefined,
+        y: Number.isFinite(bounds.y) ? Math.round(bounds.y) : undefined,
+        maximized,
+      };
+      lastWindowState = next;
+      const tmp = windowStatePath + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(next));
+      fs.renameSync(tmp, windowStatePath);
+    } catch {}
+  }
+
+  function resolveInitialBounds() {
+    const saved = loadWindowState();
+    const defaults = { width: 1200, height: 833 };
+    if (!saved || !screen) return defaults;
+    const raw = {
+      width: Math.max(640, Number(saved.width) || defaults.width),
+      height: Math.max(400, Number(saved.height) || defaults.height),
+      x: Number.isFinite(saved.x) ? saved.x : undefined,
+      y: Number.isFinite(saved.y) ? saved.y : undefined,
+    };
+    try {
+      const area =
+        raw.x !== undefined && raw.y !== undefined
+          ? screen.getDisplayMatching({ x: raw.x, y: raw.y, width: raw.width, height: raw.height }).workArea
+          : screen.getPrimaryDisplay().workArea;
+      const width = Math.min(raw.width, area.width);
+      const height = Math.min(raw.height, area.height);
+      const result = { width, height, maximized: Boolean(saved.maximized) };
+      if (raw.x !== undefined && raw.y !== undefined) {
+        const cascade = windows.size * 28;
+        const maxX = area.x + Math.max(0, area.width - width);
+        const maxY = area.y + Math.max(0, area.height - height);
+        result.x = Math.min(maxX, Math.max(area.x, raw.x + cascade));
+        result.y = Math.min(maxY, Math.max(area.y, raw.y + cascade));
+      }
+      return result;
+    } catch {
+      return { width: raw.width, height: raw.height };
+    }
+  }
 
   function present(w, focus = false) {
     if (headless || !w || w.isDestroyed()) return;
@@ -195,10 +262,12 @@ function createWindowManager({
   }
 
   function createWindow(name, payload) {
+    const initialBounds = resolveInitialBounds();
     const w = new BrowserWindow({
       title: 'T-Note',
-      width: 1200,
-      height: 833,
+      width: initialBounds.width,
+      height: initialBounds.height,
+      ...(initialBounds.x !== undefined ? { x: initialBounds.x, y: initialBounds.y } : {}),
       minWidth: 640,
       minHeight: 400,
       show: false,
@@ -211,6 +280,16 @@ function createWindowManager({
     });
     windows.add(w);
     if (contentProtection) w.setContentProtection(true);
+    let boundsTimer = null;
+    const scheduleBoundsSave = () => {
+      if (headless) return;
+      clearTimeout(boundsTimer);
+      boundsTimer = setTimeout(() => persistWindowState(w), 350);
+    };
+    w.on('resize', scheduleBoundsSave);
+    w.on('move', scheduleBoundsSave);
+    w.on('maximize', scheduleBoundsSave);
+    w.on('unmaximize', scheduleBoundsSave);
     // Workspace shortcuts depend on renderer focus. Native menus still support mouse selection.
     w.webContents.setIgnoreMenuShortcuts(true);
     w.webContents.setWindowOpenHandler(({ url }) => {
@@ -248,16 +327,22 @@ function createWindowManager({
           return;
         }
       }
+      clearTimeout(boundsTimer);
+      persistWindowState(w);
       if (runInBackground && !quitting && windows.size === 1) {
         e.preventDefault();
         w.hide();
       }
     });
     w.on('closed', () => {
+      clearTimeout(boundsTimer);
       windows.delete(w);
       clearWindowDrafts(wid);
     });
-    w.once('ready-to-show', () => present(w));
+    w.once('ready-to-show', () => {
+      if (initialBounds.maximized && !headless && windows.size === 1) w.maximize();
+      present(w);
+    });
     w.loadURL(PAGE_URL);
     if (name) w.foldInitial = { name, payload };
     return w;
