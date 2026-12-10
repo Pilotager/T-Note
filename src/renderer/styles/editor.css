@@ -666,12 +666,19 @@
   transform: translateY(-4px);
   transition:
     opacity var(--motion-base, 160ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform var(--motion-base, 160ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1));
+    transform var(--motion-base, 160ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    display var(--motion-base, 160ms) allow-discrete;
 }
 .ed-metadata-backlinks-body.open {
   display: block;
   opacity: 1;
   transform: translateY(0);
+}
+@starting-style {
+  .ed-metadata-backlinks-body.open {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 .ed-metadata-backlinks-list {
   min-height: 0;

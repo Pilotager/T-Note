@@ -19,8 +19,9 @@
 .fold-editor,
 .fold-editor .cm-editor {
   transition:
-    background-color 400ms ease-in-out,
-    border-color 400ms ease-in-out;
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    border-color 160ms ease-out;
 }
 .rail-scroll {
   position: relative;
@@ -54,9 +55,16 @@
     background-color 100ms ease,
     color 100ms ease;
 }
-.note-scroll,
+.note-scroll {
+  position: relative;
+}
 .note-row {
   position: relative;
+  contain: layout style;
+}
+.ed-preview-body,
+.ed-fence {
+  contain: layout style;
 }
 .note-row .agent-flash {
   position: absolute;
@@ -95,14 +103,11 @@
     opacity: 0;
   }
 }
-.fold-editor .ed-top {
-  transition: opacity 1.2s ease-in-out;
-}
 .ed-format .ed-button,
 .ed-tabletools button {
   transition:
-    color 400ms ease-in-out,
-    border-color 200ms ease-out;
+    color 160ms ease-out,
+    border-color 160ms ease-out;
 }
 .ed-preview [data-copy-code] {
   opacity: 0;
@@ -165,13 +170,21 @@
   transform: rotate(90deg);
 }
 .fp-plugin-progress {
+  position: relative;
+  overflow: hidden;
+}
+.fp-plugin-progress::before {
+  content: '';
+  position: absolute;
+  inset: 0 -34px 0 0;
   background-image: repeating-linear-gradient(-45deg, transparent 0 6px, #9aa2af45 6px 12px);
   background-size: 34px 34px;
-  animation: fold-plugin-progress 10s linear infinite;
+  animation: fold-plugin-progress 1s linear infinite;
+  pointer-events: none;
 }
 @keyframes fold-plugin-progress {
   to {
-    background-position-x: 340px;
+    transform: translateX(34px);
   }
 }
 .ed-image-pan {
@@ -494,20 +507,30 @@
 .sync-in-progress::after {
   content: '...';
   display: inline-block;
-  width: 0;
+  width: 1.25em;
   vertical-align: bottom;
-  overflow: hidden;
+  clip-path: inset(0 100% 0 0);
   animation: fold-sync-ellipsis 0.9s steps(4, end) infinite;
 }
 @keyframes fold-sync-ellipsis {
   to {
-    width: 1.25em;
+    clip-path: inset(0 0 0 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .sync-in-progress::after {
     animation: none;
-    width: auto;
+    clip-path: none;
+  }
+  .fp-plugin-progress::before,
+  .fp-jump-pulse {
+    animation: none;
+  }
+  *:not(.agent-flash),
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 .floating-view-controls {

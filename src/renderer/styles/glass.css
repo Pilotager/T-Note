@@ -410,9 +410,7 @@
 
   .notepane .note-motion-row:last-child::after,
   .notepane .note-motion-row:has(.note-row.selected)::after,
-  .notepane .note-motion-row:has(.note-row:hover)::after,
-  .notepane .note-motion-row:has(+ .note-motion-row .note-row.selected)::after,
-  .notepane .note-motion-row:has(+ .note-motion-row .note-row:hover)::after {
+  .notepane .note-motion-row:has(.note-row:hover)::after {
     opacity: 0;
   }
 
@@ -662,7 +660,6 @@
 
   .context-menu,
   .toast,
-  .guide-dock,
   .guide-dock-menu,
   .floating-view-controls,
   .fold-editor .ed-menu,
@@ -676,6 +673,17 @@
     -webkit-backdrop-filter: var(--glass-blur);
     border: 0.5px solid var(--glass-popup-edge);
     box-shadow: var(--glass-popup-shadow);
+  }
+
+  .guide-dock {
+    background-color: var(--glass-popup);
+    border: 0.5px solid var(--glass-popup-edge);
+    box-shadow: var(--glass-popup-shadow);
+  }
+
+  .guide-dock:is(:hover, :focus-within) {
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
   }
 
   .modal {
