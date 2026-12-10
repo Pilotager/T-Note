@@ -81,7 +81,9 @@ export function ensureLanguage(lang) {
         fullLoaded = true;
         for (const fn of listeners) fn();
       })
-      .catch(() => {});
+      .catch(() => {
+        fullPromise = null;
+      });
   }
   return true;
 }

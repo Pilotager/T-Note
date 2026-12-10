@@ -340,13 +340,12 @@ export const slashLinePlaceholderPlugin = ViewPlugin.fromClass(
       if (!sel.empty) return;
       const line = state.doc.lineAt(sel.head);
       if (line.length !== 0) return;
-      const inFence = Boolean(enclosingCodeblock(state, sel.head));
-      const delay = inFence ? 120 : 1200;
+      if (enclosingCodeblock(state, sel.head)) return;
       this.timer = setTimeout(() => {
         this.timer = null;
         this.visible = true;
         this.view.dispatch({ effects: showSlashHintEffect.of(true) });
-      }, delay);
+      }, 1200);
     }
 
     buildDecorations(state) {

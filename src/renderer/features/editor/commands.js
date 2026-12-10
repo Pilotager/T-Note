@@ -45,6 +45,7 @@ import {
 import {
   alertCompletion,
   emojiCompletion,
+  isInsideCode,
   markdownSyntaxDecorationsPlugin,
   tableCardDecorationsPlugin,
   taskMarkerExtension,
@@ -337,7 +338,7 @@ export function createExtensions(api) {
     const hostApi = context.state.facet(hostFacet);
     if (!hostApi?.current) return null;
     const wiki = context.matchBefore(/\[\[[^\]\n]*$/);
-    if (wiki) {
+    if (wiki && !isInsideCode(context.state, context.pos)) {
       const q = wiki.text.slice(2).toLowerCase();
       const options = hostApi.current.notes
         .filter(
@@ -384,7 +385,7 @@ export function createExtensions(api) {
       return { from: wiki.from + 2, options, filter: false };
     }
     const slash = context.matchBefore(/^\s*\/[\p{L}\p{N}_ ]*$/u);
-    if (slash) {
+    if (slash && !isInsideCode(context.state, context.pos)) {
       const q = slash.text.trim().slice(1).toLowerCase();
       const allSlash = [
         ...Object.entries(insertions),

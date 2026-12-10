@@ -5,7 +5,12 @@ let mermaidPromise;
 export async function renderDiagrams(root, dark, disposed) {
   const elements = [...root.querySelectorAll('.ed-diagram')];
   if (!elements.length) return;
-  mermaidPromise ??= import('mermaid').then((module) => module.default);
+  mermaidPromise ??= import('mermaid')
+    .then((module) => module.default)
+    .catch((err) => {
+      mermaidPromise = null;
+      throw err;
+    });
   try {
     const mermaid = await mermaidPromise;
     if (disposed()) return;

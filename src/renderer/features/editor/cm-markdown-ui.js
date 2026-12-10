@@ -3,7 +3,7 @@ import { RangeSetBuilder } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 
-function isInsideCode(state, pos) {
+export function isInsideCode(state, pos) {
   const node = syntaxTree(state).resolveInner(pos, -1);
   for (let cur = node; cur; cur = cur.parent) {
     if (['FencedCode', 'CodeBlock', 'InlineCode', 'CodeText'].includes(cur.type.name)) return true;

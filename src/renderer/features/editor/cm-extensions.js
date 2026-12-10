@@ -121,9 +121,10 @@ export const fencedCodeHighlightPlugin = ViewPlugin.fromClass(
 );
 
 class InlineImageWidget extends WidgetType {
-  constructor(src, alt, width, height) {
+  constructor(src, rawSrc, alt, width, height) {
     super();
     this.src = src;
+    this.rawSrc = rawSrc;
     this.alt = alt;
     this.width = width;
     this.height = height;
@@ -131,6 +132,7 @@ class InlineImageWidget extends WidgetType {
   eq(other) {
     return (
       other.src === this.src &&
+      other.rawSrc === this.rawSrc &&
       other.alt === this.alt &&
       other.width === this.width &&
       other.height === this.height
@@ -142,6 +144,7 @@ class InlineImageWidget extends WidgetType {
     const img = document.createElement('img');
     img.className = 'ed-inline-img';
     img.src = this.src;
+    img.dataset.originalSrc = this.rawSrc;
     img.alt = this.alt;
     img.loading = 'lazy';
     const cssW = cssImageDimension(this.width);
@@ -201,7 +204,7 @@ function buildInlineImageDecorations(state) {
         line.to,
         line.to,
         Decoration.widget({
-          widget: new InlineImageWidget(resolved, alt, width, height),
+          widget: new InlineImageWidget(resolved, rawSrc, alt, width, height),
           block: true,
           side: 1,
         }),

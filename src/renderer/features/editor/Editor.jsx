@@ -871,7 +871,7 @@ export default function Editor({
   function showContext(e) {
     const gutter = e.target.closest('.cm-gutterElement');
     const h = e.target.closest('.ed-preview :is(h1,h2,h3,h4,h5,h6)');
-    const img = e.target.closest('.ed-preview img, .cm-inline-image img');
+    const img = e.target.closest('.ed-preview img, .ed-inline-img-wrap img');
     const anchorEl = e.target.closest('.ed-preview a');
     const bookBtn = e.target.closest('[data-book-pill]');
     const inEditor = Boolean(e.target.closest('.ed-cm'));
@@ -973,20 +973,22 @@ export default function Editor({
     if (!item?.original || !note || readonly) return;
     const widthMap = { auto: 'auto', small: '30%', half: '50%', full: '100%' };
     const width = widthMap[preset] ?? preset;
-    const body = note.body || '';
+    const v = viewRef.current;
+    const body = v ? v.state.doc.toString() : note.body || '';
     const expr = /!\[((?:\\.|[^\]\n])*)\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\)/g;
     let match;
     while ((match = expr.exec(body))) {
       if (match[2] !== item.original && match[3] !== item.original) continue;
       if (match[1] !== item.alt) continue;
       const revised = updateImageSizeInAlt(match[1], { width });
-      const next =
-        body.slice(0, match.index) +
-        '![' +
-        revised +
-        match[0].slice(2 + match[1].length) +
-        body.slice(expr.lastIndex);
-      onEdit({ body: next });
+      const replacement = '![' + revised + match[0].slice(2 + match[1].length);
+      if (v) {
+        v.dispatch({
+          changes: { from: match.index, to: expr.lastIndex, insert: replacement },
+        });
+      } else {
+        onEdit({ body: body.slice(0, match.index) + replacement + body.slice(expr.lastIndex) });
+      }
       break;
     }
     setPanel('');
@@ -1103,7 +1105,7 @@ export default function Editor({
 
   useEffect(() => {
     const listener = (e) => {
-      if (e.isComposing || !note || e.defaultPrevented) return;
+      if (e.isComposing || !api.current.note || e.defaultPrevented) return;
       if (e.key === 'Escape') {
         setPanel('');
         setMedia(null);
@@ -1112,7 +1114,7 @@ export default function Editor({
     };
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
-  });
+  }, []);
 
   useEffect(() => {
     if (!panel) return;
@@ -1345,12 +1347,22 @@ export default function Editor({
         e.preventDefault();
         return;
       }
-      const lines = (note.body || '').split('\n');
       const i = Number(task.dataset.taskLine);
-      lines[i] = lines[i].replace(
-        /^(\s*(?:[-+*]|\d+[.)])\s+\[)[ xX](\])/,
-        (_, a, b) => a + (task.checked ? 'x' : ' ') + b,
-      );
+      const taskRe = /^(\s*(?:[-+*]|\d+[.)])\s+\[)[ xX](\])/;
+      const v = viewRef.current;
+      if (v) {
+        if (!Number.isInteger(i) || i < 0 || i >= v.state.doc.lines) return;
+        const line = v.state.doc.line(i + 1);
+        if (!taskRe.test(line.text)) return;
+        const nextLine = line.text.replace(taskRe, (_, a, b) => a + (task.checked ? 'x' : ' ') + b);
+        if (nextLine !== line.text) {
+          v.dispatch({ changes: { from: line.from, to: line.to, insert: nextLine } });
+        }
+        return;
+      }
+      const lines = (note.body || '').split('\n');
+      if (!Number.isInteger(i) || i < 0 || i >= lines.length || !taskRe.test(lines[i])) return;
+      lines[i] = lines[i].replace(taskRe, (_, a, b) => a + (task.checked ? 'x' : ' ') + b);
       onEdit({ body: lines.join('\n') });
       return;
     }
@@ -1590,7 +1602,9 @@ export default function Editor({
         tableTool={tableTool}
         mode={mode}
         onFormat={(name) =>
-          applyFormatting(viewRef.current, name, { bulletMarker: prefs.bulletListMarker || '-' })
+          name === 'link'
+            ? command('link')
+            : applyFormatting(viewRef.current, name, { bulletMarker: prefs.bulletListMarker || '-' })
         }
         onExtractSelection={extractSelectionToNote}
         onFollowLink={(url) => followLink(url)}

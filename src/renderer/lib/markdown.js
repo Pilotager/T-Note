@@ -57,7 +57,10 @@ function ensureKatex() {
         for (const fn of katexListeners) fn();
         return katexLib;
       })
-      .catch(() => null);
+      .catch(() => {
+        katexPromise = null;
+        return null;
+      });
   }
   return katexPromise;
 }
