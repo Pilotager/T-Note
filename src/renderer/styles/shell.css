@@ -1056,7 +1056,7 @@ html:has(.print-note) {
   padding: 5px 8px;
   border-radius: 6px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--input);
   color: var(--ink);
   font: inherit;
 }
@@ -1070,12 +1070,12 @@ html:has(.print-note) {
   font-size: 11.5px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--input);
   color: var(--ink);
 }
 .batch-pills button.active {
   border-color: var(--tag, var(--accent));
-  background: color-mix(in srgb, var(--tag, var(--accent)) 20%, var(--bg));
+  background: color-mix(in srgb, var(--tag, var(--accent)) 20%, var(--paper));
 }
 .rev-toolbar {
   display: flex;
@@ -1124,7 +1124,7 @@ html:has(.print-note) {
   margin-bottom: 10px;
   border-radius: 6px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--paper);
   user-select: text;
 }
 .rev-actions {

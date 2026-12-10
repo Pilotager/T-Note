@@ -2027,12 +2027,13 @@ a.ed-fence-filename {
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--ed-line);
-  background: var(--ed-hover);
+  background: var(--ed-surface);
   color: var(--ed-fg);
   font-size: 11px;
   cursor: pointer;
 }
 .ed-ai-presets button:hover {
+  background: var(--ed-active);
   border-color: var(--ed-link);
 }
 .ed-ai-nes-hint {

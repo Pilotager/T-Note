@@ -376,7 +376,7 @@
 .fp-mcp-tabs button.active {
   background: var(--fp-hover);
   border-color: var(--fp-focus);
-  color: var(--fp-ink);
+  color: var(--fp-fg);
   font-weight: 500;
 }
 .fp-mcp-code {
