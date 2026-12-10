@@ -36,12 +36,13 @@ async function handleFileAction({
     return out.filePath;
   }
   if (name === 'print' || name === 'pdf') {
-    await windowManager.printNote(
-      lib.load().notes.find((n) => n.id === payload.id),
-      name === 'pdf',
-      window,
-      payload.options || {},
-    );
+    let targetNote = null;
+    if (payload?.id) {
+      try {
+        targetNote = lib.command('note.get', { id: payload.id });
+      } catch {}
+    }
+    await windowManager.printNote(targetNote, name === 'pdf', window, payload.options || {});
     return;
   }
   if (name === 'export') {
@@ -100,7 +101,7 @@ async function handleFileAction({
     if (ok.response !== 1) return;
     await getExchange().backupLibrary(lib, path.join(userDir, 'before-restore-' + Date.now() + '.json'));
     await getExchange().restoreLibrary(lib, r.filePaths[0]);
-    const prefs = lib.load().prefs;
+    const prefs = lib.prefs();
     refreshLanguage(prefs.language);
     windowManager.refreshAppearance(prefs.theme);
     onChanged();

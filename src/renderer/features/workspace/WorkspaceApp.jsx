@@ -129,16 +129,20 @@ export default function WorkspaceApp() {
       return;
     }
     let cancelled = false;
-    fold
-      .command('note.search', { query: freeTerms, limit: 300 })
-      .then((hits) => {
-        if (!cancelled) setFtsMatchIds(new Set((hits || []).map((h) => h.id)));
-      })
-      .catch(() => {
-        if (!cancelled) setFtsMatchIds(null);
-      });
+    const shortQuery = freeTerms.split(/\s+/).some((t) => [...t].length < 3);
+    const timer = setTimeout(() => {
+      fold
+        .command('note.search', { query: freeTerms, limit: 300 })
+        .then((hits) => {
+          if (!cancelled) setFtsMatchIds(new Set((hits || []).map((h) => h.id)));
+        })
+        .catch(() => {
+          if (!cancelled) setFtsMatchIds(null);
+        });
+    }, shortQuery ? 240 : 140);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [deferredQuery]);
   const workspaceBooks = useMemo(
@@ -300,6 +304,32 @@ export default function WorkspaceApp() {
             return { ...prev, notes: merged };
           });
           if (info.note.id !== activeIdRef.current) setBacklinkVersion((v) => v + 1);
+        } else if (info?.type === 'notes' && Array.isArray(info.notes)) {
+          const byId = new Map();
+          for (const n of info.notes) {
+            if (!n?.id) continue;
+            cacheNoteBody(n);
+            byId.set(n.id, n);
+          }
+          setDB((prev) => ({
+            ...prev,
+            notes: prev.notes.map((n) =>
+              byId.has(n.id) ? { ...byId.get(n.id), ...pending.current.get(n.id)?.patch } : n,
+            ),
+          }));
+          setBacklinkVersion((v) => v + 1);
+        } else if (info?.type === 'notesDeleted' && Array.isArray(info.ids)) {
+          const removed = new Set(info.ids);
+          for (const rid of removed) {
+            bodyCache.current.delete(rid);
+            pending.current.delete(rid);
+            sessionKeys.current.delete(rid);
+          }
+          setDB((prev) => ({
+            ...prev,
+            notes: prev.notes.filter((n) => !removed.has(n.id)),
+          }));
+          setBacklinkVersion((v) => v + 1);
         } else if (info?.type === 'prefs' && info.key) {
           setDB((prev) => ({ ...prev, prefs: { ...prev.prefs, [info.key]: info.value } }));
         } else if (info?.type === 'keymap') {
@@ -434,6 +464,79 @@ export default function WorkspaceApp() {
 
   async function command(name, payload) {
     const result = await fold.command(name, payload);
+    if (['note.create', 'note.duplicate', 'note.update', 'revision.restore'].includes(name) && result?.id) {
+      cacheNoteBody(result);
+      setDB((prev) => {
+        const exists = prev.notes.some((n) => n.id === result.id);
+        const notes = exists
+          ? prev.notes.map((n) => (n.id === result.id ? result : n))
+          : [result, ...prev.notes];
+        const next = { ...prev, notes };
+        if (current.current) current.current.db = next;
+        return next;
+      });
+      setBacklinkVersion((v) => v + 1);
+      return result;
+    }
+    if (['note.trash', 'note.restore', 'note.bulk'].includes(name) && Array.isArray(result)) {
+      const byId = new Map();
+      for (const n of result) {
+        if (!n?.id) continue;
+        cacheNoteBody(n);
+        byId.set(n.id, n);
+      }
+      setDB((prev) => {
+        const next = {
+          ...prev,
+          notes: prev.notes.map((n) => (byId.has(n.id) ? byId.get(n.id) : n)),
+        };
+        if (current.current) current.current.db = next;
+        return next;
+      });
+      setBacklinkVersion((v) => v + 1);
+      return result;
+    }
+    if (name === 'note.delete' && Array.isArray(result)) {
+      const removed = new Set(result);
+      for (const rid of removed) {
+        bodyCache.current.delete(rid);
+        pending.current.delete(rid);
+        sessionKeys.current.delete(rid);
+      }
+      setDB((prev) => {
+        const next = { ...prev, notes: prev.notes.filter((n) => !removed.has(n.id)) };
+        if (current.current) current.current.db = next;
+        return next;
+      });
+      setBacklinkVersion((v) => v + 1);
+      return result;
+    }
+    if (name === 'note.markRead' && Array.isArray(result)) {
+      setDB((prev) => {
+        const next = { ...prev, prefs: { ...prev.prefs, agentUnread: result } };
+        if (current.current) current.current.db = next;
+        return next;
+      });
+      return result;
+    }
+    if (['book.create', 'book.update'].includes(name) && result?.id) {
+      const books = await fold.command('book.list');
+      setDB((prev) => {
+        const next = { ...prev, books };
+        if (current.current) current.current.db = next;
+        return next;
+      });
+      return result;
+    }
+    if (['tag.create', 'tag.update'].includes(name) && result?.id) {
+      const tags = await fold.command('tag.list');
+      setDB((prev) => {
+        const next = { ...prev, tags };
+        if (current.current) current.current.db = next;
+        return next;
+      });
+      return result;
+    }
     if (result?.id && typeof result.body === 'string') cacheNoteBody(result);
     await reload();
     return result;
@@ -470,7 +573,11 @@ export default function WorkspaceApp() {
     });
     fold
       .command('note.discardEmpty', { id: targetId })
-      .then(() => reload())
+      .then((discarded) => {
+        if (!discarded) return reload();
+        bodyCache.current.delete(targetId);
+        sessionKeys.current.delete(targetId);
+      })
       .catch(fail);
   }
 

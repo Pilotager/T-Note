@@ -90,7 +90,7 @@ function rebuildMenu() {
   installNativeMenu({
     app,
     Menu,
-    prefs: lib.load().prefs,
+    prefs: lib.prefs(),
     userKeymap: keymapManager.getState().userKeymap,
     tr,
     sendAction: windowManager.sendAction,
@@ -100,7 +100,7 @@ function rebuildMenu() {
 
 function changed(detail = {}) {
   if (detail?.type === 'agent' && ['create_note', 'update_note', 'patch_note'].includes(detail.action) && detail.id) {
-    const list = lib.load().prefs.agentUnread || [];
+    const list = lib.pref('agentUnread', []);
     if (!list.includes(detail.id))
       lib.command('prefs.set', { key: 'agentUnread', value: [...list, detail.id] });
   }
@@ -123,7 +123,7 @@ function refreshLanguage(choice) {
 function setup() {
   app.setName('T-Note');
   lib = openLibrary(userDir, identity);
-  const prefs = lib.load().prefs;
+  const prefs = lib.prefs();
   appLanguage = resolveLanguage(prefs.language, app.getPreferredSystemLanguages());
   seed(lib, appLanguage);
   installClipboardReader(ipcMain, clipboard, isTrustedEvent);

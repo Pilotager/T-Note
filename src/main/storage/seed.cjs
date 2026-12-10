@@ -1,9 +1,8 @@
 function seed(lib, language = 'en') {
   const zh = language === 'zh-CN';
-  const { prefs, notes, books } = lib.load();
-  if (prefs.initialized) return;
+  if (lib.pref('initialized', false)) return;
   lib.command('prefs.set', { key: 'initialized', value: true });
-  if (notes.length || books.length > 1) return;
+  if (lib.noteCount() > 0 || lib.books().length > 1) return;
   const book = lib.command('book.create', { name: zh ? '第一个笔记本' : 'First Notebook' });
   const guide = lib.command('tag.create', { name: zh ? '指南' : 'Guide', color: '#63a6b4' });
   const reading = lib.command('tag.create', { name: 'Markdown', color: '#ac91cc' });

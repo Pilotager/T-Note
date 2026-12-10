@@ -55,6 +55,7 @@ function registerIpcHandlers({
     const readOnlyCommands = new Set([
       'revision.list',
       'note.get',
+      'note.getMany',
       'note.backlinks',
       'note.search',
       'note.list',
@@ -63,7 +64,16 @@ function registerIpcHandlers({
       'prefs.get',
       'library.catalog',
     ]);
-    if (name !== 'prefs.get') drafts.flush();
+    const skipFlush = new Set(['prefs.get', 'book.list', 'tag.list', 'note.backlinks', 'note.list', 'revision.list']);
+    if (!skipFlush.has(name)) {
+      if (name === 'note.get') {
+        if (drafts.hasPending(p?.id)) drafts.flush(p.id);
+      } else if (name === 'note.search') {
+        if (drafts.hasPending()) drafts.flush();
+      } else {
+        drafts.flush();
+      }
+    }
     let r;
     if (name === 'library.catalog') {
       const db = lib.loadCatalog();
@@ -83,7 +93,7 @@ function registerIpcHandlers({
       });
     } else if (name === 'book.reorder') {
       r = lib.transaction(() => {
-        const books = lib.load().books;
+        const books = lib.books();
         const other = books.find((b) => b.id === p.sibling);
         if (!other) throw Error('Notebook not found.');
         const peers = books.filter((b) => b.parentId === other.parentId && b.id !== p.id);
@@ -96,7 +106,7 @@ function registerIpcHandlers({
     } else if (name === 'note.markRead') {
       r = lib.command('prefs.set', {
         key: 'agentUnread',
-        value: (lib.load().prefs.agentUnread || []).filter((id) => id !== p.id),
+        value: (lib.pref('agentUnread', []) || []).filter((id) => id !== p.id),
       });
     } else {
       r = lib.command(name, p);
@@ -125,24 +135,41 @@ function registerIpcHandlers({
       let detail = {};
       if (['note.update', 'note.create', 'note.duplicate', 'revision.restore'].includes(name) && r?.id) {
         detail = { type: 'note', note: r };
+      } else if (['note.trash', 'note.restore', 'note.bulk'].includes(name) && Array.isArray(r)) {
+        detail = { type: 'notes', notes: r };
+      } else if (name === 'note.delete' && Array.isArray(r)) {
+        detail = { type: 'notesDeleted', ids: r };
+      } else if (name === 'note.discardEmpty' && r === true) {
+        detail = { type: 'notesDeleted', ids: [p.id] };
       } else if (name === 'prefs.set') {
         detail = { type: 'prefs', key: p.key, value: p.value };
+      } else if (name === 'note.markRead') {
+        detail = { type: 'prefs', key: 'agentUnread', value: r };
       } else if (['book.create', 'book.update', 'book.reorder'].includes(name)) {
         detail = { type: 'books', books: lib.command('book.list') };
       } else if (['tag.create', 'tag.update'].includes(name)) {
         detail = { type: 'tags', tags: lib.command('tag.list') };
       }
       windowManager.broadcast(CHANNELS.changed, detail, e.sender.id);
-      if (detail.type !== 'note') windowManager.notifyPreferencesChanged(detail, e.sender.id);
+      if (!['note', 'notes', 'notesDeleted'].includes(detail.type)) {
+        windowManager.notifyPreferencesChanged(detail, e.sender.id);
+      }
     }
     return r;
   });
 
   handle(CHANNELS.service, async (_e, name, p) => {
     if (
-      !['settings:get', 'plugins:list', 'url:title', 'mcp:logs', 'mcp:clearLogs', 'mcp:test', 'sync:diagnose'].includes(
-        name,
-      )
+      ![
+        'settings:get',
+        'plugins:list',
+        'url:title',
+        'ai:suggest',
+        'mcp:logs',
+        'mcp:clearLogs',
+        'mcp:test',
+        'sync:diagnose',
+      ].includes(name)
     )
       drafts.flush();
     const r = await services.call(name, p);

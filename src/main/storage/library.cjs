@@ -48,7 +48,8 @@ function openLibrary(directory, profileName = 'T-Note') {
     CREATE TABLE IF NOT EXISTS notes (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, bookId TEXT NOT NULL REFERENCES books(id),
       status TEXT NOT NULL CHECK(status IN ('none','active','onHold','completed','dropped')),
-      pinned INTEGER NOT NULL, trashed INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL
+      pinned INTEGER NOT NULL, trashed INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL,
+      excerpt TEXT, taskCount INTEGER, checkedTaskCount INTEGER
     );
     CREATE INDEX IF NOT EXISTS notes_by_book ON notes(bookId,trashed,updatedAt);
     CREATE INDEX IF NOT EXISTS notes_by_list ON notes(trashed,pinned DESC,updatedAt DESC);
@@ -74,6 +75,11 @@ function openLibrary(directory, profileName = 'T-Note') {
     );
     CREATE INDEX IF NOT EXISTS note_links_by_target ON note_links(targetId);
   `);
+  const noteCols = new Set(db.prepare('PRAGMA table_info(notes)').all().map((c) => c.name));
+  if (!noteCols.has('excerpt')) db.exec('ALTER TABLE notes ADD COLUMN excerpt TEXT');
+  if (!noteCols.has('taskCount')) db.exec('ALTER TABLE notes ADD COLUMN taskCount INTEGER');
+  if (!noteCols.has('checkedTaskCount')) db.exec('ALTER TABLE notes ADD COLUMN checkedTaskCount INTEGER');
+
   let hasFts = false;
   try {
     db.exec(`
@@ -229,7 +235,25 @@ function openLibrary(directory, profileName = 'T-Note') {
       depth--;
     }
   }
+  function computeCatalogMeta(body) {
+    const counts = countNoteTasks(body);
+    return {
+      excerpt: makeExcerpt(body, 250),
+      taskCount: counts.total,
+      checkedTaskCount: counts.checked,
+    };
+  }
   sql('INSERT OR IGNORE INTO books(id,name,parentId,position) VALUES(?,?,NULL,0)').run(INBOX, 'Inbox');
+  const needsMetaBackfill = sql('SELECT EXISTS(SELECT 1 FROM notes WHERE taskCount IS NULL OR excerpt IS NULL) AS x').get().x;
+  if (needsMetaBackfill) {
+    transaction(() => {
+      const upd = sql('UPDATE notes SET excerpt=?, taskCount=?, checkedTaskCount=? WHERE id=?');
+      for (const row of sql('SELECT id, body FROM notes WHERE taskCount IS NULL OR excerpt IS NULL').all()) {
+        const meta = computeCatalogMeta(translateNoteLinks(row, profileScheme).body);
+        upd.run(meta.excerpt, meta.taskCount, meta.checkedTaskCount, row.id);
+      }
+    });
+  }
   if (hasFts) {
     const noteCount = sql('SELECT COUNT(*) AS c FROM notes').get().c;
     const alignedCount = sql(
@@ -250,12 +274,46 @@ function openLibrary(directory, profileName = 'T-Note') {
     const row = sql('SELECT value FROM prefs WHERE key=?').get(key);
     return row ? JSON.parse(row.value) : fallback;
   }
+  function allPrefs() {
+    return Object.fromEntries(
+      sql('SELECT * FROM prefs')
+        .all()
+        .map((p) => [p.key, JSON.parse(p.value)]),
+    );
+  }
+  function allBooks() {
+    return sql('SELECT * FROM books ORDER BY position, rowid')
+      .all()
+      .map((b) => ({ ...b }));
+  }
+  function allTags() {
+    return sql('SELECT * FROM tags ORDER BY name COLLATE NOCASE')
+      .all()
+      .map((t) => ({ ...t }));
+  }
+  function noteCount() {
+    return sql('SELECT COUNT(*) AS c FROM notes').get().c;
+  }
   function defaultBook() {
     const id = preference('defaultBookId', INBOX);
     return sql('SELECT id FROM books WHERE id=?').get(id)?.id ?? INBOX;
   }
   function noteFrom(row, tagIds) {
-    return translateNoteLinks({ ...row, pinned: Boolean(row.pinned), trashed: Boolean(row.trashed), tagIds }, profileScheme);
+    return translateNoteLinks(
+      {
+        id: row.id,
+        title: row.title,
+        body: row.body,
+        bookId: row.bookId,
+        status: row.status,
+        pinned: Boolean(row.pinned),
+        trashed: Boolean(row.trashed),
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        tagIds,
+      },
+      profileScheme,
+    );
   }
   function note(id) {
     return noteFrom(
@@ -274,18 +332,7 @@ function openLibrary(directory, profileName = 'T-Note') {
     const notes = sql('SELECT * FROM notes ORDER BY updatedAt DESC,rowid DESC')
       .all()
       .map((n) => noteFrom(n, grouped.get(n.id) ?? []));
-    const books = sql('SELECT * FROM books ORDER BY position, rowid')
-      .all()
-      .map((b) => ({ ...b }));
-    const tags = sql('SELECT * FROM tags ORDER BY name COLLATE NOCASE')
-      .all()
-      .map((t) => ({ ...t }));
-    const prefs = Object.fromEntries(
-      sql('SELECT * FROM prefs')
-        .all()
-        .map((p) => [p.key, JSON.parse(p.value)]),
-    );
-    return { notes, books, tags, prefs };
+    return { notes, books: allBooks(), tags: allTags(), prefs: allPrefs() };
   }
   function validStatus(value) {
     if (!STATUS.has(value)) throw new Error('Unknown note status.');
@@ -298,8 +345,9 @@ function openLibrary(directory, profileName = 'T-Note') {
       sql('INSERT INTO note_tags(noteId,tagId) VALUES(?,?)').run(id, tagId);
   }
   function insertNote(n) {
+    const meta = computeCatalogMeta(n.body);
     sql(
-      'INSERT INTO notes(id,title,body,bookId,status,pinned,trashed,createdAt,updatedAt) VALUES(?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO notes(id,title,body,bookId,status,pinned,trashed,createdAt,updatedAt,excerpt,taskCount,checkedTaskCount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
     ).run(
       n.id,
       n.title,
@@ -310,6 +358,9 @@ function openLibrary(directory, profileName = 'T-Note') {
       Number(!!n.trashed),
       n.createdAt,
       n.updatedAt,
+      meta.excerpt,
+      meta.taskCount,
+      meta.checkedTaskCount,
     );
     setTags(n.id, n.tagIds);
     const saved = note(n.id);
@@ -395,19 +446,39 @@ function openLibrary(directory, profileName = 'T-Note') {
       : hasContentChange
         ? Math.max(Date.now(), previous.updatedAt + 1)
         : previous.updatedAt;
-    sql(
-      'UPDATE notes SET title=?,body=?,bookId=?,status=?,pinned=?,trashed=?,createdAt=?,updatedAt=? WHERE id=?',
-    ).run(
-      next.title,
-      next.body,
-      next.bookId,
-      next.status,
-      +next.pinned,
-      +next.trashed,
-      next.createdAt,
-      updatedAt,
-      next.id,
-    );
+    if (bodyChanged) {
+      const meta = computeCatalogMeta(next.body);
+      sql(
+        'UPDATE notes SET title=?,body=?,bookId=?,status=?,pinned=?,trashed=?,createdAt=?,updatedAt=?,excerpt=?,taskCount=?,checkedTaskCount=? WHERE id=?',
+      ).run(
+        next.title,
+        next.body,
+        next.bookId,
+        next.status,
+        +next.pinned,
+        +next.trashed,
+        next.createdAt,
+        updatedAt,
+        meta.excerpt,
+        meta.taskCount,
+        meta.checkedTaskCount,
+        next.id,
+      );
+    } else {
+      sql(
+        'UPDATE notes SET title=?,body=?,bookId=?,status=?,pinned=?,trashed=?,createdAt=?,updatedAt=? WHERE id=?',
+      ).run(
+        next.title,
+        next.body,
+        next.bookId,
+        next.status,
+        +next.pinned,
+        +next.trashed,
+        next.createdAt,
+        updatedAt,
+        next.id,
+      );
+    }
     if (Object.hasOwn(p, 'tagIds')) setTags(next.id, next.tagIds);
     const saved = note(next.id);
     const needLinks = bodyChanged || trashedChanged;
@@ -535,7 +606,7 @@ function openLibrary(directory, profileName = 'T-Note') {
     const skip = Math.max(0, Number(offset) || 0);
     const total = adhoc(`SELECT COUNT(*) AS count FROM notes n ${clause}`).get(...params).count;
     const rows = adhoc(
-      `SELECT n.id, n.title, substr(n.body, 1, 500) AS headBody, n.bookId, n.status, n.pinned, n.trashed, n.createdAt, n.updatedAt ` +
+      `SELECT n.id, n.title, n.excerpt, n.bookId, n.status, n.pinned, n.trashed, n.createdAt, n.updatedAt ` +
         `FROM notes n ${clause} ORDER BY n.pinned DESC, ${sortCol} ${dir}, n.id ASC LIMIT ? OFFSET ?`,
     ).all(...params, max, skip);
     const tagsByNote = noteTagsMap(rows.map((r) => r.id));
@@ -546,7 +617,7 @@ function openLibrary(directory, profileName = 'T-Note') {
       notes: rows.map((r) => ({
         id: r.id,
         title: r.title,
-        excerpt: makeExcerpt(r.headBody),
+        excerpt: String(r.excerpt || '').slice(0, 240),
         bookId: r.bookId,
         tagIds: tagsByNote.get(r.id) || [],
         status: r.status,
@@ -610,31 +681,35 @@ function openLibrary(directory, profileName = 'T-Note') {
     return rows.map((r) => noteFrom(r, tagsByNote.get(r.id) || []));
   }
   function loadCatalog() {
-    const data = load();
+    const grouped = new Map();
+    for (const { noteId, tagId } of sql('SELECT noteId, tagId FROM note_tags ORDER BY rowid').all()) {
+      const list = grouped.get(noteId);
+      if (list) list.push(tagId);
+      else grouped.set(noteId, [tagId]);
+    }
+    const notes = sql(
+      'SELECT id, title, excerpt, taskCount, checkedTaskCount, bookId, status, pinned, trashed, createdAt, updatedAt FROM notes ORDER BY updatedAt DESC, rowid DESC',
+    )
+      .all()
+      .map((n) => ({
+        id: n.id,
+        title: n.title,
+        excerpt: n.excerpt || '',
+        numOfTasks: n.taskCount || 0,
+        numOfCheckedTasks: n.checkedTaskCount || 0,
+        bookId: n.bookId,
+        status: n.status,
+        pinned: Boolean(n.pinned),
+        trashed: Boolean(n.trashed),
+        createdAt: n.createdAt,
+        updatedAt: n.updatedAt,
+        tagIds: grouped.get(n.id) ?? [],
+      }));
     return {
-      ...data,
-      notes: data.notes.map((n) => {
-        const counts = countNoteTasks(n.body);
-        const excerpt = n.body
-          .split('\n')
-          .filter((s) => s.trim())
-          .join(' ')
-          .slice(0, 250);
-        return {
-          id: n.id,
-          title: n.title,
-          excerpt,
-          numOfTasks: counts.total,
-          numOfCheckedTasks: counts.checked,
-          bookId: n.bookId,
-          status: n.status,
-          pinned: n.pinned,
-          trashed: n.trashed,
-          createdAt: n.createdAt,
-          updatedAt: n.updatedAt,
-          tagIds: n.tagIds,
-        };
-      }),
+      notes,
+      books: allBooks(),
+      tags: allTags(),
+      prefs: allPrefs(),
     };
   }
   function dispatch(name, p) {
@@ -871,6 +946,11 @@ function openLibrary(directory, profileName = 'T-Note') {
   return {
     load,
     loadCatalog,
+    prefs: allPrefs,
+    pref: preference,
+    books: allBooks,
+    tags: allTags,
+    noteCount,
     command: (name, p = {}) => (READ_ONLY_COMMANDS.has(name) ? dispatch(name, p) : transaction(() => dispatch(name, p))),
     insertImportedNote: (note) => transaction(() => insertNote(note)),
     attachment,

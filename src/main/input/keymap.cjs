@@ -57,7 +57,7 @@ function createKeymapManager({ userDir, globalShortcut, shell, getLibrary, getOw
   function configureQuickNote(map = userKeymap) {
     const previous = registeredGlobals;
     const desired = new Map();
-    if (getLibrary().load().prefs.globalQuickNote)
+    if (getLibrary().pref('globalQuickNote', false))
       desired.set('Command+Option+Shift+N', 'application:quick-note');
     for (const [stroke, cmd] of Object.entries(map.global || {})) {
       const accelerator = keymap.accelerator(keymap.normalize(stroke));

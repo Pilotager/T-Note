@@ -5,8 +5,11 @@ const { serviceURL } = require('./sync.cjs');
 async function publishNote({ payload, remove, config, library, readSecret, fetcher, profileName }) {
   if (!config.davURL || !config.publicURL)
     throw Error('Configure WebDAV publishing in Preferences → Sharing.');
-  const note = library.load().notes.find((n) => n.id === payload.id && !n.trashed);
-  if (!note) throw Error('Note not found.');
+  let note = null;
+  try {
+    note = library.command('note.get', { id: payload.id });
+  } catch {}
+  if (!note || note.trashed) throw Error('Note not found.');
   const suffix = '-' + encodeURIComponent(note.id) + '.html';
   let name = 't-note' + suffix;
   const base = serviceURL(config.davURL);
