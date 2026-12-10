@@ -238,12 +238,12 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         status: params.status,
         limit,
       });
+      const fetched = library.command('note.getMany', { ids: hits.map((h) => h.id) });
+      const byId = new Map(fetched.map((n) => [n.id, n]));
       const out = [];
       for (const hit of hits) {
-        try {
-          const n = library.command('note.get', { id: hit.id });
-          if (n && !n.trashed) out.push(summarizeNote(n, hit.snippet));
-        } catch {}
+        const n = byId.get(hit.id);
+        if (n && !n.trashed) out.push(summarizeNote(n, hit.snippet));
       }
       return out;
     }

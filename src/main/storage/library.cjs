@@ -35,6 +35,9 @@ function openLibrary(directory, profileName = 'T-Note') {
   const db = new DatabaseSync(join(directory, 'notes.sqlite3'));
   db.exec(`
     PRAGMA journal_mode=WAL;
+    PRAGMA synchronous=NORMAL;
+    PRAGMA cache_size=-16000;
+    PRAGMA temp_store=MEMORY;
     PRAGMA foreign_keys=ON;
     PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS books (
@@ -48,11 +51,13 @@ function openLibrary(directory, profileName = 'T-Note') {
       pinned INTEGER NOT NULL, trashed INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS notes_by_book ON notes(bookId,trashed,updatedAt);
+    CREATE INDEX IF NOT EXISTS notes_by_list ON notes(trashed,pinned DESC,updatedAt DESC);
     CREATE TABLE IF NOT EXISTS note_tags (
       noteId TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
       tagId TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
       PRIMARY KEY(noteId,tagId)
     );
+    CREATE INDEX IF NOT EXISTS note_tags_by_tag ON note_tags(tagId);
     CREATE TABLE IF NOT EXISTS revisions (
       id TEXT PRIMARY KEY, noteId TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
       createdAt INTEGER NOT NULL, snapshot TEXT NOT NULL
@@ -81,9 +86,19 @@ function openLibrary(directory, profileName = 'T-Note') {
     hasFts = false;
   }
   const statements = new Map();
+  const MAX_STATEMENTS = 128;
   function sql(query) {
-    if (!statements.has(query)) statements.set(query, db.prepare(query));
-    return statements.get(query);
+    const cached = statements.get(query);
+    if (cached) return cached;
+    const stmt = db.prepare(query);
+    statements.set(query, stmt);
+    if (statements.size > MAX_STATEMENTS) {
+      statements.delete(statements.keys().next().value);
+    }
+    return stmt;
+  }
+  function adhoc(query) {
+    return db.prepare(query);
   }
   function extractNoteLinks(body) {
     const targets = new Set();
@@ -127,24 +142,32 @@ function openLibrary(directory, profileName = 'T-Note') {
     }
     return { total, checked };
   }
-  function syncNoteIndexes(n) {
-    sql('DELETE FROM note_links WHERE sourceId=?').run(n.id);
-    if (!n.trashed) {
-      for (const targetId of extractNoteLinks(n.body)) {
-        if (targetId && targetId !== n.id) {
-          sql('INSERT OR IGNORE INTO note_links(sourceId,targetId) VALUES(?,?)').run(n.id, targetId);
+  function noteRowId(id) {
+    return sql('SELECT rowid FROM notes WHERE id=?').get(id)?.rowid;
+  }
+  function syncNoteIndexes(n, opts = { links: true, fts: true }) {
+    if (opts.links !== false) {
+      sql('DELETE FROM note_links WHERE sourceId=?').run(n.id);
+      if (!n.trashed) {
+        for (const targetId of extractNoteLinks(n.body)) {
+          if (targetId && targetId !== n.id) {
+            sql('INSERT OR IGNORE INTO note_links(sourceId,targetId) VALUES(?,?)').run(n.id, targetId);
+          }
         }
       }
     }
-    if (hasFts) {
+    if (hasFts && opts.fts !== false) {
+      const rid = opts.rowid ?? noteRowId(n.id);
+      if (rid == null) return;
       const tagNames = sql(
         'SELECT t.name FROM tags t JOIN note_tags nt ON nt.tagId=t.id WHERE nt.noteId=?',
       )
         .all(n.id)
         .map((r) => r.name)
         .join(' ');
-      sql('DELETE FROM notes_fts WHERE noteId=?').run(n.id);
-      sql('INSERT INTO notes_fts(noteId,title,body,tagNames) VALUES(?,?,?,?)').run(
+      sql('DELETE FROM notes_fts WHERE rowid=?').run(rid);
+      sql('INSERT INTO notes_fts(rowid,noteId,title,body,tagNames) VALUES(?,?,?,?,?)').run(
+        rid,
         n.id,
         n.title,
         n.body,
@@ -152,22 +175,43 @@ function openLibrary(directory, profileName = 'T-Note') {
       );
     }
   }
-  function removeNoteIndexes(id) {
+  function removeNoteIndexes(id, rowid) {
     sql('DELETE FROM note_links WHERE sourceId=?').run(id);
-    if (hasFts) sql('DELETE FROM notes_fts WHERE noteId=?').run(id);
-  }
-  function rebuildIndexes() {
-    sql('DELETE FROM note_links').run();
-    if (hasFts) sql('DELETE FROM notes_fts').run();
-    for (const row of sql('SELECT * FROM notes').all()) {
-      syncNoteIndexes(noteFrom(row, []));
+    if (hasFts) {
+      const rid = rowid ?? noteRowId(id);
+      if (rid != null) sql('DELETE FROM notes_fts WHERE rowid=?').run(rid);
     }
   }
-  sql('INSERT OR IGNORE INTO books(id,name,parentId,position) VALUES(?,?,NULL,0)').run(INBOX, 'Inbox');
-  if (hasFts) {
-    const noteCount = sql('SELECT COUNT(*) AS c FROM notes').get().c;
-    const ftsCount = sql('SELECT COUNT(*) AS c FROM notes_fts').get().c;
-    if (noteCount !== ftsCount) rebuildIndexes();
+  function rebuildIndexes() {
+    transaction(() => {
+      sql('DELETE FROM note_links').run();
+      if (hasFts) sql('DELETE FROM notes_fts').run();
+      const tagNamesByNote = new Map();
+      for (const row of sql('SELECT nt.noteId, t.name FROM note_tags nt JOIN tags t ON t.id = nt.tagId').all()) {
+        const list = tagNamesByNote.get(row.noteId);
+        if (list) list.push(row.name);
+        else tagNamesByNote.set(row.noteId, [row.name]);
+      }
+      for (const row of sql('SELECT rowid, * FROM notes').all()) {
+        const n = noteFrom(row, []);
+        if (!n.trashed) {
+          for (const targetId of extractNoteLinks(n.body)) {
+            if (targetId && targetId !== n.id) {
+              sql('INSERT OR IGNORE INTO note_links(sourceId,targetId) VALUES(?,?)').run(n.id, targetId);
+            }
+          }
+        }
+        if (hasFts) {
+          sql('INSERT INTO notes_fts(rowid,noteId,title,body,tagNames) VALUES(?,?,?,?,?)').run(
+            row.rowid,
+            n.id,
+            n.title,
+            n.body,
+            (tagNamesByNote.get(n.id) || []).join(' '),
+          );
+        }
+      }
+    });
   }
   let depth = 0;
   function transaction(fn) {
@@ -184,6 +228,15 @@ function openLibrary(directory, profileName = 'T-Note') {
     } finally {
       depth--;
     }
+  }
+  sql('INSERT OR IGNORE INTO books(id,name,parentId,position) VALUES(?,?,NULL,0)').run(INBOX, 'Inbox');
+  if (hasFts) {
+    const noteCount = sql('SELECT COUNT(*) AS c FROM notes').get().c;
+    const alignedCount = sql(
+      'SELECT COUNT(*) AS c FROM notes n JOIN notes_fts f ON f.rowid = n.rowid AND f.noteId = n.id',
+    ).get().c;
+    const ftsCount = sql('SELECT COUNT(*) AS c FROM notes_fts').get().c;
+    if (noteCount !== alignedCount || noteCount !== ftsCount) rebuildIndexes();
   }
   function byId(table, id) {
     const row = sql('SELECT * FROM ' + table + ' WHERE id=?').get(id);
@@ -280,6 +333,7 @@ function openLibrary(directory, profileName = 'T-Note') {
       updatedAt: Number.isFinite(p.updatedAt) && p.updatedAt > 0 ? Math.trunc(p.updatedAt) : now,
     });
   }
+  const MAX_REVISIONS_PER_NOTE = 80;
   function saveRevision(n) {
     sql('INSERT INTO revisions(id,noteId,createdAt,snapshot) VALUES(?,?,?,?)').run(
       randomUUID(),
@@ -287,6 +341,14 @@ function openLibrary(directory, profileName = 'T-Note') {
       n.updatedAt,
       JSON.stringify(n),
     );
+    const count = sql('SELECT COUNT(*) AS c FROM revisions WHERE noteId=?').get(n.id).c;
+    if (count > MAX_REVISIONS_PER_NOTE) {
+      sql(
+        'DELETE FROM revisions WHERE noteId=? AND rowid NOT IN (' +
+          'SELECT rowid FROM revisions WHERE noteId=? ORDER BY createdAt DESC, rowid DESC LIMIT ?' +
+          ')',
+      ).run(n.id, n.id, MAX_REVISIONS_PER_NOTE);
+    }
   }
   function updateNote(p) {
     const previous = note(p.id);
@@ -311,16 +373,23 @@ function openLibrary(directory, profileName = 'T-Note') {
       if (!Number.isFinite(value)) throw new Error('Invalid update time.');
       next.updatedAt = value;
     }
-    if (JSON.stringify(previous) === JSON.stringify(next)) return previous;
-    saveRevision(previous);
+    const titleChanged = previous.title !== next.title;
+    const bodyChanged = previous.body !== next.body;
+    const trashedChanged = previous.trashed !== next.trashed;
+    const tagsChanged =
+      previous.tagIds.length !== next.tagIds.length ||
+      previous.tagIds.some((t, i) => t !== next.tagIds[i]);
     const hasContentChange =
-      previous.title !== next.title ||
-      previous.body !== next.body ||
+      titleChanged ||
+      bodyChanged ||
       previous.status !== next.status ||
       previous.bookId !== next.bookId ||
       previous.pinned !== next.pinned ||
-      previous.trashed !== next.trashed ||
-      JSON.stringify(previous.tagIds) !== JSON.stringify(next.tagIds);
+      trashedChanged ||
+      tagsChanged;
+    if (!hasContentChange && previous.createdAt === next.createdAt && previous.updatedAt === next.updatedAt)
+      return previous;
+    if (titleChanged || bodyChanged) saveRevision(previous);
     const updatedAt = Object.hasOwn(p, 'updatedAt')
       ? next.updatedAt
       : hasContentChange
@@ -341,7 +410,9 @@ function openLibrary(directory, profileName = 'T-Note') {
     );
     if (Object.hasOwn(p, 'tagIds')) setTags(next.id, next.tagIds);
     const saved = note(next.id);
-    syncNoteIndexes(saved);
+    const needLinks = bodyChanged || trashedChanged;
+    const needFts = titleChanged || bodyChanged || tagsChanged;
+    if (needLinks || needFts) syncNoteIndexes(saved, { links: needLinks, fts: needFts });
     return saved;
   }
   function selectedIds(p) {
@@ -411,11 +482,20 @@ function openLibrary(directory, profileName = 'T-Note') {
     const map = new Map();
     if (!ids.length) return map;
     const placeholders = ids.map(() => '?').join(',');
-    for (const row of sql(`SELECT noteId, tagId FROM note_tags WHERE noteId IN (${placeholders})`).all(...ids)) {
+    for (const row of adhoc(`SELECT noteId, tagId FROM note_tags WHERE noteId IN (${placeholders})`).all(...ids)) {
       if (!map.has(row.noteId)) map.set(row.noteId, []);
       map.get(row.noteId).push(row.tagId);
     }
     return map;
+  }
+  function notesByIds(ids) {
+    if (!Array.isArray(ids) || !ids.length) return [];
+    const unique = [...new Set(ids)];
+    const placeholders = unique.map(() => '?').join(',');
+    const rows = adhoc(`SELECT * FROM notes WHERE id IN (${placeholders})`).all(...unique);
+    const tagsByNote = noteTagsMap(rows.map((r) => r.id));
+    const byIdMap = new Map(rows.map((r) => [r.id, noteFrom(r, tagsByNote.get(r.id) || [])]));
+    return unique.map((id) => byIdMap.get(id)).filter(Boolean);
   }
   function listNotes({
     bookId,
@@ -453,8 +533,8 @@ function openLibrary(directory, profileName = 'T-Note') {
     const dir = desc ? 'DESC' : 'ASC';
     const max = Math.min(100, Math.max(1, Number(limit) || 30));
     const skip = Math.max(0, Number(offset) || 0);
-    const total = sql(`SELECT COUNT(*) AS count FROM notes n ${clause}`).get(...params).count;
-    const rows = sql(
+    const total = adhoc(`SELECT COUNT(*) AS count FROM notes n ${clause}`).get(...params).count;
+    const rows = adhoc(
       `SELECT n.id, n.title, substr(n.body, 1, 500) AS headBody, n.bookId, n.status, n.pinned, n.trashed, n.createdAt, n.updatedAt ` +
         `FROM notes n ${clause} ORDER BY n.pinned DESC, ${sortCol} ${dir}, n.id ASC LIMIT ? OFFSET ?`,
     ).all(...params, max, skip);
@@ -501,9 +581,9 @@ function openLibrary(directory, profileName = 'T-Note') {
     if (canUseFts) {
       const expr = tokens.map((t) => '"' + t.replace(/"/g, '""') + '"').join(' AND ');
       try {
-        return sql(
+        return adhoc(
           "SELECT f.noteId AS id, bm25(notes_fts, 4.0, 1.0, 2.0) AS rank, snippet(notes_fts, 2, '[', ']', '…', 18) AS snippet " +
-            'FROM notes_fts f JOIN notes n ON n.id = f.noteId ' +
+            'FROM notes_fts f JOIN notes n ON n.rowid = f.rowid ' +
             `WHERE notes_fts MATCH ? AND ${filters} ORDER BY rank LIMIT ?`,
         )
           .all(expr, ...extraParams, max)
@@ -515,7 +595,7 @@ function openLibrary(directory, profileName = 'T-Note') {
       const like = '%' + t.toLowerCase() + '%';
       return [like, like];
     });
-    return sql(
+    return adhoc(
       `SELECT n.id, substr(n.body, 1, 180) AS snippet FROM notes n WHERE ${filters} AND ${tokenClauses} ORDER BY n.updatedAt DESC LIMIT ?`,
     )
       .all(...extraParams, ...tokenParams, max)
@@ -523,9 +603,11 @@ function openLibrary(directory, profileName = 'T-Note') {
   }
   function backlinksFor(id) {
     const rows = sql(
-      'SELECT n.id FROM note_links l JOIN notes n ON n.id = l.sourceId WHERE l.targetId=? AND n.trashed=0 ORDER BY n.updatedAt DESC',
+      'SELECT n.* FROM note_links l JOIN notes n ON n.id = l.sourceId WHERE l.targetId=? AND n.trashed=0 ORDER BY n.updatedAt DESC',
     ).all(id);
-    return rows.map((r) => note(r.id));
+    if (!rows.length) return [];
+    const tagsByNote = noteTagsMap(rows.map((r) => r.id));
+    return rows.map((r) => noteFrom(r, tagsByNote.get(r.id) || []));
   }
   function loadCatalog() {
     const data = load();
@@ -559,6 +641,8 @@ function openLibrary(directory, profileName = 'T-Note') {
     switch (name) {
       case 'note.get':
         return note(p.id);
+      case 'note.getMany':
+        return notesByIds(p.ids);
       case 'note.list':
         return listNotes(p);
       case 'note.backlinks':
@@ -773,16 +857,32 @@ function openLibrary(directory, profileName = 'T-Note') {
     });
     return load();
   }
+  const READ_ONLY_COMMANDS = new Set([
+    'note.get',
+    'note.getMany',
+    'note.list',
+    'note.backlinks',
+    'note.search',
+    'book.list',
+    'tag.list',
+    'prefs.get',
+    'revision.list',
+  ]);
   return {
     load,
     loadCatalog,
-    command: (name, p = {}) => transaction(() => dispatch(name, p)),
+    command: (name, p = {}) => (READ_ONLY_COMMANDS.has(name) ? dispatch(name, p) : transaction(() => dispatch(name, p))),
     insertImportedNote: (note) => transaction(() => insertNote(note)),
     attachment,
     transaction,
     dump: () => transaction(dump),
     restore,
-    close: () => db.close(),
+    close: () => {
+      try {
+        db.exec('PRAGMA optimize');
+      } catch {}
+      db.close();
+    },
   };
 }
 module.exports = { openLibrary, translateNoteLinks };

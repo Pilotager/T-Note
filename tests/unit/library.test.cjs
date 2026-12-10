@@ -234,3 +234,25 @@ test('draft store recovers edits to deleted notes and clears unrecoverable failu
   drafts.clearWindow(7);
   assert.equal(drafts.hasPending(note2.id), false);
 });
+
+test('SQLite engine skips revisions on metadata-only edits, caps revision retention, and keeps rowid FTS5 aligned', (t) => {
+  const { lib } = fixture(t);
+  const n = lib.command('note.create', { title: 'Perf', body: 'initial keywordalpha' });
+  lib.command('note.update', { id: n.id, pinned: true, status: 'active' });
+  assert.equal(lib.command('revision.list', { id: n.id }).length, 0);
+
+  for (let i = 1; i <= 90; i++) {
+    lib.command('note.update', { id: n.id, body: 'revision ' + i + ' keywordbeta' });
+  }
+  const revs = lib.command('revision.list', { id: n.id });
+  assert.equal(revs.length, 80);
+
+  const hits = lib.command('note.search', { query: 'keywordbeta' });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].id, n.id);
+  assert.equal(lib.command('note.search', { query: 'keywordalpha' }).length, 0);
+
+  const many = lib.command('note.getMany', { ids: [n.id, 'missing'] });
+  assert.equal(many.length, 1);
+  assert.equal(many[0].id, n.id);
+});
