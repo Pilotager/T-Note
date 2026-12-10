@@ -509,4 +509,7 @@ test('MCP token persists in a 0600 local file without touching macOS safeStorage
   assert.equal(probe.toolCount, 8);
   assert.ok(probe.tools.includes('list_notes'));
   assert.ok(probe.resourceCount >= 2);
+  // Self-test must clean up its temporary MCP session
+  const afterProbe = await s2.call('settings:get');
+  assert.equal((afterProbe.sessions || []).some((s) => s.client === 't-note-self-test'), false);
 });

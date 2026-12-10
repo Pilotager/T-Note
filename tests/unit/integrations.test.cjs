@@ -35,6 +35,18 @@ test('resolveImageData decodes t-note-asset attachments and base64 data URIs', a
     assert.equal(Buffer.compare(fromData.buffer, PNG_1X1), 0);
 
     await assert.rejects(() => resolveImageData('file:///etc/passwd', lib), /Unsupported image URL/);
+    await assert.rejects(() => resolveImageData('http://127.0.0.1:8080/a.png', lib), /private network/);
+    await assert.rejects(() => resolveImageData('http://169.254.169.254/latest', lib), /private network/);
+    await assert.rejects(
+      () =>
+        resolveImageData('https://example.com/huge.png', lib, async () => ({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-length': String(30 * 1024 * 1024), 'content-type': 'image/png' }),
+          body: { cancel: async () => {} },
+        })),
+      /25 MB/,
+    );
   } finally {
     lib.close();
     fs.rmSync(dir, { recursive: true, force: true });

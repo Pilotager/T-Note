@@ -1,5 +1,7 @@
 'use strict';
 
+const { fetchPublicUrl } = require('./safe-url.cjs');
+
 const MAX_BYTES = 128 * 1024;
 
 function decodeHtmlEntities(text) {
@@ -44,23 +46,17 @@ function extractTitleFromHtml(html) {
 }
 
 async function fetchPageTitle({ payload, fetcher = fetch }) {
-  let url;
-  try {
-    url = new URL(String(payload?.url || ''));
-  } catch {
-    throw Error('Invalid URL.');
-  }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-    throw Error('Only http and https URLs are supported.');
-  }
-  const response = await fetcher(url.href, {
-    headers: {
-      accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
-      'user-agent': 'T-Note',
+  const response = await fetchPublicUrl(
+    payload?.url,
+    {
+      headers: {
+        accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+        'user-agent': 'T-Note',
+      },
+      signal: AbortSignal.timeout(6000),
     },
-    redirect: 'follow',
-    signal: AbortSignal.timeout(6000),
-  });
+    fetcher,
+  );
   if (!response.ok) throw Error('HTTP ' + response.status);
   const type = String(response.headers?.get?.('content-type') || '');
   if (type && !/html|xml|text/i.test(type)) return { title: '' };

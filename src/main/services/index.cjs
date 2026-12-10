@@ -323,36 +323,50 @@ function createServices({
         const endpoint = 'http://127.0.0.1:' + server.port + '/mcp';
         const token = readMcpToken();
         const startedAt = Date.now();
+        let sessionId = '';
         const rpc = async (id, method, params = {}) => {
-          const res = await fetch(endpoint, {
+          const headers = {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          };
+          if (sessionId) headers['mcp-session-id'] = sessionId;
+          const res = await fetcher(endpoint, {
             method: 'POST',
-            headers: {
-              Authorization: 'Bearer ' + token,
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
+            headers,
             body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
           });
           if (!res.ok) throw Error('HTTP ' + res.status);
+          const sid = res.headers?.get?.('mcp-session-id');
+          if (sid) sessionId = sid;
           const payload = await res.json();
           if (payload.error) throw Error(payload.error.message || 'MCP error');
           return payload.result;
         };
-        const init = await rpc(1, 'initialize', {
-          protocolVersion: '2025-11-25',
-          clientInfo: { name: 't-note-self-test', version: '1.0.0' },
-        });
-        const listed = await rpc(2, 'tools/list', {});
-        const resources = await rpc(3, 'resources/list', {});
-        return {
-          ok: true,
-          ms: Math.max(1, Date.now() - startedAt),
-          protocolVersion: init?.protocolVersion || '',
-          toolCount: (listed?.tools || []).length,
-          tools: (listed?.tools || []).map((t) => t.name),
-          resourceCount: (resources?.resources || []).length,
-          writable: Boolean(config.mcpWritable),
-        };
+        try {
+          const init = await rpc(1, 'initialize', {
+            protocolVersion: '2025-11-25',
+            clientInfo: { name: 't-note-self-test', version: '1.0.0' },
+          });
+          const listed = await rpc(2, 'tools/list', {});
+          const resources = await rpc(3, 'resources/list', {});
+          return {
+            ok: true,
+            ms: Math.max(1, Date.now() - startedAt),
+            protocolVersion: init?.protocolVersion || '',
+            toolCount: (listed?.tools || []).length,
+            tools: (listed?.tools || []).map((t) => t.name),
+            resourceCount: (resources?.resources || []).length,
+            writable: Boolean(config.mcpWritable),
+          };
+        } finally {
+          if (sessionId) {
+            await fetcher(endpoint, {
+              method: 'DELETE',
+              headers: { Authorization: 'Bearer ' + token, 'mcp-session-id': sessionId },
+            }).catch(() => {});
+          }
+        }
       }
       case 'mcp:logs':
         return server ? server.logs() : [];

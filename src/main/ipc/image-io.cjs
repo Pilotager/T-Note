@@ -1,7 +1,9 @@
 'use strict';
 
 const path = require('node:path');
+const { fetchPublicUrl } = require('../services/safe-url.cjs');
 
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const EXT_BY_MIME = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
@@ -12,7 +14,39 @@ const EXT_BY_MIME = {
   'image/bmp': '.bmp',
 };
 
-async function resolveImageData(src, lib) {
+async function readBoundedBuffer(res, maxBytes) {
+  const declared = Number(res.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    res.body?.cancel?.().catch(() => {});
+    throw Error('Image exceeds 25 MB limit.');
+  }
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw Error('Image exceeds 25 MB limit.');
+        }
+        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+      }
+      return Buffer.concat(chunks, total);
+    } catch (err) {
+      reader.cancel().catch(() => {});
+      throw err;
+    }
+  }
+  const arr = await res.arrayBuffer();
+  if (arr.byteLength > maxBytes) throw Error('Image exceeds 25 MB limit.');
+  return Buffer.from(arr);
+}
+
+async function resolveImageData(src, lib, fetcher = fetch) {
   const url = String(src || '').trim();
   if (!url) throw Error('No image source.');
   const asset = url.match(/^t-note-asset:\/\/file\/([a-zA-Z0-9-]+)$/);
@@ -35,14 +69,13 @@ async function resolveImageData(src, lib) {
     };
   }
   if (/^https?:\/\//i.test(url)) {
-    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    const res = await fetchPublicUrl(url, { signal: AbortSignal.timeout(12000) }, fetcher);
     if (!res.ok) throw Error('Image download returned HTTP ' + res.status);
-    const arr = await res.arrayBuffer();
-    if (arr.byteLength > 25 * 1024 * 1024) throw Error('Image exceeds 25 MB limit.');
+    const buffer = await readBoundedBuffer(res, MAX_IMAGE_BYTES);
     const mime = (res.headers.get('content-type') || 'image/png').split(';')[0].trim().toLowerCase();
     const pathname = new URL(url).pathname;
     const base = path.basename(pathname) || 'image' + (EXT_BY_MIME[mime] || '.png');
-    return { buffer: Buffer.from(arr), mime, name: base };
+    return { buffer, mime, name: base };
   }
   throw Error('Unsupported image URL.');
 }

@@ -349,6 +349,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     });
     res.end(value === undefined ? '' : JSON.stringify(value));
   }
+  let boundPort = 0;
   const server = http.createServer(async (req, res) => {
     const startedAt = Date.now();
     let logDetail = '';
@@ -372,25 +373,27 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       });
       return origSend(res, status, value, opts);
     };
-    const host = '127.0.0.1:' + server.address().port;
-    if (req.headers.host !== host && req.headers.host !== 'localhost:' + server.address().port)
-      return reply(403, { error: 'Local host required.' });
-    const clipper = 'chrome-extension://colincjclklafjgahhbadgllhhphddog';
-    if (
-      req.headers.origin &&
-      !['http://' + host, 'http://localhost:' + server.address().port, clipper].includes(req.headers.origin)
-    )
-      return reply(403, { error: 'Origin refused.' });
-    if (req.headers.origin === clipper) {
-      res.setHeader('access-control-allow-origin', clipper);
-      res.setHeader('vary', 'Origin');
-      res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
-      res.setHeader('access-control-allow-headers', 'Authorization, Content-Type');
-      if (req.method === 'OPTIONS') return reply(204);
-    }
-    if (!timingSafeEqual(tokenize(req.headers.authorization || ''), expected))
-      return reply(401, { error: 'Bearer token required.' });
     try {
+      const activePort = server.address()?.port || boundPort;
+      if (!activePort) return reply(503, { error: 'Server shutting down.' });
+      const host = '127.0.0.1:' + activePort;
+      if (req.headers.host !== host && req.headers.host !== 'localhost:' + activePort)
+        return reply(403, { error: 'Local host required.' });
+      const clipper = 'chrome-extension://colincjclklafjgahhbadgllhhphddog';
+      if (
+        req.headers.origin &&
+        !['http://' + host, 'http://localhost:' + activePort, clipper].includes(req.headers.origin)
+      )
+        return reply(403, { error: 'Origin refused.' });
+      if (req.headers.origin === clipper) {
+        res.setHeader('access-control-allow-origin', clipper);
+        res.setHeader('vary', 'Origin');
+        res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+        res.setHeader('access-control-allow-headers', 'Authorization, Content-Type');
+        if (req.method === 'OPTIONS') return reply(204);
+      }
+      if (!timingSafeEqual(tokenize(req.headers.authorization || ''), expected))
+        return reply(401, { error: 'Bearer token required.' });
       const url = new URL(req.url, 'http://' + host);
       if (url.pathname === '/mcp') {
         currentSessions();
@@ -400,7 +403,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
           return reply(404, { error: 'MCP session expired. Reinitialize the connection.' });
         if (req.method === 'DELETE' && session) {
           sessions.delete(sessionId);
-          onChange({ type: 'settings' });
+          if (session.client !== 't-note-self-test') onChange({ type: 'settings' });
           return reply(200, {}, 'session:delete');
         }
         if (req.method !== 'POST') {
@@ -428,8 +431,11 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
           const client = String(msg.params?.clientInfo?.name || 'MCP client').slice(0, 80),
             key = randomUUID();
           sessions.set(key, { client, lastSeen: Date.now() });
+          while (sessions.size > 64) {
+            sessions.delete(sessions.keys().next().value);
+          }
           res.setHeader('mcp-session-id', key);
-          onChange({ type: 'settings' });
+          if (client !== 't-note-self-test') onChange({ type: 'settings' });
           const supported = ['2025-11-25', '2025-06-18', '2025-03-26'];
           result = {
             protocolVersion: supported.includes(msg.params?.protocolVersion)
@@ -524,8 +530,9 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {
       server.removeListener('error', reject);
+      boundPort = server.address().port;
       resolve({
-        port: server.address().port,
+        port: boundPort,
         sessions: currentSessions,
         logs: () => requestLogs.slice(),
         clearLogs: () => {
