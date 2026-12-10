@@ -1,8 +1,11 @@
 import { ensureLanguage, hljs, onHljsReady } from '../../lib/hljs';
-import { RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
+import { Compartment, Facet, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { cssImageDimension, parseFenceMeta, parseImageSize } from '../../lib/markdown-helpers';
+
+export const hostFacet = Facet.define({ combine: (values) => values[0] });
+export const hostCompartment = new Compartment();
 
 const IMAGE_LINE_RE = /!\[((?:\\.|[^\]\n])*)\]\(\s*(?:<([^>\n]+)>|([^\s)\n]+))(?:\s+[^)\n]*)?\)/g;
 
@@ -118,13 +121,12 @@ export const fencedCodeHighlightPlugin = ViewPlugin.fromClass(
 );
 
 class InlineImageWidget extends WidgetType {
-  constructor(src, alt, width, height, api) {
+  constructor(src, alt, width, height) {
     super();
     this.src = src;
     this.alt = alt;
     this.width = width;
     this.height = height;
-    this.api = api;
   }
   eq(other) {
     return (
@@ -134,7 +136,7 @@ class InlineImageWidget extends WidgetType {
       other.height === this.height
     );
   }
-  toDOM() {
+  toDOM(view) {
     const wrap = document.createElement('div');
     wrap.className = 'ed-inline-img-wrap';
     const img = document.createElement('img');
@@ -149,7 +151,7 @@ class InlineImageWidget extends WidgetType {
     img.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.api?.current?.openMedia?.({ src: img.currentSrc || this.src, alt: this.alt });
+      view.state.facet(hostFacet)?.current?.openMedia?.({ src: img.currentSrc || this.src, alt: this.alt });
     });
     img.addEventListener('error', () => {
       wrap.classList.add('broken');
@@ -162,10 +164,10 @@ class InlineImageWidget extends WidgetType {
   }
 }
 
-function buildInlineImageDecorations(state, api) {
+function buildInlineImageDecorations(state) {
   const builder = new RangeSetBuilder();
   const doc = state.doc;
-  const assetUrl = api?.current?.assetUrl;
+  const assetUrl = state.facet(hostFacet)?.current?.assetUrl;
   let inFence = false;
   let fenceChar = '';
   let fenceLen = 0;
@@ -199,7 +201,7 @@ function buildInlineImageDecorations(state, api) {
         line.to,
         line.to,
         Decoration.widget({
-          widget: new InlineImageWidget(resolved, alt, width, height, api),
+          widget: new InlineImageWidget(resolved, alt, width, height),
           block: true,
           side: 1,
         }),
@@ -209,14 +211,14 @@ function buildInlineImageDecorations(state, api) {
   return builder.finish();
 }
 
-export function inlineImageWidgetsExtension(api) {
+export function inlineImageWidgetsExtension() {
   return StateField.define({
     create(state) {
-      return buildInlineImageDecorations(state, api);
+      return buildInlineImageDecorations(state);
     },
     update(value, tr) {
       if (!tr.docChanged) return value;
-      return buildInlineImageDecorations(tr.state, api);
+      return buildInlineImageDecorations(tr.state);
     },
     provide: (field) => EditorView.decorations.from(field),
   });

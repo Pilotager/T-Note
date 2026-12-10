@@ -36,7 +36,12 @@ import {
   codeblockDecorationsPlugin,
   slashLinePlaceholderPlugin,
 } from './cm-codeblock';
-import { fencedCodeHighlightPlugin, inlineImageWidgetsExtension } from './cm-extensions';
+import {
+  fencedCodeHighlightPlugin,
+  hostCompartment,
+  hostFacet,
+  inlineImageWidgetsExtension,
+} from './cm-extensions';
 import {
   alertCompletion,
   emojiCompletion,
@@ -310,10 +315,10 @@ export function displayExtensions(prefs = {}, api) {
       'aria-multiline': 'true',
     }),
     prefs.scrollPastEnd !== false ? scrollPastEnd() : [],
-    prefs.inlineImageWidgets !== false ? inlineImageWidgetsExtension(api) : [],
+    prefs.inlineImageWidgets !== false ? inlineImageWidgetsExtension() : [],
     prefs.showInvisibleChars === true ? highlightWhitespace() : [],
     prefs.highlightTrailingWhitespace === true ? highlightTrailingWhitespace() : [],
-    prefs.vimMode ? vimExtensions(api) : [],
+    prefs.vimMode ? vimExtensions() : [],
     prefs.wrapLines !== false ? EditorView.lineWrapping : [],
     prefs.wrapLines !== false && prefs.unwrapAtCursor === true ? unwrapAtCursorPlugin : [],
     prefs.showLineNumbers === true
@@ -329,29 +334,31 @@ function wikiEnd(v, to) {
 }
 export function createExtensions(api) {
   const complete = (context) => {
+    const hostApi = context.state.facet(hostFacet);
+    if (!hostApi?.current) return null;
     const wiki = context.matchBefore(/\[\[[^\]\n]*$/);
     if (wiki) {
       const q = wiki.text.slice(2).toLowerCase();
-      const options = api.current.notes
+      const options = hostApi.current.notes
         .filter(
           (n) =>
             !n.trashed &&
-            n.id !== api.current.note?.id &&
+            n.id !== hostApi.current.note?.id &&
             (n.title || tr('Untitled')).toLowerCase().includes(q),
         )
         .slice(0, 100)
         .map((n) => ({
           label: n.title || tr('Untitled'),
-          detail: api.current.books.find((b) => b.id === n.bookId)?.name,
+          detail: hostApi.current.books.find((b) => b.id === n.bookId)?.name,
           type: 'reference',
           info: n.body
             ? () => {
                 const wrap = document.createElement('div');
                 wrap.className = 'cm-note-link-preview ed-preview';
                 const excerpt = n.body.length > 2400 ? n.body.slice(0, 2400) + '\n\n…' : n.body;
-                wrap.innerHTML = parseNote(excerpt, api.current.assetUrl, {
-                  notes: api.current.notes,
-                  tags: api.current.tags,
+                wrap.innerHTML = parseNote(excerpt, hostApi.current.assetUrl, {
+                  notes: hostApi.current.notes,
+                  tags: hostApi.current.tags,
                 }).html;
                 return wrap;
               }
@@ -365,12 +372,13 @@ export function createExtensions(api) {
       const title = wiki.text.slice(2).trim();
       if (
         title &&
-        !api.current.notes.some((n) => !n.trashed && (n.title || '').toLowerCase() === title.toLowerCase())
+        !hostApi.current.notes.some((n) => !n.trashed && (n.title || '').toLowerCase() === title.toLowerCase())
       ) {
         options.push({
           label: tr('Create “{name}”', { name: title }),
           type: 'keyword',
-          apply: (v, _, from, to) => api.current.createLinkedNote(v, from - 2, wikiEnd(v, to), title),
+          apply: (v, _, from, to) =>
+            v.state.facet(hostFacet)?.current?.createLinkedNote(v, from - 2, wikiEnd(v, to), title),
         });
       }
       return { from: wiki.from + 2, options, filter: false };
@@ -411,6 +419,7 @@ export function createExtensions(api) {
     return null;
   };
   return [
+    hostCompartment.of(hostFacet.of(api)),
     languageSettings.of(languageExtensions(api.current.readonly)),
     suggestionField,
     ...editingKeyExtensions,
@@ -459,14 +468,17 @@ export function createExtensions(api) {
       indentWithTab,
     ]),
     EditorView.updateListener.of((update) => {
-      if (update.docChanged && !api.current.applyingExternal)
-        api.current.onEdit({ body: update.state.doc.toString() });
+      const hostApi = update.state.facet(hostFacet);
+      if (!hostApi?.current) return;
+      if (update.docChanged && !hostApi.current.applyingExternal)
+        hostApi.current.onEdit({ body: update.state.doc.toString() });
       if (update.selectionSet || update.docChanged || update.focusChanged)
-        api.current.selectionChanged(update.view);
+        hostApi.current.selectionChanged(update.view);
     }),
     EditorView.domEventHandlers({
       mousedown: (e, v) => {
-        if (!e.metaKey || e.button !== 0) return false;
+        const hostApi = v.state.facet(hostFacet);
+        if (!hostApi?.current || !e.metaKey || e.button !== 0) return false;
         const at = v.posAtCoords({ x: e.clientX, y: e.clientY });
         if (at === null) return false;
         const line = v.state.doc.lineAt(at),
@@ -480,7 +492,7 @@ export function createExtensions(api) {
               /^https?:/i.test(link)
             ) {
               e.preventDefault();
-              api.current.followLink(link);
+              hostApi.current.followLink(link);
               return true;
             }
           }
@@ -488,18 +500,19 @@ export function createExtensions(api) {
         return false;
       },
       paste: (e, v) => {
-        if (v.state.readOnly) return false;
+        const hostApi = v.state.facet(hostFacet);
+        if (!hostApi?.current || v.state.readOnly) return false;
         const files = Array.from(e.clipboardData?.files || []).filter((f) => f.type.startsWith('image/'));
         if (files.length) {
-          api.current.insertFiles(files, v);
+          hostApi.current.insertFiles(files, v);
           e.preventDefault();
           return true;
         }
         const text = e.clipboardData?.getData('text/plain') || '',
           trimmed = text.trim(),
           sel = v.state.selection.main;
-        if (api.current.plainPasteNext) {
-          api.current.plainPasteNext = false;
+        if (hostApi.current.plainPasteNext) {
+          hostApi.current.plainPasteNext = false;
           v.dispatch(v.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true });
           e.preventDefault();
           return true;
@@ -507,11 +520,11 @@ export function createExtensions(api) {
         if (sel.empty && /^https?:\/\/[^\s<>]+$/i.test(trimmed)) {
           e.preventDefault();
           v.dispatch(v.state.replaceSelection(trimmed));
-          api.current.offerPastedLink({
+          hostApi.current.offerPastedLink({
             url: trimmed,
             from: sel.from,
             to: sel.from + trimmed.length,
-            id: api.current.note.id,
+            id: hostApi.current.note.id,
           });
           return true;
         }
@@ -539,7 +552,7 @@ export function createExtensions(api) {
             }
           }
           if (!inCode) {
-            const converted = convertHtmlToMarkdown(html, api.current.prefs?.bulletListMarker || '-');
+            const converted = convertHtmlToMarkdown(html, hostApi.current.prefs?.bulletListMarker || '-');
             if (converted) {
               v.dispatch(v.state.replaceSelection(converted), { userEvent: 'input.paste', scrollIntoView: true });
               e.preventDefault();
@@ -550,13 +563,14 @@ export function createExtensions(api) {
         return false;
       },
       drop: (e, v) => {
-        if (v.state.readOnly) return false;
+        const hostApi = v.state.facet(hostFacet);
+        if (!hostApi?.current || v.state.readOnly) return false;
         const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith('image/'));
         if (!files.length) return false;
         e.preventDefault();
         const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos != null) v.dispatch({ selection: { anchor: pos } });
-        api.current.insertFiles(files, v);
+        hostApi.current.insertFiles(files, v);
         return true;
       },
     }),

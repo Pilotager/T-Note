@@ -1,12 +1,12 @@
-import { Facet, Prec } from '@codemirror/state';
+import { Prec } from '@codemirror/state';
 import { EditorView, GutterMarker, ViewPlugin, gutter } from '@codemirror/view';
 import { moveCompletionSelection } from '@codemirror/autocomplete';
 import { Vim, getCM, vim } from '@replit/codemirror-vim';
 import { fold } from '../../lib/bridge';
+import { hostFacet } from './cm-extensions';
 import '../../styles/vim.css';
 
-const host = Facet.define({ combine: (values) => values[0] });
-const runHost = (cm, name, args) => cm.cm6.state.facet(host)?.current.onAction?.(name, args);
+const runHost = (cm, name, args) => cm.cm6.state.facet(hostFacet)?.current.onAction?.(name, args);
 const nextCompletion = moveCompletionSelection(true);
 const prevCompletion = moveCompletionSelection(false);
 
@@ -21,7 +21,7 @@ Vim.defineEx('cmd', 'cmd', (cm, params) => {
 });
 Vim.defineAction('t-note-next-completion', (cm) => nextCompletion(cm.cm6));
 Vim.defineAction('t-note-prev-completion', (cm) => prevCompletion(cm.cm6));
-Vim.defineAction('t-note-inline-code', (cm) => cm.cm6.state.facet(host)?.current.command('code'));
+Vim.defineAction('t-note-inline-code', (cm) => cm.cm6.state.facet(hostFacet)?.current.command('code'));
 Vim.mapCommand('<C-n>', 'action', 't-note-next-completion', {}, { context: 'insert' });
 Vim.mapCommand('<C-p>', 'action', 't-note-prev-completion', {}, { context: 'insert' });
 Vim.mapCommand('`', 'action', 't-note-inline-code', {}, { context: 'visual' });
@@ -76,7 +76,6 @@ const bindings = ViewPlugin.fromClass(
   class {
     constructor(view) {
       this.view = view;
-      this.api = view.state.facet(host);
       this.cm = getCM(view);
       const old = Vim.getRegisterController();
       Vim.resetVimGlobalState_();
@@ -108,7 +107,7 @@ const bindings = ViewPlugin.fromClass(
           self.pushing = false;
         }
         if (!name && self.clipboardEnabled()) {
-          fold.system('copy', { text }).catch((e) => self.api.current.vimMessage?.(e.message));
+          fold.system('copy', { text }).catch((e) => self.getApi()?.current?.vimMessage?.(e.message));
         }
       };
       this.setMode = ({ mode, subMode }) => {
@@ -121,13 +120,18 @@ const bindings = ViewPlugin.fromClass(
       };
       this.setMode({ mode: this.cm.state.vim?.mode || 'normal' });
       this.cm.on('vim-mode-change', this.setMode);
-      applyMappings(this.api.current.prefs.vimMappings, this.api.current.vimMessage);
+      const api = this.getApi();
+      applyMappings(api?.current?.prefs?.vimMappings, api?.current?.vimMessage);
+    }
+    getApi() {
+      return this.view.state.facet(hostFacet);
     }
     clipboardEnabled() {
-      return this.api.current.prefs.vimUseSystemClipboard !== false && fold.hasClipboardReader();
+      return this.getApi()?.current?.prefs?.vimUseSystemClipboard !== false && fold.hasClipboardReader();
     }
     update() {
-      applyMappings(this.api.current.prefs.vimMappings, this.api.current.vimMessage);
+      const api = this.getApi();
+      applyMappings(api?.current?.prefs?.vimMappings, api?.current?.vimMessage);
     }
     destroy() {
       this.registers.pushText = this.push;
@@ -144,8 +148,8 @@ const vimModeAttributes = EditorView.editorAttributes.of((view) => ({
   class: 'vim-mode-' + (view.dom.dataset.vimMode || 'normal'),
 }));
 
-export function vimExtensions(api) {
-  return [host.of(api), Prec.highest(vim()), bindings, vimModeAttributes];
+export function vimExtensions() {
+  return [Prec.highest(vim()), bindings, vimModeAttributes];
 }
 
 class Distance extends GutterMarker {

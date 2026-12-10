@@ -11,7 +11,7 @@ import { headingSlug, onMarkdownEnhance, parseNote, parseNoteLink } from '../../
 import { updateImageSizeInAlt } from '../../lib/markdown-helpers';
 import { useControlKeys } from '../../components/ControlKeys';
 import { FloatingViewActions } from '../../components/MotionSurfaces';
-import { imageAtCursor, linkAtCursor } from './cm-extensions';
+import { hostCompartment, hostFacet, imageAtCursor, linkAtCursor } from './cm-extensions';
 import {
   acceptSuggestion,
   applyFormatting,
@@ -1137,20 +1137,22 @@ export default function Editor({
     const key = sessionKey + (readonly ? ':readonly' : '');
     const saved = savedEditors.get(key);
     const body = note.body;
-    const state =
-      saved?.state?.doc.toString() === body
-        ? saved.state
-        : EditorState.create({
-            doc: body,
-            extensions: [
-              createExtensions(api),
-              EditorState.readOnly.of(readonly),
-              EditorView.editable.of(!readonly),
-            ],
-          });
+    const reused = saved?.state?.doc.toString() === body;
+    const state = reused
+      ? saved.state
+      : EditorState.create({
+          doc: body,
+          extensions: [
+            createExtensions(api),
+            EditorState.readOnly.of(readonly),
+            EditorView.editable.of(!readonly),
+          ],
+        });
     const v = new EditorView({ state, parent: host.current });
     viewRef.current = v;
-    if (saved && saved.state !== state) {
+    if (reused) {
+      v.dispatch({ effects: hostCompartment.reconfigure(hostFacet.of(api)) });
+    } else if (saved) {
       const p = Math.min(saved.state.selection.main.head, body.length);
       v.dispatch({ selection: { anchor: p } });
     }
@@ -1164,6 +1166,7 @@ export default function Editor({
       closeTransientVimPanel(v);
       savedEditors.delete(key);
       savedEditors.set(key, {
+        noteId: note.id,
         state: v.state,
         scroll: v.scrollDOM.scrollTop,
         preview: preview.current?.scrollTop || 0,
@@ -1173,6 +1176,15 @@ export default function Editor({
       v.destroy();
     };
   }, [sessionKey, readonly, bodyLoaded]);
+
+  useEffect(() => {
+    if (!savedEditors.size || !notes.length) return;
+    const liveIds = new Set(notes.map((n) => n.id));
+    if (currentId) liveIds.add(currentId);
+    for (const [k, entry] of savedEditors.entries()) {
+      if (entry.noteId && !liveIds.has(entry.noteId)) savedEditors.delete(k);
+    }
+  }, [notes.length, currentId]);
 
   useLayoutEffect(() => {
     const v = viewRef.current;
