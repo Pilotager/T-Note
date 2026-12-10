@@ -14,6 +14,7 @@ export const commandCatalog = [
   ['togglePreview', 'Toggle Preview', '⌘ E'],
   ['toggleSplit', 'Toggle Side by Side', '⌘ P'],
   ['outline', 'Show Table of Contents'],
+  ['inspector', 'Toggle Inspector', '⌘ ⇧ I'],
   ['duplicate', 'Duplicate Note', '⌘ D'],
   ['pin', 'Pin or Unpin Note'],
   ['move', 'Move to Notebook…'],

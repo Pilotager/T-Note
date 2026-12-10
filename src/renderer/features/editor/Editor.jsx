@@ -29,6 +29,7 @@ import {
 } from './commands';
 import { decoded, statuses } from './constants';
 import { EditorHeader } from './EditorHeader';
+import { EditorInspector } from './EditorInspector';
 import { EditorDialogs, EditorMenus } from './EditorOverlays';
 import { Button } from './EditorPrimitives';
 import { runEditorKeyCommand } from './keymap';
@@ -119,6 +120,25 @@ const Editor = React.memo(function Editor({
   const [context, setContext] = useState(null);
   const [pasted, setPasted] = useState(null);
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
+  const [inspectorOpen, setInspectorOpen] = useState(() => {
+    try {
+      return localStorage.getItem('t-note-inspector') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [activeLine, setActiveLine] = useState(1);
+  const inspectorOpenRef = useRef(inspectorOpen);
+  inspectorOpenRef.current = inspectorOpen;
+  const toggleInspector = () => {
+    setInspectorOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('t-note-inspector', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
 
   const host = useRef(null);
   const pane = useRef(null);
@@ -309,6 +329,10 @@ const Editor = React.memo(function Editor({
     selectionTick.current = requestAnimationFrame(() => {
       if (v !== viewRef.current) return;
       const sel = v.state.selection.main;
+      if (inspectorOpenRef.current) {
+        const lineNum = v.state.doc.lineAt(sel.head).number;
+        setActiveLine((prev) => (prev === lineNum ? prev : lineNum));
+      }
       const rect = pane.current?.getBoundingClientRect();
       if (!v.hasFocus || api.current.mode === 'preview' || !rect) {
         setSelectionTools(null);
@@ -729,6 +753,9 @@ const Editor = React.memo(function Editor({
         break;
       case 'backlinks':
         togglePanel('backlinks');
+        break;
+      case 'inspector':
+        toggleInspector();
         break;
       case 'focus-title':
         titleInput.current?.focus();
@@ -1168,6 +1195,11 @@ const Editor = React.memo(function Editor({
   useEffect(() => {
     const listener = (e) => {
       if (e.isComposing || !api.current.note || e.defaultPrevented) return;
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        toggleInspector();
+        return;
+      }
       if (e.key === 'Escape') {
         setPanel('');
         setMedia(null);
@@ -1177,6 +1209,33 @@ const Editor = React.memo(function Editor({
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
   }, []);
+
+  useEffect(() => {
+    if (!inspectorOpen) return;
+    const v = viewRef.current;
+    if (v && mode !== 'preview') {
+      const lineNum = v.state.doc.lineAt(v.state.selection.main.head).number;
+      setActiveLine((prev) => (prev === lineNum ? prev : lineNum));
+    }
+    if (mode === 'edit') return;
+    const p = preview.current;
+    if (!p) return;
+    let raf = 0;
+    const updateFromPreview = () => {
+      raf = 0;
+      const line = Math.max(1, Math.floor(getPreviewTopLine(p)));
+      setActiveLine((prev) => (prev === line ? prev : line));
+    };
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(updateFromPreview);
+    };
+    p.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      p.removeEventListener('scroll', onScroll);
+    };
+  }, [inspectorOpen, mode, sessionKey]);
 
   useEffect(() => {
     if (!panel) return;
@@ -1625,6 +1684,8 @@ const Editor = React.memo(function Editor({
         command={command}
         canBack={canBack}
         canForward={canForward}
+        inspectorOpen={inspectorOpen}
+        onToggleInspector={toggleInspector}
       />
       <EditorMenus
         note={note}
@@ -1720,6 +1781,18 @@ const Editor = React.memo(function Editor({
             {prefs.scrollPastEnd !== false && <div className="ed-preview-scroll-past-end" aria-hidden="true" />}
           </div>
         </div>
+        {inspectorOpen && (
+          <EditorInspector
+            note={note}
+            body={deferredBody}
+            notes={notes}
+            backlinks={backlinks}
+            activeLine={activeLine}
+            openNote={openNote}
+            goTo={goTo}
+            onClose={toggleInspector}
+          />
+        )}
       </div>
       <input
         hidden

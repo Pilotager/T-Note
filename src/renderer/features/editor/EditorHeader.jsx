@@ -13,6 +13,7 @@ import {
   Hash,
   Maximize2,
   Minimize2,
+  PanelRight,
   Pencil,
   Pin,
 } from 'lucide-react';
@@ -145,6 +146,8 @@ export function EditorHeader({
   command,
   canBack = true,
   canForward = true,
+  inspectorOpen = false,
+  onToggleInspector,
 }) {
   const [composingTitle, setComposingTitle] = useState(null);
   const titleComposingRef = useRef(false);
@@ -198,6 +201,16 @@ export function EditorHeader({
             onClick={() => command('outline')}
           >
             <Hash />
+          </button>
+          <button
+            type="button"
+            className={'ed-button' + (inspectorOpen ? ' active' : '')}
+            title={tr('Toggle Inspector (⌘⇧I)')}
+            aria-label={tr('Toggle Inspector')}
+            aria-pressed={inspectorOpen}
+            onClick={() => onToggleInspector?.()}
+          >
+            <PanelRight />
           </button>
           <button
             type="button"

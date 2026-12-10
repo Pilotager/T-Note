@@ -216,6 +216,8 @@ export async function runWorkspaceAction(name, p, ctx) {
       return dispatchEditorEvent('paste-plain');
     case 'extractSelection':
       return dispatchEditorEvent('extract-selection');
+    case 'inspector':
+      return dispatchEditorEvent('inspector');
     case 'open':
       return reveal(p.id, p.anchor);
     case 'back':

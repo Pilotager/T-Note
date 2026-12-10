@@ -135,3 +135,41 @@ test('codeblock helpers detect balanced fences, strip fences on copy, and expose
   assert.ok(catalog.some((e) => e.token === 'typescript' && e.display === 'TypeScript'));
   assert.ok(catalog.some((e) => e.token === 'mermaid' && e.display === 'Mermaid'));
 });
+
+test('inspector helpers compute CJK-aware stats, outgoing links, backlink context, and active heading', async () => {
+  const {
+    computeDocumentStats,
+    extractOutgoingNoteIds,
+    extractBacklinkContext,
+    activeHeadingLine,
+  } = await loadEsm('../../src/renderer/features/editor/inspector-helpers.js');
+
+  const body = [
+    '# Intro 介绍',
+    'Hello world 你好世界',
+    '- [x] Done task',
+    '- [ ] Open task',
+    'See [Alpha](t-note://note/alpha1) and [Beta](t-note://note/beta2) and [Self](t-note://note/self0).',
+  ].join('\n');
+
+  const stats = computeDocumentStats(body);
+  assert.equal(stats.tasks.total, 2);
+  assert.equal(stats.tasks.checked, 1);
+  assert.ok(stats.words >= 12);
+  assert.equal(stats.readMinutes, 1);
+
+  assert.deepEqual(extractOutgoingNoteIds(body, 'self0'), ['alpha1', 'beta2']);
+  assert.equal(
+    extractBacklinkContext('- Referencing [Target Note](t-note://note/target9) for rollout details', 'target9'),
+    'Referencing Target Note for rollout details',
+  );
+
+  const headings = [
+    { line: 1, level: 1, label: 'Top' },
+    { line: 12, level: 2, label: 'Middle' },
+    { line: 30, level: 2, label: 'Bottom' },
+  ];
+  assert.equal(activeHeadingLine(headings, 1), 1);
+  assert.equal(activeHeadingLine(headings, 18), 12);
+  assert.equal(activeHeadingLine(headings, 45), 30);
+});

@@ -546,6 +546,17 @@
     padding: 6px 20px 36px;
   }
 
+  .fold-editor .ed-inspector {
+    background-color: var(--glass-list-bg);
+    border-left-color: var(--glass-divider);
+  }
+
+  .fold-editor .ed-stat-tile,
+  .fold-editor .ed-inspector-link {
+    background-color: var(--glass-editor-bg);
+    border-color: var(--glass-hairline);
+  }
+
   /* ---- Native Preferences window (System Settings / Raycast style) ---- */
   .fp-native .fp-window {
     --fp-nav-w: 164px;

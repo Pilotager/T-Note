@@ -24,6 +24,7 @@ export const shellActions = {
   'view:toggle-preview': 'togglePreview',
   'view:toggle-side-by-side': 'toggleSplit',
   'view:toggle-sidebar': 'sidebar',
+  'view:toggle-inspector': 'inspector',
   'view:toggle-distraction-free': 'focus',
   'core:find-global': 'globalSearch',
   'core:find': 'currentSearch',
