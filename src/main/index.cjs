@@ -82,6 +82,7 @@ const keymapManager = createKeymapManager({
   getLibrary: () => lib,
   getOwnerWindow: () => windowManager.owner(),
   createWindow: (name, payload) => windowManager.createWindow(name, payload),
+  openQuickCapture: () => windowManager.openQuickCapture(),
 });
 
 const trayManager = createTrayManager({

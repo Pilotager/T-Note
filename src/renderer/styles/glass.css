@@ -557,6 +557,25 @@
     border-color: var(--glass-hairline);
   }
 
+  .editor-tabs {
+    background-color: var(--glass-list-bg);
+    border-bottom-color: var(--glass-divider);
+  }
+
+  .editor-tab.active {
+    background-color: var(--glass-editor-bg);
+    border-color: var(--glass-hairline);
+  }
+
+  .quick-capture {
+    background-color: var(--glass-editor-bg);
+  }
+
+  .qc-footer {
+    background-color: var(--glass-list-bg);
+    border-top-color: var(--glass-divider);
+  }
+
   /* ---- Native Preferences window (System Settings / Raycast style) ---- */
   .fp-native .fp-window {
     --fp-nav-w: 164px;

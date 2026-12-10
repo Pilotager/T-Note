@@ -24,6 +24,7 @@ function createWindowManager({
   const headless = process.env.T_NOTE_HEADLESS === '1';
   const windowStatePath = userDir ? path.join(userDir, 'window-state.json') : null;
   let preferencesWindow = null;
+  let quickCaptureWindow = null;
   let openedURL = null;
   let windowTheme;
   let contentProtection = false;
@@ -135,6 +136,9 @@ function createWindowManager({
     if (preferencesWindow && !preferencesWindow.isDestroyed()) {
       preferencesWindow.setContentProtection(contentProtection);
     }
+    if (quickCaptureWindow && !quickCaptureWindow.isDestroyed()) {
+      quickCaptureWindow.setContentProtection(contentProtection);
+    }
   }
 
   function setRunInBackground(enabled) {
@@ -227,6 +231,59 @@ function createWindowManager({
 
   function closePreferencesFor(sender) {
     if (BrowserWindow.fromWebContents(sender) === preferencesWindow) preferencesWindow?.close();
+  }
+
+  function openQuickCapture() {
+    if (quickCaptureWindow && !quickCaptureWindow.isDestroyed()) {
+      present(quickCaptureWindow, true);
+      return quickCaptureWindow;
+    }
+    const width = 560;
+    const height = 360;
+    let position = {};
+    try {
+      if (screen) {
+        const point = screen.getCursorScreenPoint();
+        const area = screen.getDisplayNearestPoint(point).workArea;
+        position = {
+          x: Math.round(area.x + (area.width - width) / 2),
+          y: Math.round(area.y + Math.max(48, (area.height - height) * 0.24)),
+        };
+      }
+    } catch {}
+    const w = new BrowserWindow({
+      width,
+      height,
+      minWidth: 420,
+      minHeight: 260,
+      ...position,
+      show: false,
+      paintWhenInitiallyHidden: true,
+      alwaysOnTop: true,
+      maximizable: false,
+      minimizable: false,
+      fullscreenable: false,
+      title: tr('Quick Capture'),
+      vibrancy: 'hud',
+      visualEffectState: 'active',
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 12, y: 12 },
+      webPreferences: sharedWebPreferences(),
+    });
+    quickCaptureWindow = w;
+    if (contentProtection) w.setContentProtection(true);
+    w.on('closed', () => {
+      quickCaptureWindow = null;
+    });
+    w.once('ready-to-show', () => present(w, true));
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e) => e.preventDefault());
+    w.loadURL(PAGE_URL + '#quick-capture');
+    return w;
+  }
+
+  function closeQuickCaptureFor(sender) {
+    if (BrowserWindow.fromWebContents(sender) === quickCaptureWindow) quickCaptureWindow?.close();
   }
 
   function routeNote(href, targetWindow) {
@@ -457,6 +514,8 @@ function createWindowManager({
     clipperFolder,
     openPreferences,
     closePreferencesFor,
+    openQuickCapture,
+    closeQuickCaptureFor,
     routeNote,
     consumeInitialAction,
     createWindow,

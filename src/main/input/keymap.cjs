@@ -10,7 +10,15 @@ const GLOBAL_COMMANDS = [
   'application:quick-note',
 ];
 
-function createKeymapManager({ userDir, globalShortcut, shell, getLibrary, getOwnerWindow, createWindow }) {
+function createKeymapManager({
+  userDir,
+  globalShortcut,
+  shell,
+  getLibrary,
+  getOwnerWindow,
+  createWindow,
+  openQuickCapture,
+}) {
   const keymapPath = path.join(userDir, 'keymap.json');
   let userKeymap = {};
   let userKeymapError = '';
@@ -36,7 +44,8 @@ function createKeymapManager({ userDir, globalShortcut, shell, getLibrary, getOw
   function makeHandler(cmd) {
     return () => {
       if (cmd === 'application:quick-note') {
-        createWindow('newNote');
+        if (typeof openQuickCapture === 'function') openQuickCapture();
+        else createWindow('newNote');
         return;
       }
       const w = getOwnerWindow();

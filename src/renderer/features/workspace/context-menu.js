@@ -36,6 +36,7 @@ export function buildContextItems({ menu, db, sort, setSort, runAction }) {
   }
   return [
     [n?.pinned ? 'Unpin' : 'Pin to Top', 'pin'],
+    ['Open in New Tab', 'openInTab'],
     ['Open in New Window', 'newWindow'],
     ['Move to Notebook…', 'move'],
     ['Add Tag…', 'setTags'],

@@ -313,6 +313,12 @@ export const NoteList = React.memo(function NoteList({
           );
         }}
         onClick={(e) => chooseNote(n.id, e)}
+        onAuxClick={(e) => {
+          if (e.button === 1 && !n.isDraft && !n.trashed) {
+            e.preventDefault();
+            action('openInTab', { id: n.id });
+          }
+        }}
         onContextMenu={(e) => {
           if (n.isDraft) {
             e.preventDefault();

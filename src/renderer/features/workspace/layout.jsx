@@ -6,6 +6,8 @@ export const initDB = { notes: [], books: [], tags: [], prefs: {} };
 
 export const commandCatalog = [
   ['newNote', 'New Note', '⌘ N'],
+  ['quickCapture', 'Quick Capture…'],
+  ['pinTab', 'Pin Current Note as Tab', '⌘ T'],
   ['newBook', 'New Notebook…'],
   ['globalSearch', 'Search All Notes…', '⌘ ⌥ ⇧ F'],
   ['filter', 'Filter Current List…'],

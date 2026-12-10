@@ -42,6 +42,9 @@ export async function runWorkspaceAction(name, p, ctx) {
     awaitDraftCommit,
     select,
     reveal,
+    openNoteInTab,
+    togglePinTab,
+    closeTab,
     choose,
     search,
     openNotebook,
@@ -243,6 +246,14 @@ export async function runWorkspaceAction(name, p, ctx) {
       return search(false);
     case 'preferences':
       return fold.system('preferences', { tab: p.tab || 'general' });
+    case 'quickCapture':
+      return fold.system('openQuickCapture');
+    case 'openInTab':
+      return openNoteInTab?.(p.id || id);
+    case 'pinTab':
+      return togglePinTab?.(p.id || id);
+    case 'closeTab':
+      return closeTab?.(p.id || id);
     case 'openClipper':
       return fold.system('openClipper');
     case 'agentActivity':

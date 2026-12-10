@@ -14,6 +14,7 @@ import { MotionSurface, useReducedWorkspaceMotion, workspaceSpring } from '../..
 import Editor from '../editor/Editor';
 import { NoteList, Rail, statuses } from '../navigation';
 import { buildContextItems } from './context-menu';
+import { EditorTabBar } from './EditorTabBar';
 import { initDB, PaneSlot, savedLayout } from './layout';
 import { runWorkspaceAction } from './workspace-actions';
 
@@ -59,6 +60,7 @@ export default function WorkspaceApp() {
   const [pendingAnchor, setPendingAnchor] = useState(null);
   const [liveBody, setLiveBody] = useState(null);
   const [backlinkVersion, setBacklinkVersion] = useState(0);
+  const [openTabs, setOpenTabs] = useState([]);
 
   const menuRef = useRef(null);
   const toastTimer = useRef();
@@ -467,6 +469,85 @@ export default function WorkspaceApp() {
   }, [plugins]);
 
   useEffect(() => () => disposeAllPlugins(), []);
+
+  useEffect(() => {
+    setOpenTabs((prev) => {
+      if (!prev.length) return prev;
+      const liveIds = new Set(db.notes.filter((n) => !n.trashed).map((n) => n.id));
+      const filtered = prev.filter((t) => liveIds.has(t.id));
+      if (filtered.length <= 1 && !filtered[0]?.pinned) return [];
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [db.notes]);
+
+  const openNoteInTab = useCallback((targetId) => {
+    if (!targetId) return;
+    const target = current.current?.db?.notes.find((n) => n.id === targetId && !n.trashed);
+    if (!target) return;
+    setOpenTabs((prev) => {
+      let next = prev;
+      if (!next.length && activeIdRef.current && activeIdRef.current !== targetId) {
+        const cur = current.current?.db?.notes.find((n) => n.id === activeIdRef.current && !n.trashed);
+        if (cur) next = [{ id: cur.id, pinned: false }];
+      }
+      if (next.some((t) => t.id === targetId)) return next;
+      const added = [...next, { id: targetId, pinned: false }];
+      return added.length > 12 ? added.slice(-12) : added;
+    });
+    handlersRef.current.reveal(targetId);
+  }, []);
+
+  const togglePinTab = useCallback((targetId) => {
+    const idToPin = targetId || activeIdRef.current;
+    if (!idToPin) return;
+    const target = current.current?.db?.notes.find((n) => n.id === idToPin && !n.trashed);
+    if (!target) return;
+    setOpenTabs((prev) => {
+      const idx = prev.findIndex((t) => t.id === idToPin);
+      if (idx === -1) {
+        return [...prev, { id: idToPin, pinned: true }];
+      }
+      const next = prev.map((t, i) => (i === idx ? { ...t, pinned: !t.pinned } : t));
+      if (next.length <= 1 && !next[0]?.pinned) return [];
+      return next;
+    });
+  }, []);
+
+  const closeTab = useCallback((targetId) => {
+    const idToClose = targetId || activeIdRef.current;
+    if (!idToClose) return;
+    let nextActive = null;
+    setOpenTabs((prev) => {
+      const idx = prev.findIndex((t) => t.id === idToClose);
+      if (idx === -1) return prev;
+      const next = prev.filter((t) => t.id !== idToClose);
+      if (idToClose === activeIdRef.current && next.length) {
+        nextActive = next[Math.min(idx, next.length - 1)].id;
+      }
+      if (next.length <= 1 && !next[0]?.pinned) return [];
+      return next;
+    });
+    if (nextActive) handlersRef.current.reveal(nextActive);
+  }, []);
+
+  const visibleTabs = useMemo(
+    () => (openTabs.length >= 2 || openTabs.some((t) => t.pinned) ? openTabs : []),
+    [openTabs],
+  );
+
+  useEffect(() => {
+    const onTabKeys = (e) => {
+      if (e.isComposing || e.defaultPrevented) return;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
+        if (activeIdRef.current) {
+          e.preventDefault();
+          togglePinTab(activeIdRef.current);
+        }
+      }
+    };
+    window.addEventListener('keydown', onTabKeys);
+    return () => window.removeEventListener('keydown', onTabKeys);
+  }, [togglePinTab]);
 
   useEffect(() => {
     document.title = (note?.title ? note.title + ' — ' : '') + 'T-Note';
@@ -987,6 +1068,9 @@ export default function WorkspaceApp() {
       awaitDraftCommit: () => draftCommitRef.current?.promise,
       select,
       reveal,
+      openNoteInTab,
+      togglePinTab,
+      closeTab,
       choose,
       search,
       openNotebook,
@@ -1007,8 +1091,12 @@ export default function WorkspaceApp() {
     rows: keyRows,
     prefs: db.prefs,
     modal,
-    dispatch: (cmd, event, target, inputScope) =>
-      dispatchWorkspaceKey(cmd, event, target, inputScope, {
+    dispatch: (cmd, event, target, inputScope) => {
+      if (cmd === 'window:close' && visibleTabs.length > 0 && visibleTabs.some((t) => t.id === id)) {
+        closeTab(id);
+        return true;
+      }
+      return dispatchWorkspaceKey(cmd, event, target, inputScope, {
         action: actions.current,
         activeId: id,
         scopeId: scope,
@@ -1028,7 +1116,8 @@ export default function WorkspaceApp() {
           choose('all');
         },
         notify,
-      }),
+      });
+    },
   };
 
   useEffect(() => installKeyRouter(() => shortcutState.current), []);
@@ -1213,6 +1302,17 @@ export default function WorkspaceApp() {
             layout={reduceMotion ? false : 'position'}
             layoutDependency={paneLayout}
           >
+            {visibleTabs.length > 0 && selected.length <= 1 && !note?.trashed && (
+              <EditorTabBar
+                tabs={visibleTabs}
+                notes={db.notes}
+                activeId={draft ? draft.id : id}
+                onSelect={stableReveal}
+                onClose={closeTab}
+                onTogglePin={togglePinTab}
+                onNewTab={() => stableAction('newNote')}
+              />
+            )}
             {selected.length > 1 || note?.trashed ? (
               <section className="selection-tools">
                 <div className="macbar" />

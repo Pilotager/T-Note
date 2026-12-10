@@ -15,6 +15,7 @@ import './styles/glass.css';
 const WorkspaceApp = lazy(() => import('./features/workspace/WorkspaceApp'));
 const PreferencesWindow = lazy(() => import('./features/preferences/PreferencesWindow'));
 const PrintView = lazy(() => import('./features/print/PrintView'));
+const QuickCapture = lazy(() => import('./features/workspace/QuickCapture'));
 
 function LocalizedWorkspace() {
   useLanguage();
@@ -26,6 +27,8 @@ function LocalizedWorkspace() {
             <PreferencesWindow />
           ) : location.hash.startsWith('#print?') ? (
             <PrintView />
+          ) : location.hash.startsWith('#quick-capture') ? (
+            <QuickCapture />
           ) : (
             <WorkspaceApp />
           )}

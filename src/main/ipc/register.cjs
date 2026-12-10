@@ -213,6 +213,21 @@ function registerIpcHandlers({
       windowManager.closePreferencesFor(e.sender);
       return;
     }
+    if (name === 'openQuickCapture') {
+      windowManager.openQuickCapture();
+      return;
+    }
+    if (name === 'closeQuickCapture') {
+      windowManager.closeQuickCaptureFor(e.sender);
+      return;
+    }
+    if (name === 'openInMain') {
+      const target = windowManager.showOrCreateWindow();
+      if (p.id && target && !target.isDestroyed()) {
+        windowManager.sendAction('open', { id: p.id, anchor: p.anchor });
+      }
+      return;
+    }
     if (name === 'openClipper') return shell.openPath(windowManager.clipperFolder());
     if (name === 'ready') return windowManager.consumeInitialAction(e.sender);
     if (name === 'copy') return clipboard.writeText(String(p.text));

@@ -48,6 +48,10 @@ function createTrayManager({ app, Tray, Menu, nativeImage, tr, windowManager }) 
         click: () => windowManager.showOrCreateWindow(),
       },
       {
+        label: tr('Quick Capture'),
+        click: () => windowManager.openQuickCapture(),
+      },
+      {
         label: tr('New Note'),
         click: () => {
           windowManager.showOrCreateWindow();
