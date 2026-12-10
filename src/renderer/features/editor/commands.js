@@ -132,6 +132,19 @@ export function applyFormatting(view, name, ctx = {}) {
   view.focus();
 }
 
+export function tableStartLineAt(view) {
+  if (!view) return null;
+  const { doc, selection } = view.state;
+  const line = doc.lineAt(selection.main.head);
+  const qualifies = (t) => /^\s*\|.*\|\s*$/.test(t);
+  if (!qualifies(line.text)) return null;
+  let first = line.number;
+  let last = line.number;
+  while (first > 1 && qualifies(doc.line(first - 1).text)) first--;
+  while (last < doc.lines && qualifies(doc.line(last + 1).text)) last++;
+  if (first === last || !/^\s*\|\s*:?-{2,}/.test(doc.line(first + 1).text)) return null;
+  return first;
+}
 export function tableAt(view) {
   if (!view) return null;
   const { doc, selection } = view.state,

@@ -29,7 +29,7 @@ function NavigationGroup({ id, open, children }) {
   );
 }
 
-export function Rail({
+export const Rail = React.memo(function Rail({
   db,
   scope,
   choose,
@@ -69,6 +69,10 @@ export function Rail({
       trashCount: db.notes.filter((n) => n.trashed).length,
     };
   }, [db.books, db.notes, workspace]);
+  const booksLayoutKey = useMemo(
+    () => db.books.map((b) => b.id + ':' + (b.parentId || '')).join('|'),
+    [db.books],
+  );
   const [activityOpen, setActivityOpen] = useState(false);
   const enteredWorkspace = Boolean(workspace);
   const navigationTransition = {
@@ -82,7 +86,7 @@ export function Rail({
     <MotionSurface
       effect="row"
       layout="position"
-      layoutDependency={db.books}
+      layoutDependency={booksLayoutKey}
       key={key}
       className={'navline ' + (scope === key ? 'picked' : '')}
       onContextMenu={ctx ? (e) => context(e, ctx) : undefined}
@@ -350,4 +354,4 @@ export function Rail({
       </button>
     </aside>
   );
-}
+});

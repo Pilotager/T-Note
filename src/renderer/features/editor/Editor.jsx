@@ -25,6 +25,7 @@ import {
   noteMarkdownLink,
   setSuggestion,
   tableAt,
+  tableStartLineAt,
 } from './commands';
 import { decoded, statuses } from './constants';
 import { EditorHeader } from './EditorHeader';
@@ -44,7 +45,19 @@ import '../../styles/editor.css';
 
 const savedEditors = new Map();
 
-export default function Editor({
+function sameTool(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+const Editor = React.memo(function Editor({
   note,
   books = [],
   tags = [],
@@ -62,6 +75,7 @@ export default function Editor({
   prefs = {},
   onPrefs,
   readOnly = false,
+  backlinkVersion = 0,
 }) {
   const [panel, setPanel] = useState('');
   const [tagInput, setTagInput] = useState('');
@@ -94,6 +108,9 @@ export default function Editor({
   const scrollSync = useRef(false);
   const idleNesTimer = useRef(null);
   const pasteTitleSeq = useRef(0);
+  const lastEmittedBodyRef = useRef(null);
+  const initialLangViewRef = useRef(null);
+  const initialDisplayViewRef = useRef(null);
 
   const [mdRevision, setMdRevision] = useState(0);
   useEffect(() => onMarkdownEnhance(() => setMdRevision((n) => n + 1)), []);
@@ -136,7 +153,7 @@ export default function Editor({
     return () => {
       cancelled = true;
     };
-  }, [currentId, note?.isDraft, notes]);
+  }, [currentId, note?.isDraft, backlinkVersion]);
   const chosenTags = (note?.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
   const matchingTags = tags.filter((t) => t.name.toLocaleLowerCase().includes(tagInput.toLocaleLowerCase()));
 
@@ -266,83 +283,87 @@ export default function Editor({
         return;
       }
 
-      const table = !readonly ? tableAt(v) : null;
-      if (table) {
-        const lineFrom = v.state.doc.line(table.first).from;
+      const tableFirst = !readonly ? tableStartLineAt(v) : null;
+      if (tableFirst) {
+        const lineFrom = v.state.doc.line(tableFirst).from;
         const coords = v.coordsAtPos(lineFrom);
         if (coords) {
           const width = Math.min(rect.width - 16, 360);
-          setTableTool({
+          const next = {
             top: Math.max(4, Math.min(rect.height - 40, coords.top - rect.top - 38)),
             left: Math.max(8, Math.min(rect.width - width - 8, coords.left - rect.left)),
-          });
+          };
+          setTableTool((prev) => (sameTool(prev, next) ? prev : next));
         } else {
-          setTableTool(null);
+          setTableTool((prev) => (prev === null ? prev : null));
         }
       } else {
-        setTableTool(null);
+        setTableTool((prev) => (prev === null ? prev : null));
       }
 
       if (!sel.empty) {
-        setLinkTool(null);
-        setImageTool(null);
+        setLinkTool((prev) => (prev === null ? prev : null));
+        setImageTool((prev) => (prev === null ? prev : null));
         if (readonly) {
-          setSelectionTools(null);
+          setSelectionTools((prev) => (prev === null ? prev : null));
           return;
         }
         const start = v.coordsAtPos(sel.from);
         const end = v.coordsAtPos(sel.to);
         if (!start || !end) {
-          setSelectionTools(null);
+          setSelectionTools((prev) => (prev === null ? prev : null));
           return;
         }
         const width = Math.min(rect.width - 16, 300);
-        setSelectionTools({
+        const next = {
           top: Math.max(4, Math.min(rect.height - 40, start.top - rect.top - 42)),
           left: Math.max(
             8,
             Math.min(rect.width - width - 8, (start.left + end.right) / 2 - rect.left - width / 2),
           ),
           width,
-        });
+        };
+        setSelectionTools((prev) => (sameTool(prev, next) ? prev : next));
         return;
       }
 
-      setSelectionTools(null);
+      setSelectionTools((prev) => (prev === null ? prev : null));
 
       const img = !readonly ? imageAtCursor(v.state) : null;
       if (img) {
         const coords = v.coordsAtPos(img.from);
-        setLinkTool(null);
+        setLinkTool((prev) => (prev === null ? prev : null));
         if (coords) {
           const width = Math.min(rect.width - 16, 236);
-          setImageTool({
+          const next = {
             ...img,
             top: Math.max(4, Math.min(rect.height - 40, coords.top - rect.top - 38)),
             left: Math.max(8, Math.min(rect.width - width - 8, coords.left - rect.left)),
-          });
+          };
+          setImageTool((prev) => (sameTool(prev, next) ? prev : next));
         } else {
-          setImageTool(null);
+          setImageTool((prev) => (prev === null ? prev : null));
         }
         return;
       }
-      setImageTool(null);
+      setImageTool((prev) => (prev === null ? prev : null));
 
       const link = linkAtCursor(v.state);
-      if (link && !table) {
+      if (link && !tableFirst) {
         const coords = v.coordsAtPos(link.from);
         if (coords) {
           const width = Math.min(rect.width - 16, 220);
-          setLinkTool({
+          const next = {
             ...link,
             top: Math.max(4, Math.min(rect.height - 40, coords.top - rect.top - 38)),
             left: Math.max(8, Math.min(rect.width - width - 8, coords.left - rect.left)),
-          });
+          };
+          setLinkTool((prev) => (sameTool(prev, next) ? prev : next));
         } else {
-          setLinkTool(null);
+          setLinkTool((prev) => (prev === null ? prev : null));
         }
       } else {
-        setLinkTool(null);
+        setLinkTool((prev) => (prev === null ? prev : null));
       }
     });
   }
@@ -1072,7 +1093,12 @@ export default function Editor({
     tags,
     prefs,
     assetUrl,
-    onEdit,
+    onEdit: (patch) => {
+      if (Object.hasOwn(patch, 'body')) {
+        lastEmittedBodyRef.current = { key: sessionKey, body: patch.body };
+      }
+      onEdit(patch);
+    },
     onAction,
     openMedia: setMedia,
     vimMessage: toast,
@@ -1153,10 +1179,16 @@ export default function Editor({
     const v = new EditorView({ state, parent: host.current });
     viewRef.current = v;
     if (reused) {
+      initialLangViewRef.current = null;
+      initialDisplayViewRef.current = null;
       v.dispatch({ effects: hostCompartment.reconfigure(hostFacet.of(api)) });
-    } else if (saved) {
-      const p = Math.min(saved.state.selection.main.head, body.length);
-      v.dispatch({ selection: { anchor: p } });
+    } else {
+      initialLangViewRef.current = v;
+      initialDisplayViewRef.current = v;
+      if (saved) {
+        const p = Math.min(saved.state.selection.main.head, body.length);
+        v.dispatch({ selection: { anchor: p } });
+      }
     }
     const frame = requestAnimationFrame(() => {
       if (saved) v.scrollDOM.scrollTop = saved.scroll;
@@ -1190,7 +1222,11 @@ export default function Editor({
 
   useLayoutEffect(() => {
     const v = viewRef.current;
-    if (!v || typeof note?.body !== 'string' || v.state.doc.toString() === note.body) return;
+    if (!v || typeof note?.body !== 'string') return;
+    if (lastEmittedBodyRef.current?.key === sessionKey && lastEmittedBodyRef.current.body === note.body) {
+      return;
+    }
+    if (v.state.doc.toString() === note.body) return;
     api.current.applyingExternal = true;
     try {
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: note.body } });
@@ -1202,6 +1238,10 @@ export default function Editor({
   useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    if (initialLangViewRef.current === view) {
+      initialLangViewRef.current = null;
+      return;
+    }
     const field = view.dom.querySelector('.cm-search')?.contains(document.activeElement)
       ? document.activeElement.name
       : null;
@@ -1216,7 +1256,12 @@ export default function Editor({
 
   useLayoutEffect(() => {
     const v = viewRef.current;
-    if (v) v.dispatch({ effects: displaySettings.reconfigure(displayExtensions(prefs, api)) });
+    if (!v) return;
+    if (initialDisplayViewRef.current === v) {
+      initialDisplayViewRef.current = null;
+      return;
+    }
+    v.dispatch({ effects: displaySettings.reconfigure(displayExtensions(prefs, api)) });
   }, [
     sessionKey,
     dark,
@@ -1623,4 +1668,6 @@ export default function Editor({
       />
     </section>
   );
-}
+});
+
+export default Editor;

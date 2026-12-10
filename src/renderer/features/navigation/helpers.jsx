@@ -19,9 +19,31 @@ export function StateIcon({ status, size = 13 }) {
   );
 }
 
+const rtfCache = new Map();
+const dtfCache = new Map();
+
+function getRelativeFormatter(locale) {
+  let fmt = rtfCache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
+    rtfCache.set(locale, fmt);
+  }
+  return fmt;
+}
+
+function getShortDateFormatter(locale) {
+  let fmt = dtfCache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+    dtfCache.set(locale, fmt);
+  }
+  return fmt;
+}
+
 export function formatRelativeTime(when) {
   const minutes = Math.max(0, Math.floor((Date.now() - when) / 60000));
   if (minutes === 0) return tr('just now');
+  const locale = getLocale();
   if (minutes < 10080) {
     const [n, unit] =
       minutes < 60
@@ -29,7 +51,7 @@ export function formatRelativeTime(when) {
         : minutes < 1440
           ? [Math.floor(minutes / 60), 'hour']
           : [Math.floor(minutes / 1440), 'day'];
-    return new Intl.RelativeTimeFormat(getLocale(), { numeric: 'always' }).format(-n, unit);
+    return getRelativeFormatter(locale).format(-n, unit);
   }
-  return new Date(when).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' });
+  return getShortDateFormatter(locale).format(new Date(when));
 }

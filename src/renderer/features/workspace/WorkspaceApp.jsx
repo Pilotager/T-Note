@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ClipboardList } from 'lucide-react';
 import { fold } from '../../lib/bridge';
@@ -21,6 +21,7 @@ import { StatsDialog } from './StatsDialog';
 import { runWorkspaceAction } from './workspace-actions';
 
 const initial = savedLayout();
+const IDENTITY_ASSET_URL = (src) => src;
 
 export default function WorkspaceApp() {
   const [db, setDB] = useState(initDB);
@@ -49,6 +50,8 @@ export default function WorkspaceApp() {
   const [osDark, setOsDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
   const [ftsMatchIds, setFtsMatchIds] = useState(null);
   const [pendingAnchor, setPendingAnchor] = useState(null);
+  const [liveBody, setLiveBody] = useState(null);
+  const [backlinkVersion, setBacklinkVersion] = useState(0);
 
   const toastTimer = useRef();
   const pending = useRef(new Map());
@@ -59,6 +62,7 @@ export default function WorkspaceApp() {
   const pluginTicket = useRef(0);
   const mountedRef = useRef(true);
   const actions = useRef();
+  const handlersRef = useRef({});
   const history = useRef({ ids: [], index: -1 });
   const anchorId = useRef();
   const current = useRef();
@@ -69,12 +73,21 @@ export default function WorkspaceApp() {
   const activeIdRef = useRef(id);
   activeIdRef.current = id;
 
-  const persistedNote = db.notes.find((n) => n.id === id);
-  const note =
-    draft ||
-    (persistedNote && sessionKeys.current.has(persistedNote.id)
-      ? { ...persistedNote, sessionKey: sessionKeys.current.get(persistedNote.id) }
-      : persistedNote);
+  const persistedNote = useMemo(() => db.notes.find((n) => n.id === id), [db.notes, id]);
+  const note = useMemo(() => {
+    if (draft) return draft;
+    if (!persistedNote) return persistedNote;
+    const sk = sessionKeys.current.get(persistedNote.id);
+    const live = liveBody && liveBody.id === persistedNote.id ? liveBody.body : undefined;
+    const pendingPatch = pending.current.get(persistedNote.id)?.patch;
+    if (sk === undefined && live === undefined && !pendingPatch) return persistedNote;
+    return {
+      ...persistedNote,
+      ...pendingPatch,
+      ...(live !== undefined ? { body: live } : {}),
+      ...(sk !== undefined ? { sessionKey: sk } : {}),
+    };
+  }, [draft, persistedNote, liveBody]);
   const theme = db.prefs.theme || 'kanagawa';
   const actualTheme = theme === 'system' ? (osDark ? 'dark' : 'light') : theme;
 
@@ -235,6 +248,7 @@ export default function WorkspaceApp() {
     });
     if (current.current) current.current.db = state;
     setDB(state);
+    setBacklinkVersion((v) => v + 1);
     return state;
   }
 
@@ -283,6 +297,7 @@ export default function WorkspaceApp() {
               : [info.note, ...prev.notes];
             return { ...prev, notes: merged };
           });
+          if (info.note.id !== activeIdRef.current) setBacklinkVersion((v) => v + 1);
         } else if (info?.type === 'prefs' && info.key) {
           setDB((prev) => ({ ...prev, prefs: { ...prev.prefs, [info.key]: info.value } }));
         } else if (info?.type === 'keymap') {
@@ -317,6 +332,9 @@ export default function WorkspaceApp() {
         else if (p && data.note) p.version = data.note.updatedAt;
         if (data.note) {
           cacheNoteBody(data.note);
+          if (!pending.current.has(data.id)) {
+            setLiveBody((prev) => (prev?.id === data.id ? null : prev));
+          }
           setDB((prev) => ({
             ...prev,
             notes: prev.notes.map((n) =>
@@ -377,7 +395,7 @@ export default function WorkspaceApp() {
       setId(rows[0]?.id || null);
       setSelected([]);
     }
-  }, [ready, draft, scope, query, workspace, global, rows.map((n) => n.id).join('|')]);
+  }, [ready, draft, rows, id]);
 
   useEffect(() => {
     syncPluginRuntime(plugins, { notify });
@@ -438,7 +456,9 @@ export default function WorkspaceApp() {
 
   function discardEmptyNote(targetId) {
     if (!targetId) return;
-    const candidate = current.current?.db?.notes.find((n) => n.id === targetId);
+    const base = current.current?.db?.notes.find((n) => n.id === targetId);
+    const pendingPatch = pending.current.get(targetId)?.patch;
+    const candidate = base && pendingPatch ? { ...base, ...pendingPatch } : base;
     if (!isCompletelyEmpty(candidate)) return;
     pending.current.delete(targetId);
     setDB((prev) => {
@@ -538,6 +558,11 @@ export default function WorkspaceApp() {
     const version = old?.version ?? targetNote.updatedAt;
     pending.current.set(targetId, { patch: { ...old?.patch, ...patch }, token, version });
     fold.edit(targetId, patch, version, token);
+    const bodyOnly = Object.keys(patch).length === 1 && Object.hasOwn(patch, 'body');
+    if (bodyOnly) {
+      setLiveBody({ id: targetId, body: patch.body });
+      return;
+    }
     setDB((d) => ({
       ...d,
       notes: d.notes.map((n) => {
@@ -854,7 +879,7 @@ export default function WorkspaceApp() {
 
   const showRail = sidebar && !focus;
   const showList = !focus;
-  const listRows = (() => {
+  const listRows = useMemo(() => {
     const decorated = rows.map((n) =>
       sessionKeys.current.has(n.id) ? { ...n, sessionKey: sessionKeys.current.get(n.id) } : n,
     );
@@ -862,13 +887,38 @@ export default function WorkspaceApp() {
     const insertAt = decorated.findIndex((n) => !n.pinned);
     if (insertAt === -1) return [...decorated, draft];
     return [...decorated.slice(0, insertAt), draft, ...decorated.slice(insertAt)];
-  })();
+  }, [rows, draft]);
 
-  async function addImage(file) {
+  const addImage = useCallback(async (file) => {
     const data = new Uint8Array(await file.arrayBuffer());
     const a = await fold.command('attachment.add', { name: file.name, mime: file.type, data });
     return a.url;
-  }
+  }, []);
+
+  handlersRef.current = { choose, select, context, reveal, write, prefs, discardDraft };
+  const stableChoose = useCallback((k) => handlersRef.current.choose(k), []);
+  const stableSelect = useCallback((t, e) => handlersRef.current.select(t, e), []);
+  const stableContext = useCallback((e, ctx) => handlersRef.current.context(e, ctx), []);
+  const stableReveal = useCallback((t, a, r) => handlersRef.current.reveal(t, a, r), []);
+  const stableWrite = useCallback((patch) => handlersRef.current.write(patch), []);
+  const stablePrefs = useCallback((patch) => handlersRef.current.prefs(patch), []);
+  const stableAction = useCallback((name, p) => actions.current(name, p), []);
+  const stableChangeWorkspace = useCallback((v) => {
+    setWorkspace(v);
+    handlersRef.current.choose('all');
+  }, []);
+  const stableToggleCollapsed = useCallback((k) => setCollapsed((v) => ({ ...v, [k]: !v[k] })), []);
+  const stableOnQuery = useCallback((next) => {
+    if (next) handlersRef.current.discardDraft();
+    setQuery(next);
+  }, []);
+  const stableOnGlobal = useCallback((on) => {
+    handlersRef.current.discardDraft();
+    setGlobal(on);
+    if (on) setScope('all');
+    setTimeout(() => document.getElementById('note-search')?.focus(), 0);
+  }, []);
+  const stableFocusMode = useCallback((v) => setFocus((prev) => (typeof v === 'boolean' ? v : !prev)), []);
 
   const editorProps = {
     note,
@@ -877,18 +927,19 @@ export default function WorkspaceApp() {
     tags: db.tags,
     mode,
     onMode: setMode,
-    onEdit: write,
-    onAction: actions.current,
+    onEdit: stableWrite,
+    onAction: stableAction,
     addImage,
-    assetUrl: (src) => src,
-    openNote: reveal,
+    assetUrl: IDENTITY_ASSET_URL,
+    openNote: stableReveal,
     focusMode: focus,
-    onFocusMode: (v) => setFocus(typeof v === 'boolean' ? v : !focus),
+    onFocusMode: stableFocusMode,
     theme: actualTheme,
     prefs: db.prefs,
-    onPrefs: prefs,
+    onPrefs: stablePrefs,
+    backlinkVersion,
   };
-  const contextRows = buildContextItems({ menu, db, sort, setSort, runAction: actions.current });
+  const contextRows = buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
   const reduceMotion = useReducedWorkspaceMotion();
   // Project positions only on visibility changes; dividers must follow the pointer while dragging.
   const paneLayout = showRail ? 'navigation' : showList ? 'notes' : 'editor';
@@ -913,16 +964,13 @@ export default function WorkspaceApp() {
               <Rail
                 db={db}
                 scope={scope}
-                choose={choose}
+                choose={stableChoose}
                 workspace={workspace}
-                changeWorkspace={(v) => {
-                  setWorkspace(v);
-                  choose('all');
-                }}
+                changeWorkspace={stableChangeWorkspace}
                 collapsed={collapsed}
-                toggle={(k) => setCollapsed((v) => ({ ...v, [k]: !v[k] }))}
-                context={context}
-                action={actions.current}
+                toggle={stableToggleCollapsed}
+                context={stableContext}
+                action={stableAction}
                 syncLabel={syncLabel}
                 activity={activity}
                 agentCount={serviceInfo.mcpSessions?.length || 0}
@@ -944,22 +992,14 @@ export default function WorkspaceApp() {
                 scope={scope}
                 scopeName={scopeName || tr('All Notes')}
                 sidebar={showRail}
-                chooseNote={select}
-                action={actions.current}
+                chooseNote={stableSelect}
+                action={stableAction}
                 query={query}
-                onQuery={(next) => {
-                  if (next) discardDraft();
-                  setQuery(next);
-                }}
+                onQuery={stableOnQuery}
                 global={global}
-                onGlobal={(on) => {
-                  discardDraft();
-                  setGlobal(on);
-                  if (on) setScope('all');
-                  setTimeout(() => document.getElementById('note-search')?.focus(), 0);
-                }}
+                onGlobal={stableOnGlobal}
                 sort={sort}
-                context={context}
+                context={stableContext}
                 activity={activity}
               />
               <div

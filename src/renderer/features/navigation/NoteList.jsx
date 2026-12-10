@@ -36,7 +36,7 @@ function sectionLabelForNote(note, field, now) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
 }
 
-export function NoteList({
+export const NoteList = React.memo(function NoteList({
   db,
   rows,
   selected,
@@ -106,6 +106,13 @@ export function NoteList({
   }
 
   const tagById = useMemo(() => new Map(db.tags.map((t) => [t.id, t])), [db.tags]);
+  const bookPathById = useMemo(() => {
+    const map = new Map();
+    for (const b of db.books) map.set(b.id, notebookPath(db.books, b.id));
+    return map;
+  }, [db.books]);
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const unreadSet = useMemo(() => new Set(db.prefs.agentUnread || []), [db.prefs.agentUnread]);
   const latestActivityByNote = useMemo(() => {
     const map = new Map();
     for (const event of activity) {
@@ -159,7 +166,7 @@ export function NoteList({
         )}
         {showSection && <div className="note-section-header">{section}</div>}
         <button
-          className={'note-row ' + (selected.includes(n.id) || activeId === n.id ? 'selected' : '')}
+          className={'note-row ' + (selectedSet.has(n.id) || activeId === n.id ? 'selected' : '')}
           data-note-id={n.id}
           data-draft={n.isDraft ? 'true' : undefined}
           style={large ? { height: rowHeight } : undefined}
@@ -169,7 +176,7 @@ export function NoteList({
             if (n.isDraft) return;
             e.dataTransfer.setData(
               'application/x-t-note-notes',
-              JSON.stringify(selected.includes(n.id) ? selected : [n.id]),
+              JSON.stringify(selectedSet.has(n.id) ? selected : [n.id]),
             );
             e.dataTransfer.setData(
               'text/plain',
@@ -182,7 +189,7 @@ export function NoteList({
               e.preventDefault();
               return;
             }
-            if (!selected.includes(n.id)) chooseNote(n.id, {});
+            if (!selectedSet.has(n.id)) chooseNote(n.id, {});
             context(e, { type: 'note', id: n.id });
           }}
         >
@@ -197,11 +204,11 @@ export function NoteList({
           {!scope.startsWith('book:') && (
             <div className="note-book">
               <Notebook />
-              {notebookPath(db.books, n.bookId)}
+              {bookPathById.get(n.bookId) || ''}
             </div>
           )}
           <strong>
-            {db.prefs.agentUnread?.includes(n.id) && (
+            {unreadSet.has(n.id) && (
               <i className="unread" title={tr('Updated by an agent')} />
             )}
             {n.status !== 'none' && <StateIcon status={n.status} />}
@@ -354,4 +361,4 @@ export function NoteList({
       </div>
     </section>
   );
-}
+});
