@@ -1282,12 +1282,12 @@ export default function Editor({
   }, [findQuery, findIndex, panel, parsed.html, previewRegex, previewCase]);
 
   useEffect(() => {
-    if (mode !== 'split' || !viewRef.current || !preview.current) return;
+    if (mode !== 'split' || !bodyLoaded || !viewRef.current || !preview.current) return;
     const view = viewRef.current;
     const s = view.scrollDOM;
     const p = preview.current;
     let selectedPane = 'source';
-    let releaseFrame = 0;
+    let releaseTimer = 0;
     const sourceIntent = () => {
       selectedPane = 'source';
     };
@@ -1296,13 +1296,13 @@ export default function Editor({
     };
     const lock = (fn) => {
       scrollSync.current = true;
-      cancelAnimationFrame(releaseFrame);
+      clearTimeout(releaseTimer);
       try {
         fn();
       } finally {
-        releaseFrame = requestAnimationFrame(() => {
+        releaseTimer = setTimeout(() => {
           scrollSync.current = false;
-        });
+        }, 90);
       }
     };
     const onSourceScroll = () => {
@@ -1315,24 +1315,27 @@ export default function Editor({
       const line = getPreviewTopLine(p);
       if (line != null) lock(() => scrollEditorToLine(view, line));
     };
-    s.addEventListener('pointerenter', sourceIntent);
+    s.addEventListener('pointerdown', sourceIntent, { passive: true });
     s.addEventListener('focusin', sourceIntent);
+    s.addEventListener('keydown', sourceIntent, { passive: true });
     s.addEventListener('wheel', sourceIntent, { passive: true });
-    p.addEventListener('pointerenter', previewIntent);
+    p.addEventListener('pointerdown', previewIntent, { passive: true });
     p.addEventListener('wheel', previewIntent, { passive: true });
-    s.addEventListener('scroll', onSourceScroll);
-    p.addEventListener('scroll', onPreviewScroll);
+    s.addEventListener('scroll', onSourceScroll, { passive: true });
+    p.addEventListener('scroll', onPreviewScroll, { passive: true });
     return () => {
-      cancelAnimationFrame(releaseFrame);
-      s.removeEventListener('pointerenter', sourceIntent);
+      clearTimeout(releaseTimer);
+      scrollSync.current = false;
+      s.removeEventListener('pointerdown', sourceIntent);
       s.removeEventListener('focusin', sourceIntent);
+      s.removeEventListener('keydown', sourceIntent);
       s.removeEventListener('wheel', sourceIntent);
-      p.removeEventListener('pointerenter', previewIntent);
+      p.removeEventListener('pointerdown', previewIntent);
       p.removeEventListener('wheel', previewIntent);
       s.removeEventListener('scroll', onSourceScroll);
       p.removeEventListener('scroll', onPreviewScroll);
     };
-  }, [sessionKey, mode]);
+  }, [sessionKey, mode, bodyLoaded, readonly]);
 
   const handlePreview = async (e) => {
     const target = e.target;
