@@ -48,12 +48,16 @@ export default function WorkspaceApp() {
   const [showGuide, setShowGuide] = useState(false);
   const [osDark, setOsDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
   const [ftsMatchIds, setFtsMatchIds] = useState(null);
+  const [pendingAnchor, setPendingAnchor] = useState(null);
 
   const toastTimer = useRef();
   const pending = useRef(new Map());
   const bodyCache = useRef(new Map());
   const seq = useRef(0);
   const fetchTicket = useRef(0);
+  const serviceTicket = useRef(0);
+  const pluginTicket = useRef(0);
+  const mountedRef = useRef(true);
   const actions = useRef();
   const history = useRef({ ids: [], index: -1 });
   const anchorId = useRef();
@@ -183,16 +187,27 @@ export default function WorkspaceApp() {
 
   function cacheNoteBody(n) {
     if (n?.id && typeof n.body === 'string') {
+      bodyCache.current.delete(n.id);
       bodyCache.current.set(n.id, { updatedAt: n.updatedAt, body: n.body });
+      while (bodyCache.current.size > 80) {
+        bodyCache.current.delete(bodyCache.current.keys().next().value);
+      }
     }
   }
 
   async function reload() {
     const ticket = ++fetchTicket.current;
     const state = await fold.command('library.catalog');
-    if (ticket !== fetchTicket.current) return;
+    if (ticket !== fetchTicket.current || !mountedRef.current) return;
+    const liveIds = new Set(state.notes.map((n) => n.id));
+    for (const k of bodyCache.current.keys()) {
+      if (!liveIds.has(k)) bodyCache.current.delete(k);
+    }
+    for (const k of sessionKeys.current.keys()) {
+      if (!liveIds.has(k)) sessionKeys.current.delete(k);
+    }
     const targetId =
-      activeIdRef.current && state.notes.some((n) => n.id === activeIdRef.current)
+      activeIdRef.current && liveIds.has(activeIdRef.current)
         ? activeIdRef.current
         : state.notes.find((n) => !n.trashed)?.id;
     let activeFull = null;
@@ -204,7 +219,7 @@ export default function WorkspaceApp() {
           activeFull = await fold.command('note.get', { id: targetId });
           cacheNoteBody(activeFull);
         } catch {}
-        if (ticket !== fetchTicket.current) return;
+        if (ticket !== fetchTicket.current || !mountedRef.current) return;
       }
     }
     state.notes = state.notes.map((n) => {
@@ -224,14 +239,18 @@ export default function WorkspaceApp() {
   }
 
   async function pluginLoad() {
+    const ticket = ++pluginTicket.current;
     try {
-      setPlugins(await fold.service('plugins:list'));
+      const list = await fold.service('plugins:list');
+      if (ticket === pluginTicket.current && mountedRef.current) setPlugins(list);
     } catch {}
   }
 
   async function serviceState() {
+    const ticket = ++serviceTicket.current;
     try {
       const info = await fold.service('settings:get');
+      if (ticket !== serviceTicket.current || !mountedRef.current) return;
       setServiceInfo(info);
       setSyncLabel(
         info.syncing
@@ -248,6 +267,7 @@ export default function WorkspaceApp() {
 
   useEffect(() => {
     let live = true;
+    mountedRef.current = true;
     const off = [
       fold.onChanged((info) => {
         if (info?.type === 'note' && info.note?.id) {
@@ -326,9 +346,20 @@ export default function WorkspaceApp() {
     serviceState();
     return () => {
       live = false;
+      mountedRef.current = false;
+      clearTimeout(toastTimer.current);
       off.forEach((f) => f?.());
     };
   }, []);
+
+  const activeBodyLoaded = typeof note?.body === 'string';
+  useEffect(() => {
+    if (!pendingAnchor || note?.id !== pendingAnchor.id || !activeBodyLoaded) return;
+    const anchor = pendingAnchor.anchor;
+    setPendingAnchor(null);
+    const frame = requestAnimationFrame(() => dispatchEditorEvent('go-to', { anchor }));
+    return () => cancelAnimationFrame(frame);
+  }, [pendingAnchor, note?.id, activeBodyLoaded]);
 
   useEffect(() => {
     if (ready)
@@ -507,7 +538,6 @@ export default function WorkspaceApp() {
     const version = old?.version ?? targetNote.updatedAt;
     pending.current.set(targetId, { patch: { ...old?.patch, ...patch }, token, version });
     fold.edit(targetId, patch, version, token);
-    if (Object.hasOwn(patch, 'body')) cacheNoteBody({ id: targetId, updatedAt: version, body: patch.body });
     setDB((d) => ({
       ...d,
       notes: d.notes.map((n) => {
@@ -532,6 +562,9 @@ export default function WorkspaceApp() {
     if (h.ids[h.index] === target) return;
     h.ids = h.ids.slice(0, h.index + 1);
     h.ids.push(target);
+    if (h.ids.length > 200) {
+      h.ids = h.ids.slice(-200);
+    }
     h.index = h.ids.length - 1;
   }
 
@@ -579,7 +612,7 @@ export default function WorkspaceApp() {
     }
     setId(target);
     setSelected([]);
-    if (anchor) setTimeout(() => dispatchEditorEvent('go-to', { anchor }), 60);
+    if (anchor) setPendingAnchor({ id: target, anchor, seq: ++seq.current });
   }
 
   function choose(key) {
