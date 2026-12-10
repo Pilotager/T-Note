@@ -1,6 +1,6 @@
 import { feedback, tr, useLanguage } from '../../lib/locale';
 import { fold as api } from '../../lib/bridge';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Preferences from './Preferences';
 export default function PreferencesWindow() {
   const locale = useLanguage();
@@ -12,12 +12,17 @@ export default function PreferencesWindow() {
     [error, setError] = useState(''),
     [tab, setTab] = useState(new URLSearchParams(location.hash.split('?')[1]).get('tab') || 'general');
   const [osDark, setOsDark] = useState(matchMedia('(prefers-color-scheme:dark)').matches);
+  const refreshTicket = useRef(0);
+  const mounted = useRef(true);
   async function refresh() {
+    const ticket = ++refreshTicket.current;
     const [state, items] = await Promise.all([api.command('prefs.get'), api.service('plugins:list')]);
+    if (ticket !== refreshTicket.current || !mounted.current) return;
     setDB(state);
     setPlugins(items);
   }
   useEffect(() => {
+    mounted.current = true;
     refresh().catch((e) => setError(e.message));
     const off = api.onChanged((info) => {
       if (info?.type === 'note' || info?.type === 'agent') return;
@@ -30,6 +35,7 @@ export default function PreferencesWindow() {
       change = (e) => setOsDark(e.matches);
     m.addEventListener('change', change);
     return () => {
+      mounted.current = false;
       off();
       offAction();
       m.removeEventListener('change', change);
@@ -65,6 +71,8 @@ export default function PreferencesWindow() {
           onClose={() => api.system('closePreferences')}
           prefs={db.prefs}
           books={db.books}
+          plugins={plugins}
+          onPluginsChange={setPlugins}
           onPrefs={save}
           notify={setError}
           onAction={action}

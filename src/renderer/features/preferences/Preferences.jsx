@@ -42,6 +42,9 @@ export default function Preferences({
   initialTab,
   onClose,
   prefs = {},
+  books: externalBooks,
+  plugins: externalPlugins,
+  onPluginsChange,
   onPrefs,
   onAction,
   nativeWindow = false,
@@ -53,8 +56,14 @@ export default function Preferences({
   const [searchQuery, setSearchQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [plugins, setPlugins] = useState([]);
-  const [books, setBooks] = useState([]);
+  const [localPlugins, setLocalPlugins] = useState(externalPlugins || []);
+  const [localBooks, setLocalBooks] = useState(externalBooks || []);
+  const plugins = externalPlugins ?? localPlugins;
+  const books = externalBooks ?? localBooks;
+  const setPlugins = (next) => {
+    setLocalPlugins(next);
+    onPluginsChange?.(next);
+  };
   const alive = useRef(true);
   const box = useRef(null);
   const scrollRef = useRef(null);
@@ -67,6 +76,24 @@ export default function Preferences({
 
   function say(text) {
     setMessage(String(text || ''));
+  }
+
+  function flushPendingDrafts() {
+    if (!debounceTimers.current.size) return Promise.resolve();
+    const patch = {};
+    for (const [k, timer] of debounceTimers.current.entries()) {
+      clearTimeout(timer);
+      if (Object.hasOwn(draftRef.current, k) && draftRef.current[k] !== settingsRef.current?.[k]) {
+        patch[k] = draftRef.current[k];
+      }
+    }
+    debounceTimers.current.clear();
+    if (!Object.keys(patch).length) return Promise.resolve();
+    return fold.service('settings:set', patch).catch(() => {});
+  }
+
+  function closeNow() {
+    void flushPendingDrafts().finally(() => onClose());
   }
 
   function markField(k, state, text, autoClearMs = 0) {
@@ -92,18 +119,27 @@ export default function Preferences({
     alive.current = true;
     const prior = document.activeElement;
     box.current?.focus();
-    Promise.all([fold.service('settings:get'), fold.service('plugins:list'), fold.command('prefs.get')])
+    const tasks = [
+      fold.service('settings:get'),
+      externalPlugins ? Promise.resolve(null) : fold.service('plugins:list'),
+      externalBooks ? Promise.resolve(null) : fold.command('prefs.get'),
+    ];
+    Promise.all(tasks)
       .then(([s, p, meta]) => {
-        if (alive.current) {
-          setSettings(s);
-          setPlugins(p);
-          setBooks(meta?.books || []);
-        }
+        if (!alive.current) return;
+        setSettings(s);
+        if (p) setLocalPlugins(p);
+        if (meta?.books) setLocalBooks(meta.books);
       })
       .catch((e) => alive.current && say(e.message));
+    const onUnload = () => {
+      void flushPendingDrafts();
+    };
+    window.addEventListener('beforeunload', onUnload);
     return () => {
       alive.current = false;
-      for (const timer of debounceTimers.current.values()) clearTimeout(timer);
+      window.removeEventListener('beforeunload', onUnload);
+      void flushPendingDrafts();
       for (const timer of statusTimers.current.values()) clearTimeout(timer);
       prior?.focus?.();
     };
@@ -137,7 +173,11 @@ export default function Preferences({
     const next = await service('settings:set', p);
     if (alive.current) {
       setSettings(next);
-      setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !Object.hasOwn(p, k))));
+      setDraft((d) =>
+        Object.fromEntries(
+          Object.entries(d).filter(([k, currentVal]) => !Object.hasOwn(p, k) || currentVal !== p[k]),
+        ),
+      );
     }
     return next;
   }
@@ -263,7 +303,7 @@ export default function Preferences({
       }
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      closeNow();
       return;
     }
     if (e.key !== 'Tab') return;
@@ -286,11 +326,9 @@ export default function Preferences({
     <div
       className={'fp-overlay' + (nativeWindow ? ' fp-native' : '')}
       onMouseDown={(e) => {
-        if (!nativeWindow && e.target === e.currentTarget) onClose();
+        if (!nativeWindow && e.target === e.currentTarget) closeNow();
       }}
     >
-      {nativeWindow &&
-        plugins.filter((x) => x.enabled && x.kind === 'theme').map((x) => <style key={x.id}>{x.css}</style>)}
       <div
         ref={box}
         role="dialog"
@@ -306,7 +344,7 @@ export default function Preferences({
               className="fp-close"
               aria-label={tr('Close preferences')}
               title={tr('Close')}
-              onClick={onClose}
+              onClick={closeNow}
             >
               <X size={9} />
             </button>

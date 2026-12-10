@@ -133,6 +133,7 @@ function registerIpcHandlers({
         detail = { type: 'tags', tags: lib.command('tag.list') };
       }
       windowManager.broadcast(CHANNELS.changed, detail, e.sender.id);
+      if (detail.type !== 'note') windowManager.notifyPreferencesChanged(detail, e.sender.id);
     }
     return r;
   });

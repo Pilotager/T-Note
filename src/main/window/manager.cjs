@@ -94,8 +94,12 @@ function createWindowManager({
     }
   }
 
-  function notifyPreferencesChanged(detail) {
-    if (preferencesWindow && !preferencesWindow.isDestroyed())
+  function notifyPreferencesChanged(detail, skipWebContentsId) {
+    if (
+      preferencesWindow &&
+      !preferencesWindow.isDestroyed() &&
+      preferencesWindow.webContents.id !== skipWebContentsId
+    )
       preferencesWindow.webContents.send(CHANNELS.changed, detail);
   }
 
@@ -176,11 +180,18 @@ function createWindowManager({
   }
 
   function consumeInitialAction(sender) {
-    const w = BrowserWindow.fromWebContents(sender);
-    const action = w.foldInitial ?? (openedURL ? { name: 'open', payload: openedURL } : null);
-    w.foldInitial = null;
-    openedURL = null;
-    return action;
+    const w = sender ? BrowserWindow.fromWebContents(sender) : null;
+    if (w?.foldInitial) {
+      const action = w.foldInitial;
+      w.foldInitial = null;
+      return action;
+    }
+    if (openedURL) {
+      const action = { name: 'open', payload: openedURL };
+      openedURL = null;
+      return action;
+    }
+    return null;
   }
 
   function createWindow(name, payload) {
