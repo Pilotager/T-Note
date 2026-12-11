@@ -3,6 +3,23 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 
+const KEEP_LPROJ = /^(?:Base|en|zh_CN|zh_TW)(?:_(?:FEMININE|MASCULINE|NEUTER))?\.lproj$/;
+
+function pruneUnusedLocales(application) {
+  const dirs = [
+    path.join(application, 'Contents', 'Resources'),
+    path.join(application, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Resources'),
+  ];
+  for (const dir of dirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name.endsWith('.lproj') && !KEEP_LPROJ.test(entry.name)) {
+        fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true });
+      }
+    }
+  }
+}
+
 function createDmg({ application, productName, version, arch, outDir, iconPath }) {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-dmg-'));
   const dmgPath = path.join(outDir, `${productName}-${version}-${arch}.dmg`);
@@ -26,7 +43,7 @@ function createDmg({ application, productName, version, arch, outDir, iconPath }
         staging,
         '-ov',
         '-format',
-        'ULFO',
+        'ULMO',
         dmgPath,
       ],
       { stdio: 'pipe' },
@@ -75,6 +92,7 @@ async function main() {
     });
     for (const dir of paths) {
       const application = path.join(dir, productName + '.app');
+      pruneUnusedLocales(application);
       execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', application], { stdio: 'pipe' });
       execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', application]);
       const dmgPath = createDmg({ application, productName, version, arch, outDir, iconPath });
