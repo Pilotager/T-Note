@@ -1630,7 +1630,7 @@ const Editor = React.memo(function Editor({
         aria-label={tr('Note editor')}
       >
         {focusMode && (
-          <div className="ed-top ed-empty-top">
+          <div className="ed-top ed-empty-top drag">
             <Button label={tr('Exit distraction free mode')} onClick={() => onFocusMode(false)}>
               <Minimize2 />
             </Button>

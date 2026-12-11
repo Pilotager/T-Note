@@ -65,18 +65,20 @@ export function focusListNote(noteId, index) {
   } else focus();
 }
 
-export function PaneSlot({ ref, layoutDependency, children }) {
+export function PaneSlot({ ref, width, children }) {
   const present = useIsPresent();
   const reduced = useReducedWorkspaceMotion();
   return (
     <motion.div
       ref={ref}
       className="pane-slot"
-      layout={reduced ? false : 'position'}
-      layoutDependency={layoutDependency}
+      // Native window drag regions must follow layout coordinates, not compositor transforms.
+      // Keep child widths fixed and slide the entire pane out of flow with its margin.
+      style={{ '--pane-offset': -width + 'px' }}
       initial={reduced ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={reduced ? undefined : { opacity: 0 }}
+      transition={{ duration: reduced ? 0 : 0.16, ease: [0.2, 0.7, 0.2, 1] }}
       inert={!present}
       aria-hidden={present ? undefined : true}
     >

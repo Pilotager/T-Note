@@ -122,6 +122,21 @@ textarea:focus-visible,
   display: flex;
   flex: none;
   height: 100%;
+  margin-left: 0;
+  transition: margin-left var(--motion-fast) cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.pane-slot[inert] {
+  margin-left: var(--pane-offset);
+}
+@starting-style {
+  .pane-slot {
+    margin-left: var(--pane-offset);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pane-slot {
+    transition: none;
+  }
 }
 .pane {
   display: flex;
@@ -159,6 +174,7 @@ textarea:focus-visible,
 }
 .macbar {
   -webkit-app-region: drag;
+  app-region: drag;
   display: flex;
   align-items: center;
   height: 40px;
@@ -173,6 +189,7 @@ textarea:focus-visible,
 .editor-shell select,
 .editor-shell textarea {
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 .rail-top {
   justify-content: flex-end;
@@ -851,6 +868,7 @@ textarea:focus-visible,
   background: #a64d5822;
 }
 .selection-tools {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -858,6 +876,11 @@ textarea:focus-visible,
   justify-content: center;
   gap: 10px;
   color: var(--dim);
+}
+.selection-tools > .macbar {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
 }
 .selection-tools h2 {
   font-size: 18px;
@@ -1188,7 +1211,16 @@ html:has(.print-note) {
   background: var(--layer);
   flex-shrink: 0;
   user-select: none;
-  -webkit-app-region: no-drag;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.focus-mode .editor-tabs {
+  height: 38px;
+  padding-top: 8px;
+  padding-left: 84px;
+}
+.focus-mode .editor-tabs + .fold-editor.ed-focus-mode .ed-top {
+  padding-left: 10px;
 }
 .editor-tabs-strip {
   display: flex;
@@ -1198,6 +1230,8 @@ html:has(.print-note) {
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-app-region: drag;
+  app-region: drag;
 }
 .editor-tabs-strip::-webkit-scrollbar {
   display: none;
@@ -1217,6 +1251,8 @@ html:has(.print-note) {
   color: var(--muted);
   cursor: default;
   flex-shrink: 0;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   transition: background-color 100ms ease, color 100ms ease;
 }
 .editor-tab:hover {
@@ -1247,6 +1283,8 @@ html:has(.print-note) {
   border-radius: 4px;
   color: var(--muted);
   flex-shrink: 0;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 .editor-tab-pin {
   opacity: 0;

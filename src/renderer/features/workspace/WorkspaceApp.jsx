@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import { ClipboardList } from 'lucide-react';
 import { fold } from '../../lib/bridge';
 import { filterNotes, queryTerms } from '../../lib/catalog';
@@ -1223,8 +1223,6 @@ export default function WorkspaceApp() {
 
   const contextRows = buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
   const reduceMotion = useReducedWorkspaceMotion();
-  // Project positions only on visibility changes; dividers must follow the pointer while dragging.
-  const paneLayout = showRail ? 'navigation' : showList ? 'notes' : 'editor';
 
   return (
     <div
@@ -1241,9 +1239,9 @@ export default function WorkspaceApp() {
           <style key={p.id}>{p.css}</style>
         ))}
       <MotionConfig transition={reduceMotion ? { duration: 0 } : workspaceSpring}>
-        <AnimatePresence initial={false} mode="popLayout">
+        <AnimatePresence initial={false}>
           {showRail && (
-            <PaneSlot key="sidebar" layoutDependency={paneLayout}>
+            <PaneSlot key="sidebar" width={sizes[0] + 1}>
               <Rail
                 db={db}
                 scope={scope}
@@ -1266,7 +1264,7 @@ export default function WorkspaceApp() {
             </PaneSlot>
           )}
           {showList && (
-            <PaneSlot key="notes" layoutDependency={paneLayout}>
+            <PaneSlot key="notes" width={sizes[1] + 1}>
               <NoteList
                 db={db}
                 rows={listRows}
@@ -1296,12 +1294,7 @@ export default function WorkspaceApp() {
               />
             </PaneSlot>
           )}
-          <motion.main
-            key="editor"
-            className="editor-shell"
-            layout={reduceMotion ? false : 'position'}
-            layoutDependency={paneLayout}
-          >
+          <main key="editor" className="editor-shell">
             {visibleTabs.length > 0 && selected.length <= 1 && !note?.trashed && (
               <EditorTabBar
                 tabs={visibleTabs}
@@ -1425,7 +1418,7 @@ export default function WorkspaceApp() {
             ) : (
               <Editor {...editorProps} />
             )}
-          </motion.main>
+          </main>
         </AnimatePresence>
       </MotionConfig>
       {menu && (

@@ -138,6 +138,7 @@
   font: inherit;
   color: inherit;
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 .fold-editor button {
   background: transparent;
@@ -180,6 +181,12 @@
   padding: 1px 7px 0;
   gap: 5px;
   -webkit-app-region: drag;
+  app-region: drag;
+}
+.ed-top-start,
+.ed-top-end {
+  -webkit-app-region: drag;
+  app-region: drag;
 }
 .ed-top-start,
 .ed-top-end,
@@ -223,6 +230,7 @@
   border-radius: 5px;
   overflow: hidden;
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 .fold-editor .ed-modes .ed-button {
   width: 31px;

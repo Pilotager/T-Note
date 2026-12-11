@@ -1,5 +1,6 @@
 const { launchTNote } = require('../helpers/electron.cjs');
 const { checkSidebarMotion } = require('../helpers/sidebar-motion.cjs');
+const { checkWindowDragRegions } = require('../helpers/window-drag-regions.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -44,6 +45,7 @@ async function main() {
   await launch();
   assert.equal(await page.locator('.note-row').count(), 3);
   await checkSidebarMotion(page);
+  await checkWindowDragRegions(page);
   await page.getByRole('button', { name: 'New Notebook', exact: true }).click();
   await page.getByLabel('Notebook name').fill('验收项目');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
