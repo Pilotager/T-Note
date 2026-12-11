@@ -292,18 +292,26 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(library.command('tag.list')) }],
       };
     }
-    if (uri.startsWith('t-note://note/')) {
-      const id = decodeURIComponent(uri.slice('t-note://note/'.length));
-      let n;
+    const noteUri = /^t-note:\/\/note\/([^#]+)(?:#L([1-9]\d*)(?:-L([1-9]\d*))?)?$/.exec(uri);
+    if (noteUri) {
+      let n, markdown;
       try {
-        n = readActiveNote(library, id);
+        n = readActiveNote(library, decodeURIComponent(noteUri[1]));
+        if (noteUri[2]) {
+          const start = Number(noteUri[2]);
+          const end = Number(noteUri[3] || noteUri[2]);
+          const lines = n.body.split(/\r\n?|\n/);
+          if (start > end || end > lines.length) throw Error('Missing line range.');
+          markdown = lines.slice(start - 1, end).join('\n');
+        } else {
+          markdown = (n.title ? '# ' + n.title + '\n\n' : '') + (n.body || '');
+        }
       } catch {
         const err = Error('Resource not found: ' + uri);
         err.rpcCode = -32002;
         throw err;
       }
       onActivity('read_note', n.id, client);
-      const markdown = (n.title ? '# ' + n.title + '\n\n' : '') + (n.body || '');
       return {
         contents: [{ uri, mimeType: 'text/markdown', text: markdown }],
       };
@@ -470,7 +478,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
               {
                 uriTemplate: 't-note://note/{id}',
                 name: 'T-Note Markdown Note',
-                description: 'Read a note by its stable ID as Markdown.',
+                description: 'Read a note by its stable ID as Markdown. Append #L2 or #L2-L5 to read specific body lines.',
                 mimeType: 'text/markdown',
               },
             ],

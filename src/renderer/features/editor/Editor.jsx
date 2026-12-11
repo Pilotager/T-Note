@@ -9,6 +9,7 @@ import { onEditorEvent } from '../../lib/events';
 import { getLocale, tr } from '../../lib/locale';
 import { headingSlug, onMarkdownEnhance, parseNote, parseNoteLink } from '../../lib/markdown';
 import { updateImageSizeInAlt } from '../../lib/markdown-helpers';
+import { lineAnchor, noteMarkdownLink } from '../../lib/note-links';
 import { useControlKeys } from '../../components/ControlKeys';
 import { FloatingViewActions } from '../../components/MotionSurfaces';
 import { hostCompartment, hostFacet, imageAtCursor, linkAtCursor } from './cm-extensions';
@@ -22,7 +23,6 @@ import {
   displaySettings,
   languageExtensions,
   languageSettings,
-  noteMarkdownLink,
   setSuggestion,
   tableAt,
   tableStartLineAt,
@@ -35,6 +35,7 @@ import { Button } from './EditorPrimitives';
 import { runEditorKeyCommand } from './keymap';
 import { collectPreviewHighlights, selectPreviewHighlight } from './preview-highlights';
 import { morphPreviewBody } from './preview-morph';
+import { previewSelectionReference } from './preview-selection';
 import { PreviewMetadata } from './PreviewMetadata';
 import {
   getEditorTopLine,
@@ -643,7 +644,7 @@ const Editor = React.memo(function Editor({
       const heading = getOutline().filter((h) => !h.task && h.line <= start).at(-1);
       if (id === 'editor:copy-section-link' && !heading) return false;
       copyAnchor(
-        id === 'editor:copy-section-link' ? heading.slug : 'L' + start + (start !== end ? '-L' + end : ''),
+        id === 'editor:copy-section-link' ? heading.slug : lineAnchor(start, end),
       );
       return true;
     }
@@ -964,13 +965,29 @@ const Editor = React.memo(function Editor({
       inEditor && v && !v.state.selection.main.empty
         ? v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to)
         : '';
-    const previewSelText = inPreview ? window.getSelection()?.toString() || '' : '';
-    const hasEditorContext = inEditor && !readonly;
+    const previewSelection = inPreview ? window.getSelection() : null;
+    const previewSelText = previewSelection?.toString() || '';
+    const hasEditorContext = inEditor && (!readonly || Boolean(editorSelText.trim()));
     const hasPreviewSel = Boolean(previewSelText.trim());
     if (!gutter && !h && !img && !anchorEl && !bookBtn && !hasEditorContext && !hasPreviewSel) return;
     const rect = pane.current.getBoundingClientRect();
     const left = Math.max(5, Math.min(e.clientX - rect.left, rect.width - 240));
     const top = Math.max(4, Math.min(e.clientY - rect.top, rect.height - 220));
+    const position = { left, top };
+    if (!note.isDraft && !note.trashed) {
+      if (editorSelText.trim() && !gutter) {
+        const { doc, selection } = v.state;
+        const { from, to } = selection.main;
+        position.reference = {
+          id: currentId,
+          selection: editorSelText,
+          anchor: lineAnchor(doc.lineAt(from).number, doc.lineAt(to - 1).number),
+        };
+      } else if (hasPreviewSel) {
+        const selected = previewSelectionReference(previewSelection, previewBodyRef.current, e.target);
+        if (selected) position.reference = { id: currentId, ...selected };
+      }
+    }
     if (bookBtn && bookBtn.dataset.bookPill) {
       e.preventDefault();
       setContext({ left, top, type: 'book', bookId: bookBtn.dataset.bookPill });
@@ -980,8 +997,7 @@ const Editor = React.memo(function Editor({
     if (img) {
       e.preventDefault();
       setContext({
-        left,
-        top,
+        ...position,
         type: 'img',
         img: {
           src: img.currentSrc || img.src,
@@ -1001,8 +1017,7 @@ const Editor = React.memo(function Editor({
         parsedLink && !notes.some((n) => n.id === parsedLink.id && !n.trashed),
       );
       setContext({
-        left,
-        top,
+        ...position,
         type: 'link',
         href,
         linkText: anchorEl.textContent?.trim() || '',
@@ -1023,17 +1038,16 @@ const Editor = React.memo(function Editor({
         const { from, to } = v.state.selection.main;
         const first = v.state.doc.lineAt(from).number;
         const last = v.state.doc.lineAt(Math.max(from, to - 1)).number;
-        if (first <= line && line <= last) anchor = first === last ? 'L' + first : 'L' + first + '-L' + last;
+        if (first <= line && line <= last) anchor = lineAnchor(first, last);
       }
       e.preventDefault();
-      setContext({ left, top, type: 'anchor', anchor, slug: activeHeading?.slug });
+      setContext({ ...position, type: 'anchor', anchor, slug: activeHeading?.slug });
       setPanel('context');
       return;
     }
     e.preventDefault();
     setContext({
-      left,
-      top,
+      ...position,
       type: inEditor ? 'editor' : 'preview',
       selection: inEditor ? editorSelText : previewSelText,
       speaking: typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking,

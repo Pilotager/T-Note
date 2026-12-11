@@ -2,6 +2,7 @@ import { fold } from '../../lib/bridge';
 import { dispatchEditorEvent, emitOpenGuide } from '../../lib/events';
 import { getLocale, tr } from '../../lib/locale';
 import { bookBranch, notebookPath } from '../../lib/notebooks';
+import { noteMarkdownLink } from '../../lib/note-links';
 import { starterBooks, startingPages } from '../../lib/starter-books';
 import { statuses } from '../navigation';
 import { focusListNote } from './layout';
@@ -466,6 +467,18 @@ export async function runWorkspaceAction(name, p, ctx) {
           (status) => (ids.length ? bulk({ status }) : write({ status })),
         );
       return;
+    case 'copyAIReference': {
+      if (!target || target.trashed) return;
+      // The catalog can contain only an excerpt. Reading the note also flushes its pending edits.
+      const source = await fold.command('note.get', { id: target.id });
+      if (!source || source.trashed) return;
+      const link = noteMarkdownLink(source, p.anchor);
+      const heading = tr(p.selection === undefined ? 'Note: {link}' : 'Selection: {link}', { link });
+      const body = p.selection ?? source.body;
+      await fold.copyText(body ? heading + '\n\n' + body : heading);
+      notify('AI reference copied');
+      return;
+    }
     case 'copyLink':
       if (target) {
         await fold.system('copy', {

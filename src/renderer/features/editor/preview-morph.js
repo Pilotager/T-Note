@@ -54,6 +54,14 @@ export function morphPreviewBody(container, html) {
     if (bucket && bucket.length) {
       const reused = bucket.shift();
       syncLineAttrs(reused, node);
+      // Lists, quotes and tables also carry line maps on their nested blocks.
+      const mapped = node.querySelectorAll('[data-source-line]');
+      if (mapped.length) {
+        const previous = reused.querySelectorAll('[data-source-line]');
+        mapped.forEach((block, i) => {
+          if (previous[i]) syncLineAttrs(previous[i], block);
+        });
+      }
       return reused;
     }
     node.dataset.morphSig = sig;

@@ -1,6 +1,7 @@
 import { fold } from '../../lib/bridge';
 import { tr, getLocale } from '../../lib/locale';
 import { parseNote } from '../../lib/markdown';
+import { noteMarkdownLink } from '../../lib/note-links';
 import { getPluginSlashCommands } from '../../lib/plugin-runtime';
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
 import {
@@ -109,13 +110,6 @@ const syntax = HighlightStyle.define([
   { tag: t.meta, color: 'var(--ed-meta-token, var(--ed-mark))' },
   { tag: t.processingInstruction, color: 'var(--ed-mark)' },
 ]);
-export const noteMarkdownLink = (n) =>
-  '[' +
-  (n.title || tr('Untitled')).replace(/[\\\[\]]/g, '\\$&') +
-  '](t-note://note/' +
-  encodeURIComponent(n.id) +
-  ')';
-
 export function applyFormatting(view, name, ctx = {}) {
   if (!view || view.state.readOnly) return;
   const named = {

@@ -40,6 +40,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
     ],
     [
       ['Copy Note Link', 'copyLink'],
+      ...(!note.isDraft && !note.trashed ? [['Copy Note Reference for AI', 'copyAIReference']] : []),
       ['Linked to This Note', 'backlinks'],
     ],
     [['Revision History…', 'history']],
@@ -55,7 +56,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
           !readonly ||
           (name === 'restore'
             ? !!note.trashed
-            : ['copyLink', 'backlinks', 'history', 'export', 'print'].includes(name)),
+            : ['copyLink', 'copyAIReference', 'backlinks', 'history', 'export', 'print'].includes(name)),
       ),
     )
     .filter((group) => group.length);
@@ -268,6 +269,11 @@ export function EditorMenus({
           className="ed-menu ed-context"
           style={{ left: context.left, top: context.top }}
         >
+          {context.reference && (
+            <button onClick={() => act('copyAIReference', context.reference)}>
+              {tr('Copy Selection Reference for AI')}
+            </button>
+          )}
           {context.type === 'img' && context.img ? (
             <>
               <button

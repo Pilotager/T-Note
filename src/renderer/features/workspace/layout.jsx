@@ -24,6 +24,7 @@ export const commandCatalog = [
   ['setStatus', 'Change Status…'],
   ['history', 'Revision History…'],
   ['copyLink', 'Copy Note Link'],
+  ['copyAIReference', 'Copy Note Reference for AI'],
   ['backlinks', 'Linked to This Note'],
   ['export', 'Export Note…'],
   ['pdf', 'Save Note as PDF…'],

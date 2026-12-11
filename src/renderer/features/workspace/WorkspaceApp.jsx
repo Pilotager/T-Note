@@ -440,9 +440,10 @@ export default function WorkspaceApp() {
   const activeBodyLoaded = typeof note?.body === 'string';
   useEffect(() => {
     if (!pendingAnchor || note?.id !== pendingAnchor.id || !activeBodyLoaded) return;
-    const anchor = pendingAnchor.anchor;
-    setPendingAnchor(null);
-    const frame = requestAnimationFrame(() => dispatchEditorEvent('go-to', { anchor }));
+    const frame = requestAnimationFrame(() => {
+      dispatchEditorEvent('go-to', { anchor: pendingAnchor.anchor });
+      setPendingAnchor((current) => current === pendingAnchor ? null : current);
+    });
     return () => cancelAnimationFrame(frame);
   }, [pendingAnchor, note?.id, activeBodyLoaded]);
 

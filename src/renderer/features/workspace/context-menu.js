@@ -43,6 +43,7 @@ export function buildContextItems({ menu, db, sort, setSort, runAction }) {
     ['Set Status…', 'setStatus'],
     ['Duplicate', 'duplicate'],
     ['Copy Note Link', 'copyLink'],
+    ['Copy Note Reference for AI', 'copyAIReference'],
     ['Revision History…', 'history'],
     ['Export…', 'export'],
     ['Move to Trash', 'trash'],

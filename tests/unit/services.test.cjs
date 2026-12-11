@@ -316,6 +316,16 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   const noteRes = (await (await rpc('resources/read', { uri: 't-note://note/' + n1.id })).json()).result;
   assert.equal(noteRes.contents[0].mimeType, 'text/markdown');
   assert.match(noteRes.contents[0].text, /^# Alpha Architecture\n\n/);
+  const noteUri = 't-note://note/' + n1.id;
+  for (const [fragment, expected] of [['#L2', 'Section: token token'], ['#L2-L3', 'Section: token token\nEnd.']]) {
+    const uri = noteUri + fragment;
+    const response = await (await rpc('resources/read', { uri })).json();
+    assert.deepEqual(response.result.contents, [{ uri, mimeType: 'text/markdown', text: expected }]);
+  }
+  for (const fragment of ['#L0', '#L3-L2', '#L2-L50', '#other']) {
+    const response = await (await rpc('resources/read', { uri: noteUri + fragment })).json();
+    assert.equal(response.error.code, -32002);
+  }
 
   const booksRes = (await (await rpc('resources/read', { uri: 't-note://notebooks' })).json()).result;
   assert.ok(JSON.parse(booksRes.contents[0].text).some((b) => b.id === workBook.id));
