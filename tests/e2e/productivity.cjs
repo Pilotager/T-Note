@@ -23,6 +23,20 @@ async function run() {
     body: 'first\n\n## Heading\n\n**bold** and [example](https://example.org)\n\n| one | two |\n| --- | --- |\n| a | b |',
     updatedAt: 4,
   });
+  const previous = lib.command('note.create', {
+    id: 'agent',
+    body: 'left\ncenter\nright',
+    title: 'Agent',
+    updatedAt: 1,
+  });
+  lib.command('note.update', { id: 'agent', body: 'one\ncenter\nthree', updatedAt: 2 });
+  lib.command('agent.record', { id: 'agent', client: 'test', action: 'patch_note', before: previous });
+  lib.command('note.create', {
+    id: 'conflict',
+    body: 'changed',
+    title: 'Next (conflict copy)',
+    updatedAt: 2,
+  });
   lib.close();
   const app = await launchTNote(dir, { timeout: 12000 });
   try {
@@ -76,11 +90,32 @@ async function run() {
     await leave();
     await open('Writing Preferences');
     await leave();
+    await open('Review AI Changes');
+    await p.locator('.review-part input').first().uncheck();
+    await btn('Keep selected changes').click();
+    await p.waitForFunction(
+      async () => (await window.fold.command('note.get', { id: 'agent' })).body === 'left\ncenter\nthree',
+    );
+    await leave();
+    await open('Resolve Conflicts');
+    await btn('Use copy text').click();
+    assert.equal(await p.locator('.work-panel textarea').inputValue(), 'changed');
+    await leave();
+    await open('Save Note as Template');
+    await p.locator('.fieldform input').first().fill('Review template');
+    await p.locator('.fieldform button.primary').click();
+    await p.waitForFunction(
+      async () => (await window.fold.command('prefs.get')).prefs.templates?.[0].name === 'Review template',
+    );
+    await p.locator('.modal-shade').waitFor({ state: 'detached' });
+    await p.keyboard.press('Meta+Control+t');
+    await p.getByRole('dialog', { name: 'Task Center' }).waitFor();
+    await leave();
     await open('Replace Across Notes');
     await p.locator('.work-panel input').nth(0).fill('changed');
     await p.locator('.work-panel input').nth(1).fill('new');
     await p.locator('.work-panel button').filter({ hasText: 'Preview' }).click();
-    await btn('Replace in 1 notes').click();
+    await btn('Replace in 2 notes').click();
     await p.locator('.modal-shade').waitFor({ state: 'detached' });
     await p.locator('.undo-action').click();
     await p.waitForFunction(async () =>
@@ -108,7 +143,7 @@ async function run() {
     );
     assert.deepEqual(errors, []);
     console.log(
-      'PASS live Markdown, table cells, links, integrity, writing settings, batch replace/undo, old note history and compact layout',
+      'PASS AI hunk review, conflict diff, templates, shortcuts, live Markdown, table cells, links, integrity, writing settings, batch replace/undo, old note history and compact layout',
     );
   } catch (e) {
     const p = app.windows()[0];
