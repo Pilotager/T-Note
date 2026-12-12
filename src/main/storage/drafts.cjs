@@ -23,6 +23,7 @@ function recordSavedVersion(map, key, entry) {
 
 function createDraftStore({ getLibrary, broadcast, onChanged }) {
   const savedVersions = new Map();
+  const lastBody=new WeakMap();
   const pending = new Map();
   const legacyDates = new Map();
 
@@ -177,6 +178,18 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       version=dates.get(version);
     }
     const old = pending.get(key);
+    let delta;
+    if(patch.changes){
+      const previous=lastBody.get(sender);
+      const source=old?.token===patch.baseToken?old.patch.body:
+        previous?.id===id&&previous.token===patch.baseToken?previous.body:undefined;
+      if(typeof source!=='string'){
+        sender.send(CHANNELS.action,{name:'resendEdit',payload:{id}});
+        return;
+      }
+      if(old?.token===patch.baseToken)delta=patch.changes;
+      patch={body:require('../../shared/change-set.cjs').applyChanges(source,patch.changes)};
+    }
     if (old) clearTimeout(old.timer);
     const draft = {
       id,
@@ -186,8 +199,9 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       sender,
     };
     pending.set(key, draft);
+    if(typeof draft.patch.body==='string')lastBody.set(sender,{id,token,body:draft.patch.body});
     try {
-      getLibrary().stageDraft?.(key,id,draft.patch);
+      getLibrary().stageDraft?.(key,id,draft.patch,delta);
     } catch (e) {
       sender.send(CHANNELS.error, e.message);
     }

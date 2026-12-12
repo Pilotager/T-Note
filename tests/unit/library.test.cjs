@@ -461,3 +461,17 @@ test('health inspection reports duplicate notes and missing targets, rebuild kee
  lib.command('library.reindex');
  assert.deepEqual(lib.dump(),before);
 });
+
+test('recovery applies ordered document deltas and drops them after a snapshot',t=>{
+ const {lib}=fixture(t);
+ const {id}=lib.command('note.create',{body:'base'});
+ lib.stageDraft('a',id,{body:'abc'});
+ lib.stageDraft('a',id,{},[[1,2,'_'],[3,3,'!']]);
+ lib.stageDraft('a',id,{},[[1,1,'Q']]);
+ const [r]=lib.recoverDrafts();
+ assert.equal(lib.command('note.get',{id:r}).body,'aQ_c!');
+ lib.stageDraft('a',id,{body:'next'});
+ lib.stageDraft('a',id,{},[[0,0,'no']]);
+ lib.stageDraft('a',id,{body:'final'});
+ assert.equal(lib.command('note.get',{id:lib.recoverDrafts()[0]}).body,'final');
+});

@@ -822,7 +822,7 @@ export default function WorkspaceApp() {
     return commit.promise;
   }
 
-  function write(patch) {
+  function write(patch,update) {
     const activeDraft = draftRef.current;
     if (activeDraft) {
       const nextDraft = { ...activeDraft, ...patch };
@@ -845,7 +845,11 @@ export default function WorkspaceApp() {
     const token = ++seq.current;
     const version = old?.version ?? targetNote.version;
     pending.current.set(targetId, { patch: { ...old?.patch, ...patch }, token, version });
-    fold.edit(targetId, patch, version, token);
+    if(update && patch.body.length>=32768 && old?.patch.body===update.startState.doc.toString()){
+      const changes=[];
+      update.changes.iterChanges((from,to,_newFrom,_newTo,text)=>changes.push([from,to,text.toString()]));
+      fold.edit(targetId,{changes,baseToken:old.token},version,token);
+    }else fold.edit(targetId, patch, version, token);
     const bodyOnly = Object.keys(patch).length === 1 && Object.hasOwn(patch, 'body');
     if (bodyOnly) {
       setLiveBody({ id: targetId, body: patch.body });
@@ -1111,6 +1115,11 @@ export default function WorkspaceApp() {
   const keyRows = useMemo(() => bindingCatalog(db.prefs), [shortcutSignature]);
 
   function act(name, p = {}) {
+    if(name==='resendEdit'){
+      const entry=pending.current.get(p.id);
+      if(entry)fold.edit(p.id,entry.patch,entry.version,entry.token);
+      return;
+    }
     if(name==='runView'){
       choose(p.scope||'all');setWorkspace(p.workspace||null);setQuery(p.query);
       if(p.sort)setSort(p.sort);
@@ -1252,7 +1261,7 @@ export default function WorkspaceApp() {
   const stableSelect = useCallback((t, e) => handlersRef.current.select(t, e), []);
   const stableContext = useCallback((e, ctx) => handlersRef.current.context(e, ctx), []);
   const stableReveal = useCallback((t, a, r) => handlersRef.current.reveal(t, a, r), []);
-  const stableWrite = useCallback((patch) => handlersRef.current.write(patch), []);
+  const stableWrite = useCallback((patch,update) => handlersRef.current.write(patch,update), []);
   const stablePrefs = useCallback((patch) => handlersRef.current.prefs(patch), []);
   const stableAction = useCallback((name, p) => actions.current(name, p), []);
   const stableChangeWorkspace = useCallback((v) => {

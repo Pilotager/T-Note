@@ -1222,11 +1222,11 @@ const Editor = React.memo(function Editor({
     tags,
     prefs,
     assetUrl,
-    onEdit: (patch) => {
+    onEdit: (patch,update) => {
       if (Object.hasOwn(patch, 'body')) {
         lastEmittedBodyRef.current = { key: sessionKey, body: patch.body };
       }
-      onEdit(patch);
+      onEdit(patch,update);
     },
     onAction,
     openMedia: setMedia,

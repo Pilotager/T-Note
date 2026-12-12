@@ -540,7 +540,7 @@ export function createExtensions(api) {
           hostApi.current.dirtyDuringComposition = true;
         } else {
           hostApi.current.dirtyDuringComposition = false;
-          hostApi.current.onEdit({ body: update.state.doc.toString() });
+          hostApi.current.onEdit({ body: update.state.doc.toString() },update);
         }
       }
       if (!update.view.composing && (update.selectionSet || update.docChanged || update.focusChanged))

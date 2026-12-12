@@ -91,6 +91,10 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       client TEXT NOT NULL, action TEXT NOT NULL, time INTEGER NOT NULL, beforeNote TEXT, version INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS recovery(key TEXT PRIMARY KEY,noteId TEXT NOT NULL,patch TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS recovery_changes(
+      key TEXT NOT NULL REFERENCES recovery(key) ON DELETE CASCADE, delta TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS recovery_by_key ON recovery_changes(key);
     CREATE TABLE IF NOT EXISTS generations(singleton INTEGER PRIMARY KEY, seq INTEGER NOT NULL);
     INSERT OR IGNORE INTO generations VALUES(1,1);
     CREATE TRIGGER IF NOT EXISTS note_insert_seq AFTER INSERT ON notes BEGIN
@@ -1297,7 +1301,10 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       });
       mutationCounter++;
     },
-    stageDraft(key,id,patch) {
+    stageDraft(key,id,patch,delta) {
+      if(delta && sql('SELECT 1 FROM recovery WHERE key=?').get(key)){
+        sql('INSERT INTO recovery_changes VALUES(?,?)').run(key,JSON.stringify(delta));return;
+      }
       sql('INSERT OR REPLACE INTO recovery VALUES(?,?,?)').run(key,id,JSON.stringify(patch));
     },
     clearDraft(key) { sql('DELETE FROM recovery WHERE key=?').run(key); },
@@ -1306,6 +1313,9 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         const ids=[];
         for (const r of sql('SELECT * FROM recovery').all()) {
           const patch=JSON.parse(r.patch);
+          for(const row of sql('SELECT delta FROM recovery_changes WHERE key=? ORDER BY rowid').all(r.key)){
+            patch.body=require('../../shared/change-set.cjs').applyChanges(patch.body,JSON.parse(row.delta));
+          }
           const original=sql('SELECT * FROM notes WHERE id=?').get(r.noteId);
           if (['title','body'].some(k=>typeof patch[k]==='string' && patch[k]!==original?.[k])) {
             const copy=createNote({title:(patch.title || original?.title || 'Untitled')+' (recovered)',
