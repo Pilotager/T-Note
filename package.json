@@ -11,8 +11,9 @@
     "start": "npm run build && electron .",
     "package:mac": "npm run build && node scripts/package.cjs",
     "test": "node --test tests/unit/*.test.cjs",
+    "benchmark": "npm run build && node scripts/benchmark.cjs",
     "test:mac": "npm run build && npm run test:desktop-flows",
-    "test:desktop-flows": "node tests/e2e/macos-flow.cjs && node tests/e2e/mac-shortcuts.cjs && node tests/e2e/ai-references.cjs && node tests/e2e/editor-keymap.cjs && node tests/e2e/vim-parity.cjs && node tests/e2e/workspace-motion.cjs && node tests/e2e/macos-language.cjs && node tests/e2e/mac-glass.cjs"
+    "test:desktop-flows": "node tests/e2e/macos-flow.cjs && node tests/e2e/mac-shortcuts.cjs && node tests/e2e/ai-references.cjs && node tests/e2e/editor-keymap.cjs && node tests/e2e/vim-parity.cjs && node tests/e2e/workspace-motion.cjs && node tests/e2e/macos-language.cjs && node tests/e2e/mac-glass.cjs && node tests/e2e/deep-workflows.cjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.0",
