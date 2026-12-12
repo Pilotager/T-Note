@@ -1,3 +1,4 @@
+import {thumbnailUrl,imageAlignment} from './markdown-helpers';
 import { tr } from './locale';
 import { applyPluginMarkdownTransforms } from './plugin-runtime';
 import {
@@ -369,6 +370,11 @@ md.renderer.rules.image = (tokens, i, options, env, renderer) => {
   token.attrSet('data-original-src', source);
   if (translated) token.attrSet('src', translated);
   const { width, height } = parseImageSize(token.content);
+  if(typeof window!=='undefined'&&!env.printMode&&!location.hash.startsWith('#print')){
+    token.attrSet('src',thumbnailUrl(translated||source,width));
+    token.attrSet('decoding','async');
+  }
+  token.attrSet('data-align',imageAlignment(token.content));
   const styles = [];
   const cssW = cssImageDimension(width);
   const cssH = cssImageDimension(height);

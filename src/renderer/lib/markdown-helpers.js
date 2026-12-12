@@ -102,3 +102,12 @@ export function noteTaskCounts(note) {
   }
   return { total: 0, checked: 0 };
 }
+
+export function thumbnailUrl(src,width){
+ if(!/^t-note-asset:\/\/file\/[a-f0-9]{64}$/i.test(src))return src;
+ const size=/^\d+(px)?$/.test(width)?Number.parseInt(width,10):800;
+ return src+'?thumb='+(size<=240?480:size<=480?960:1600);
+}
+export function imageAlignment(alt){
+ return /(?:^|\s)align:(left|center|right)(?:\s|$)/.exec(alt)?.[1]||'';
+}

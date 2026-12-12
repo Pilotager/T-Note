@@ -1,3 +1,4 @@
+import {thumbnailUrl,imageAlignment} from '../../lib/markdown-helpers';
 import { ensureLanguage, hljs, onHljsReady } from '../../lib/hljs';
 import { Compartment, Facet, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
@@ -165,7 +166,9 @@ class InlineImageWidget extends WidgetType {
     wrap.className = 'ed-inline-img-wrap';
     const img = document.createElement('img');
     img.className = 'ed-inline-img';
-    img.src = this.src;
+    img.src = thumbnailUrl(this.src,this.width);
+    img.decoding='async';
+    img.dataset.align=imageAlignment(this.alt);
     img.dataset.originalSrc = this.rawSrc;
     img.alt = this.alt;
     img.loading = 'lazy';
@@ -176,7 +179,7 @@ class InlineImageWidget extends WidgetType {
     img.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      view.state.facet(hostFacet)?.current?.openMedia?.({ src: img.currentSrc || this.src, alt: this.alt });
+      view.state.facet(hostFacet)?.current?.openMedia?.({src:this.src,alt:this.alt,origin:img.getBoundingClientRect().toJSON()});
     });
     img.addEventListener('error', () => {
       wrap.classList.add('broken');

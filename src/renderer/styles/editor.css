@@ -2267,3 +2267,7 @@ a.ed-fence-filename {
 .grid-table th i{position:absolute;right:0;top:0;width:8px;height:100%;border-right:1px solid var(--muted);cursor:col-resize}
 .grid-table input{min-width:64px}
 .grid-table tbody tr:first-child input{font-weight:650}
+
+.fold-editor img[data-align="left"]{display:block;margin-inline:0 auto}
+.fold-editor img[data-align="center"]{display:block;margin-inline:auto}
+.fold-editor img[data-align="right"]{display:block;margin-inline:auto 0}

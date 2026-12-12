@@ -1042,7 +1042,7 @@ const Editor = React.memo(function Editor({
         ...position,
         type: 'img',
         img: {
-          src: img.currentSrc || img.src,
+          src: img.dataset.originalSrc || img.currentSrc || img.src,
           original: img.dataset.originalSrc,
           naturalWidth: img.naturalWidth,
           alt: img.alt,
@@ -1887,7 +1887,7 @@ const Editor = React.memo(function Editor({
           }}
           onDoubleClick={(e) => {
             if (e.target.tagName === 'IMG')
-              setMedia({ src: e.target.currentSrc || e.target.src, alt: e.target.alt });
+              setMedia({ src:e.target.dataset.originalSrc||e.target.currentSrc||e.target.src,alt:e.target.alt,origin:e.target.getBoundingClientRect().toJSON() });
           }}
         >
           <div className="ed-preview">
