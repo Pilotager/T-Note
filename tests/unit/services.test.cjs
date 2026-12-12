@@ -342,6 +342,14 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.ok(rwTools.includes('patch_note'));
   assert.ok(rwTools.includes('trash_note'));
 
+  const sectionNote=library.command('note.create',{body:'# A\nold\n## A1\nkeep?\n# B\nsafe'});
+  const sectionArgs={id:sectionNote.id,heading:'A'};
+  const part=JSON.parse((await callTool('get_section',sectionArgs)).raw);
+  assert.equal(part.content,'old\n## A1\nkeep?');
+  const request={...sectionArgs,expectedVersion:part.version,content:'new'};
+  assert.ok(!(await callTool('update_section',request)).isError);
+  assert.ok((await callTool('update_section',request)).isError);
+  assert.equal(library.command('note.get',{id:sectionNote.id}).body,'# A\nnew\n# B\nsafe');
   // Ambiguous replace fails without replaceAll
   const ambiguous = await callTool('patch_note', { id: n1.id, find: 'token', replace: 'item' });
   assert.equal(ambiguous.isError, true);
@@ -516,7 +524,7 @@ test('MCP token persists in a 0600 local file without touching macOS safeStorage
   assert.equal(c3.token, c2.token);
   const probe = await s2.call('mcp:test');
   assert.equal(probe.ok, true);
-  assert.equal(probe.toolCount, 8);
+  assert.equal(probe.toolCount, 10);
   assert.ok(probe.tools.includes('list_notes'));
   assert.ok(probe.resourceCount >= 2);
   // Self-test must clean up its temporary MCP session

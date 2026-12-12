@@ -21,7 +21,13 @@ function tool(name, description, properties, required = [], writes = false) {
     writes,
   };
 }
+const linespec = {type:'integer',minimum:1,maximum:100000000};
+const expected = {type:'integer',minimum:1};
+const selector = {id:str,heading:str,line:linespec};
 const apiTools = [
+  tool('get_outline','Read note heading ranges and current version.',{id:str},['id']),
+  tool('get_section','Read one section by heading or one-based heading line.',selector,['id']),
+  tool('update_section','Replace section contents including nested sections, keeping the heading. Supply the version from get_section.',{...selector,content:str,expectedVersion:expected},['id','content','expectedVersion'],true),
   tool('list_notes', 'List notes with filtering, sorting, and pagination without loading full bodies.', {
     bookId: str,
     tagId: str,
@@ -150,7 +156,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     if (!params || typeof params !== 'object' || Array.isArray(params))
       throw Error('Expected an arguments object.');
     for (const k of t.inputSchema.required)
-      if (typeof params[k] !== 'string' || !params[k].trim()) throw Error('Missing ' + k);
+      if (!Object.hasOwn(params,k) || (k!=='content' && typeof params[k]==='string' && !params[k].trim())) throw Error('Missing ' + k);
     for (const k of Object.keys(params)) {
       const spec = t.inputSchema.properties[k];
       if (!spec) throw Error('Unsupported field: ' + k);
@@ -164,6 +170,19 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         (spec.type === 'array' && (!Array.isArray(v) || v.some((x) => typeof x !== 'string')))
       )
         throw Error('Invalid ' + k);
+    }
+    if(['get_outline','get_section','update_section'].includes(name)){
+      const md=require('../../shared/markdown-tools.cjs');
+      const n=readActiveNote(library,params.id);
+      if(name==='update_section'){
+        const body=md.changeSection(n.body,params);
+        const saved=library.command('note.update',{id:n.id,body,expectedVersion:params.expectedVersion});
+        onActivity(name,n.id,client);
+        return {id:saved.id,version:saved.version};
+      }
+      onActivity('read_note',n.id,client);
+      const data=name==='get_outline'?{headings:md.scan(n.body).headings}:md.section(n.body,params);
+      return {id:n.id,version:n.version,...data};
     }
     if (name === 'patch_note') {
       const value = applyPatch(library, params);
