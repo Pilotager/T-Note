@@ -157,7 +157,20 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     for (const [id, entry] of sessions) if (entry.lastSeen < earliest) sessions.delete(id);
     return [...sessions.values()].map(({ client, lastSeen }) => ({ client, lastSeen }));
   }
-  function dispatch(name, params, client = 'HTTP client') {
+  function dispatch(name,params,client='HTTP client'){
+    const record=['update_note','patch_note','create_note','trash_note','update_section','toggle_task','batch_update_notes'].includes(name);
+    if(!record||!writable())return execute(name,params,client);
+    return library.transaction(()=>{
+      const ids=Array.isArray(params?.ids)?params.ids.slice(0,100):params?.id?[params.id]:[];
+      const before=new Map(ids.map(id=>[id,readActiveNote(library,id)]));
+      const value=execute(name,params,client);
+      for(const {id} of Array.isArray(value)?value:[value]){
+        library.command('agent.record',{id,before:before.get(id),action:name,client});
+      }
+      return value;
+    });
+  }
+  function execute(name, params, client) {
     const t = apiTools.find((item) => item.name === name && (!item.writes || writable()));
     if (!t) throw Error('Unknown or disabled tool.');
     if (!params || typeof params !== 'object' || Array.isArray(params))

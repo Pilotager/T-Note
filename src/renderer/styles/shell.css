@@ -1495,3 +1495,8 @@ html:has(.print-note) {
 .work-row button{flex:1;text-align:left;overflow-wrap:anywhere;background:none;border-color:transparent}
 .work-row small{display:block;color:var(--muted);margin-top:4px}
 .work-panel [role=alert]{color:var(--dropped)}
+
+.review-part{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-family:var(--ed-mono,monospace)}
+.review-part :is(ins,del,label){display:block;padding:4px 8px}
+.review-part ins{background:#66a56826;text-decoration:none}
+.review-part del{background:#c9564926}

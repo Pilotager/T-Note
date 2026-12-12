@@ -84,6 +84,10 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   if (!noteCols.has('version')) db.exec('ALTER TABLE notes ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
   // The local generation is independent of user-editable dates and sync wire data.
   db.exec(`
+    CREATE TABLE IF NOT EXISTS agent_changes(
+      id TEXT PRIMARY KEY,noteId TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+      client TEXT NOT NULL, action TEXT NOT NULL, time INTEGER NOT NULL, beforeNote TEXT, version INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS recovery(key TEXT PRIMARY KEY,noteId TEXT NOT NULL,patch TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS generations(singleton INTEGER PRIMARY KEY, seq INTEGER NOT NULL);
     INSERT OR IGNORE INTO generations VALUES(1,1);
@@ -799,6 +803,28 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         dispatch('prefs.set',{key,value:created.id});
         return created;
       }
+      case 'agent.record': {
+        sql('INSERT INTO agent_changes VALUES(?,?,?,?,?,?,?)').run(randomUUID(),p.id,String(p.client).slice(0,120),p.action,Date.now(),p.before?JSON.stringify(p.before):null,note(p.id).version);
+        return;
+      }
+      case 'agent.list':
+        return sql('SELECT a.id,a.noteId,a.client,a.action,a.time,n.title FROM agent_changes a JOIN notes n ON n.id=a.noteId ORDER BY time DESC,a.rowid DESC').all();
+      case 'agent.detail': {
+        const row=byId('agent_changes',p.id);
+        const current=note(row.noteId);
+        return {before:JSON.parse(row.beforeNote),current,stale:row.version!==current.version};
+      }
+      case 'agent.resolve': {
+        const {before,current,stale}=dispatch('agent.detail',p);
+        if(p.reject || typeof p.body==='string'){
+          if(stale)throw Error('This note has changed. Review the current version first.');
+          if(p.reject && !before) updateNote({id:current.id,trashed:true});
+          else if(p.reject)updateNote({...before,updatedAt:Date.now(),expectedVersion:current.version});
+          else updateNote({id:current.id,body:p.body,expectedVersion:current.version});
+        }
+        sql('DELETE FROM agent_changes WHERE id=?').run(p.id);
+        return current.id;
+      }
       case 'task.list':return allTasks(p);
       case 'task.toggle': {
         const n=note(p.id);
@@ -1125,6 +1151,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     return load();
   }
   const READ_ONLY_COMMANDS = new Set([
+    'agent.list','agent.detail',
     'daily.get',
     'task.list',
     'note.related', 'revision.get',

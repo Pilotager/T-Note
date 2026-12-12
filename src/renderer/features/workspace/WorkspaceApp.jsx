@@ -18,6 +18,7 @@ import { EditorTabBar } from './EditorTabBar';
 import { initDB, PaneSlot, savedLayout } from './layout';
 import { runWorkspaceAction } from './workspace-actions';
 
+const AgentReview=lazy(()=>import('./AgentReview'));
 const TaskCenter=lazy(()=>import('./TaskCenter'));
 const GettingStarted = lazy(() =>
   import('../guide/GettingStarted').then((m) => ({ default: m.GettingStarted })),
@@ -1564,6 +1565,7 @@ export default function WorkspaceApp() {
             />
           </Suspense>
         )}
+        {modal?.kind==='review'&&<Suspense fallback={null} key="review"><AgentReview reload={reload} onClose={()=>setModal(null)}/></Suspense>}
         {modal?.kind==='tasks'&&<Suspense fallback={null} key="tasks"><TaskCenter db={db} prefs={prefs} command={command} reveal={reveal} onClose={()=>setModal(null)}/></Suspense>}
         {modal?.kind === 'stats' && (
           <Suspense fallback={null} key="activity-stats">

@@ -361,6 +361,12 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.ok(JSON.parse((await callTool('search_by_date',{from:0})).raw).length);
   assert.ok(!(await callTool('batch_update_notes',{ids:[sectionNote.id,day.id],status:'completed'})).isError);
   assert.equal(library.command('note.get',{id:day.id}).status,'completed');
+  const review=library.command('agent.list').find(r=>r.noteId===sectionNote.id);
+  assert.equal(review.action,'batch_update_notes');
+  library.command('agent.resolve',{id:review.id,reject:true});
+  assert.equal(library.command('note.get',{id:sectionNote.id}).status,'none');
+  const older=library.command('agent.list').find(r=>r.noteId===sectionNote.id);
+  assert.throws(()=>library.command('agent.resolve',{id:older.id,reject:true}),/changed/);
   // Ambiguous replace fails without replaceAll
   const ambiguous = await callTool('patch_note', { id: n1.id, find: 'token', replace: 'item' });
   assert.equal(ambiguous.isError, true);
