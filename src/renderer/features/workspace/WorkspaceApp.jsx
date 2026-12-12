@@ -1689,7 +1689,9 @@ export default function WorkspaceApp() {
               tags={db.tags}
               onClose={() => setModal(null)}
               restore={async (r) => {
-                await command('revision.restore', { id: r.noteId, revisionId: r.id });
+                try{
+                  await command('revision.restore',{id:r.noteId,revisionId:r.id,expectedVersion:modal.note.version});
+                }catch(e){fail(e);return}
                 setModal(null);
                 notify('Revision restored');
               }}

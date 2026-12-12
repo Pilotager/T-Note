@@ -1094,6 +1094,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
             snapshot: translateNoteLinks(JSON.parse(r.snapshot), profileScheme),
           }));
       case 'revision.restore': {
+        if(p.expectedVersion!=null&&note(p.id).version!==p.expectedVersion)throw Error('The note changed. Reopen revision history.');
         const r = sql('SELECT snapshot FROM revisions WHERE id=? AND noteId=?').get(p.revisionId, p.id);
         if (!r) throw new Error('Revision not found.');
         const n = translateNoteLinks(JSON.parse(r.snapshot), profileScheme);
@@ -1212,6 +1213,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     const data = dumpLight();
     return {
       ...data,
+      agentReviews:sql('SELECT id,noteId,client,action,time,beforeNote FROM agent_changes ORDER BY rowid').all().map(row=>({...row})),
       revisions: sql('SELECT * FROM revisions ORDER BY createdAt,rowid')
         .all()
         .map((r) => ({ ...r, snapshot: translateNoteLinks(JSON.parse(r.snapshot), profileScheme) })),
@@ -1273,6 +1275,11 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
           JSON.stringify(translateNoteLinks(r.snapshot, source)),
         );
         if(r.label)dispatch('revision.name',{id:r.noteId,revisionId:r.id,label:r.label});
+      }
+      for(const row of data.agentReviews||[]){
+        if(!noteRowId(row.noteId))continue;
+        // Generations are local. Keep restored reviews as comparisons only.
+        sql('INSERT INTO agent_changes VALUES(?,?,?,?,?,?,?)').run(row.id,row.noteId,row.client,row.action,row.time,row.beforeNote,-1);
       }
       for (const [key, value] of Object.entries({ ...data.prefs }))
         sql('INSERT INTO prefs(key,value) VALUES(?,?)').run(key, JSON.stringify(value));

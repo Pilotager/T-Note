@@ -492,3 +492,16 @@ test('large metadata snapshots exclude bodies and remain batchable',t=>{
  assert.equal(Object.hasOwn(before[0],'body'),false);
  assert.equal(lib.command('note.getMany',{ids}).length,520);
 });
+
+test('reviews remain visible after restore but cannot overwrite another local generation',t=>{
+ const {lib}=fixture(t);
+ const n=lib.command('note.create',{body:'A'});
+ lib.command('note.update',{id:n.id,body:'B'});
+ lib.command('agent.record',{id:n.id,before:n,client:'test',action:'patch_note'});
+ const copy=lib.dump();
+ lib.restore(copy);
+ const [review]=lib.command('agent.list');
+ assert.ok(lib.command('agent.detail',review).stale);
+ assert.throws(()=>lib.command('agent.resolve',{id:review.id,reject:true}));
+ assert.deepEqual(lib.dump(),copy);
+});

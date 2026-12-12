@@ -578,12 +578,8 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     case 'history':
       if (target) {
-        const [revisions, fullNote] = await Promise.all([
-          fold.command('revision.list', { id: target.id,summary:true }),
-          typeof target.body === 'string'
-            ? Promise.resolve(target)
-            : fold.command('note.get', { id: target.id }).catch(() => target),
-        ]);
+        const fullNote=await fold.command('note.get',{id:target.id});
+        const revisions=await fold.command('revision.list',{id:target.id,summary:true});
         setModal({ kind: 'history', note: fullNote || target, revisions });
       }
       return;
