@@ -876,6 +876,33 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return listNotes(p);
       case 'reference.make':return require('../../shared/markdown-tools.cjs').makeReference(note(p.id),p.anchor);
       case 'reference.resolve':return require('../../shared/markdown-tools.cjs').resolveReference(note(p.id),p.anchor);
+      case 'library.health': {
+        const existing=new Set(sql('SELECT id FROM attachments').all().map(x=>x.id));
+        const refs=collectAttachmentRefs();
+        const duplicates=[];
+        const groups=new Map();
+        let unindexed=0,badCounts=0;
+        for(const n of sql('SELECT id,title,body,taskCount,checkedTaskCount FROM notes').iterate()){
+          const {total,checked}=countNoteTasks(n.body);
+          if(n.taskCount!==total||n.checkedTaskCount!==checked)badCounts++;
+          if(n.body.trim()){
+            const key=createHash('sha256').update(n.body).digest('hex');
+            if(groups.has(key))duplicates.push({id:n.id,title:n.title,other:groups.get(key)});
+            else groups.set(key,n.id);
+          }
+        }
+        if(hasFts)unindexed=sql('SELECT count(*) c FROM notes n LEFT JOIN notes_fts f ON f.rowid=n.rowid AND f.noteId=n.id LEFT JOIN notes_pairs p ON p.rowid=n.rowid WHERE f.rowid IS NULL OR p.rowid IS NULL').get().c;
+        const broken=sql('SELECT l.sourceId AS id,n.title,l.targetId FROM note_links l JOIN notes n ON n.id=l.sourceId LEFT JOIN notes t ON t.id=l.targetId WHERE t.id IS NULL OR t.trashed').all();
+        return {sqlite:sql('PRAGMA quick_check').get().quick_check,foreignKeys:sql('PRAGMA foreign_key_check').all().length,
+          duplicates,broken,badCounts,unindexed:hasFts?unindexed:noteCount(),missing:[...refs.keys()].filter(id=>!existing.has(id)),orphans:[...existing].filter(id=>!refs.has(id)).length};
+      }
+      case 'library.reindex': {
+        for(const row of sql('SELECT id,body FROM notes').all()){
+          const m=computeCatalogMeta(row.body);
+          sql('UPDATE notes SET taskCount=?,checkedTaskCount=?,excerpt=? WHERE id=?').run(m.taskCount,m.checkedTaskCount,m.excerpt,row.id);
+        }
+        rebuildIndexes();return true;
+      }
       case 'links.inspect': {
         const target=note(p.id);
         const missing=sql('SELECT DISTINCT l.targetId AS id,count(*) AS count FROM note_links l LEFT JOIN notes n ON l.targetId=n.id WHERE n.id IS NULL OR n.trashed=1 GROUP BY l.targetId').all();
@@ -1240,7 +1267,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     'replace.preview','agent.list','agent.detail',
     'daily.get',
     'task.list',
-    'links.inspect','links.plan','reference.make','reference.resolve','note.related', 'revision.get',
+    'library.health','links.inspect','links.plan','reference.make','reference.resolve','note.related', 'revision.get',
     'note.get',
     'note.getMany',
     'note.list',

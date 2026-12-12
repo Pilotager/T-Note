@@ -56,7 +56,7 @@ function registerIpcHandlers({
       throw Error('Unsupported language.');
     const readOnlyCommands = new Set([
       'replace.preview','agent.list','agent.detail',
-      'revision.get','links.inspect','links.plan','reference.make','reference.resolve','note.related',
+      'revision.get','library.health','links.inspect','links.plan','reference.make','reference.resolve','note.related',
       'task.list',
       'revision.list',
       'note.get',

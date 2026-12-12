@@ -450,3 +450,14 @@ test('repair plans respect anchors, code fences and similarly prefixed note IDs'
  assert.ok(plan.body.includes('[keep](t-note://note/dead1)'));
  assert.ok(plan.body.includes('[old](t-note://note/dead)'));
 });
+
+test('health inspection reports duplicate notes and missing targets, rebuild keeps documents',t=>{
+ const {lib}=fixture(t);
+ const n=lib.command('note.create',{body:'[missing](t-note://note/unknown)'});
+ lib.command('note.duplicate',{id:n.id});
+ const r=lib.command('library.health');
+ assert.equal(r.duplicates.length,1);assert.equal(r.broken.length,2);
+ const before=lib.dump();
+ lib.command('library.reindex');
+ assert.deepEqual(lib.dump(),before);
+});
