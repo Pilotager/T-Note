@@ -552,7 +552,7 @@ export function createExtensions(api) {
         if (!hostApi?.current) return false;
         requestAnimationFrame(() => {
           const live = v.state.facet(hostFacet)?.current;
-          if (!live || v.composing) return;
+          if (!live || !v.dom.isConnected || v.composing) return;
           if (live.dirtyDuringComposition) {
             live.dirtyDuringComposition = false;
             live.onEdit({ body: v.state.doc.toString() });

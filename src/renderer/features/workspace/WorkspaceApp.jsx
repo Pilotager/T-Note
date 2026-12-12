@@ -780,7 +780,7 @@ export default function WorkspaceApp() {
       while (commit.pendingPatch) {
         const extra = commit.pendingPatch;
         commit.pendingPatch = null;
-        saved = await fold.command('note.update', { id: saved.id, ...extra });
+        saved = await fold.command('note.update', { id: saved.id, expectedVersion:saved.version, ...extra });
       }
       if (draftCommitRef.current === commit) draftCommitRef.current = null;
       cacheNoteBody(saved);
@@ -824,7 +824,7 @@ export default function WorkspaceApp() {
       const nextDraft = { ...activeDraft, ...patch };
       draftRef.current = nextDraft;
       setDraft(nextDraft);
-      if (draftCommitRef.current) {
+      if (draftCommitRef.current?.draftKey===nextDraft.sessionKey) {
         draftCommitRef.current.pendingPatch = {
           ...(draftCommitRef.current.pendingPatch || {}),
           ...patch,
@@ -985,6 +985,8 @@ export default function WorkspaceApp() {
   }
 
   async function newNote(extra = {}) {
+    if(draftRef.current && draftCommitRef.current?.draftKey===draftRef.current.sessionKey)await draftCommitRef.current.promise;
+    if(draftRef.current&&(draftRef.current.body||draftRef.current.title)&&writeError)return;
     origin.current=null;
     if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     const bookId = extra.bookId || where();
@@ -1112,6 +1114,15 @@ export default function WorkspaceApp() {
   const keyRows = useMemo(() => bindingCatalog(db.prefs), [shortcutSignature]);
 
   function act(name, p = {}) {
+    if(name==='finishComposition'){
+      const original=catalogById.get(p.id);
+      if(!original||original.trashed)return;
+      const old=pending.current.get(p.id);
+      const token=++seq.current,version=old?.version??original.version;
+      pending.current.set(p.id,{patch:{...old?.patch,body:p.body},version,token});
+      fold.edit(p.id,{body:p.body},version,token);
+      return;
+    }
     if((name==='nextNote'||name==='prevNote')&&p.hotkey&&rows.length){
       const anchor=arrowTarget.current||id;
       const i=rows.findIndex(n=>n.id===anchor);

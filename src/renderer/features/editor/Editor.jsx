@@ -1422,6 +1422,14 @@ const Editor = React.memo(function Editor({
       remember(note.id,v,reading,mode);
       cancelAnimationFrame(frame);
       cancelAnimationFrame(selectionTick.current);
+      // Finish composition against the owning note even if selection switched
+      // before the deferred compositionend handler ran.
+      if(api.current.dirtyDuringComposition && note.id!=='__draft__' && !readonly){
+        api.current.dirtyDuringComposition=false;
+        const current=api.current.note;
+        if(current?.id===note.id)api.current.onEdit({body:v.state.doc.toString()});
+        else onAction('finishComposition',{id:note.id,body:v.state.doc.toString()});
+      }
       cachedVimMod?.closeTransientVimPanel?.(v);
       const park=!api.current.prefs.vimMode && !v.composing && v.state.doc.length<200000;
       const scroll=v.scrollDOM.scrollTop;
