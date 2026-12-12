@@ -1219,6 +1219,23 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     'attachment.list',
   ]);
   return {
+    applySyncChanges({notes,attachments},namespace){
+      if(!notes.changed.length&&!notes.removed.length&&!attachments.changed.length&&!attachments.removed.length)return;
+      transaction(()=>{
+        for(const item of attachments.changed)if(addAttachment(item).id!==item.id)throw Error('Invalid attachment.');
+        for(const item of notes.changed){
+          const updated=translateNoteLinks(item,namespace);
+          if(noteRowId(item.id)!=null)updateNote(updated);
+          else insertNote(updated);
+        }
+        for(const id of notes.removed){
+          removeNoteIndexes(id);
+          sql('DELETE FROM notes WHERE id=?').run(id);
+        }
+        for(const id of attachments.removed)sql('DELETE FROM attachments WHERE id=?').run(id);
+      });
+      mutationCounter++;
+    },
     stageDraft(key,id,patch) {
       sql('INSERT OR REPLACE INTO recovery VALUES(?,?,?)').run(key,id,JSON.stringify(patch));
     },

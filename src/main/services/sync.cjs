@@ -218,6 +218,7 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
     const notes = snapshot.notes.map(note => translateNoteLinks(note, 't-note', namespace));
     return dataOf({ ...snapshot, notes });
   }
+  const baseline=library.mutationSeq?.();
   const initial = wireData(library.dumpLight ? library.dumpLight() : library.dump());
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt) head = await request(manifestId);
@@ -328,10 +329,23 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
       if (!commit.body.ok) throw Error('Could not commit the sync index.');
       rev = commit.body.rev;
     }
-    const currentLight = library.dumpLight ? library.dumpLight() : library.dump();
-    const localBefore = wireData(currentLight);
-    const localAfter = mergeRecords(initial, localBefore, combined);
-    if (!same(localAfter, localBefore)) {
+    const unchanged=baseline!=null&&baseline===library.mutationSeq();
+    const localBefore=unchanged?initial:wireData(library.dumpLight ? library.dumpLight() : library.dump());
+    const localAfter=unchanged?combined:mergeRecords(initial, localBefore, combined);
+    if(library.applySyncChanges&&same(localBefore.books,localAfter.books)&&same(localBefore.tags,localAfter.tags)){
+      const changes={};
+      for(const kind of ['notes','attachments']){
+        const old=new Map(localBefore[kind].map(r=>[r.id,r]));
+        const changed=[];
+        for(const row of localAfter[kind]){
+          const prev=old.get(row.id);
+          if(!prev||(kind==='notes'&&!same(row,prev)))changed.push(row);
+          old.delete(row.id);
+        }
+        changes[kind]={changed,removed:[...old.keys()]};
+      }
+      library.applySyncChanges(changes,namespace);
+    }else if (!same(localAfter, localBefore)) {
       const current = library.dump();
       const liveIds = new Set(localAfter.notes.map((n) => n.id));
       const afterById = new Map(localAfter.notes.map((n) => [n.id, n]));
