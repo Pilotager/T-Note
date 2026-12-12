@@ -523,3 +523,20 @@ test('MCP token persists in a 0600 local file without touching macOS safeStorage
   const afterProbe = await s2.call('settings:get');
   assert.equal((afterProbe.sessions || []).some((s) => s.client === 't-note-self-test'), false);
 });
+
+test('incremental backups verify all referenced blocks and restore journal history', async t=>{
+ const {library, services}=service(t), dir=temp(t);
+ const n=library.command('note.create',{title:'a',body:'first'});
+ library.command('note.update',{id:n.id,body:'next'});
+ await services.call('settings:set',{backupDirectory:dir});
+ await services.call('backup:run');
+ const root=path.join(dir,'T-Note-history');
+ const file=path.join(root,require('node:fs').readdirSync(root).find(f=>f.endsWith('.json')));
+ const {readSnapshot}=require('../../src/main/services/snapshots.cjs');
+ const result=readSnapshot(file);
+ assert.equal(result.notes[0].body,'next');
+ assert.equal(result.revisions[0].snapshot.body,'first');
+ const id=JSON.parse(readFileSync(file)).notes[0];
+ writeFileSync(path.join(root,'objects',id),'corrupt');
+ assert.throws(()=>readSnapshot(file),/checksum/);
+});

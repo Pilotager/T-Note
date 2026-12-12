@@ -10,6 +10,9 @@ try {
   const snapshot=library.dump();
   const serialized=JSON.stringify(snapshot);
   const digest=crypto.createHash('sha256').update(serialized).digest('hex');
-  if(previous!==digest || !fs.existsSync(target)) atomicFile(target,serialized);
+  if(previous!==digest || !fs.existsSync(target)) {
+    require('./snapshots.cjs').archiveSnapshot(target,snapshot);
+    atomicFile(target,serialized);
+  }
   parentPort.postMessage({digest});
 } finally {library.close();}

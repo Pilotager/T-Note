@@ -90,17 +90,20 @@ async function handleFileAction({
       filters: [{ name: tr('T-Note library'), extensions: ['json'] }],
     });
     if (r.canceled) return;
+    const snapshot=require('../services/snapshots.cjs').readSnapshot(r.filePaths[0]);
+    if(!Array.isArray(snapshot.notes)||!Array.isArray(snapshot.attachments)) throw Error('Invalid backup');
     const ok = await dialog.showMessageBox(window, {
       type: 'warning',
       message: tr('Replace the current library with this backup?'),
-      detail: tr('T-Note will first save a recovery copy of this library.'),
+      detail: tr('{notes} notes · {files} attachments', {notes:snapshot.notes.length, files:snapshot.attachments.length})+
+        '\n'+snapshot.notes.slice(0,4).map(n=>n.title||tr('Untitled')).join(' · ')+'\n'+tr('T-Note will first save a recovery copy of this library.'),
       buttons: [tr('Cancel'), tr('Restore')],
       cancelId: 0,
       defaultId: 0,
     });
     if (ok.response !== 1) return;
     await getExchange().backupLibrary(lib, path.join(userDir, 'before-restore-' + Date.now() + '.json'));
-    await getExchange().restoreLibrary(lib, r.filePaths[0]);
+    lib.restore(snapshot);
     const prefs = lib.prefs();
     refreshLanguage(prefs.language);
     windowManager.refreshAppearance(prefs.theme);
