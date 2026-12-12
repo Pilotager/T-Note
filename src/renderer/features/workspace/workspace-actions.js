@@ -4,6 +4,7 @@ import { getLocale, tr } from '../../lib/locale';
 import { bookBranch, notebookPath } from '../../lib/notebooks';
 import { noteMarkdownLink } from '../../lib/note-links';
 import { starterBooks, startingPages } from '../../lib/starter-books';
+import {formatting} from '../editor/constants';
 import { statuses } from '../navigation';
 import { focusListNote } from './layout';
 import { buildTelescopeModal } from './telescope';
@@ -67,6 +68,11 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'toolbar': return form('Customize Formatting Toolbar',formatting.map(([key,label])=>({key,label,type:'checkbox',value:!db.prefs.hiddenTools?.includes(key)})),v=>prefs({hiddenTools:Object.keys(v).filter(key=>!v[key])}));
+    case 'writing': return form('Writing Preferences',[
+ ...['typewriter','paragraphFocus','smoothCursor','chapterBar'].map((key,i)=>({key,label:['Typewriter mode','Focus current paragraph','Smooth caret','Chapter and progress'][i],type:'checkbox',value:!!db.prefs[key]})),
+ {key:'pasteMode',label:'Rich paste',value:db.prefs.pasteMode||'markdown',options:[{value:'markdown',label:tr('Convert to Markdown')},{value:'plain',label:tr('Plain text')},{value:'clean',label:tr('Clean whitespace')}]}
+ ],prefs);
     case 'pasteTable': return dispatchEditorEvent('pasteTable');
     case 'codeLanguage': return form('Change Code Language',[{key:'lang',label:'Language',required:true}],v=>dispatchEditorEvent('codeLanguage',v));
     case 'codeNumbers': return prefs({hideCodeNumbers:!db.prefs.hideCodeNumbers});

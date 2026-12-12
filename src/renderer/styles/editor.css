@@ -2271,3 +2271,10 @@ a.ed-fence-filename {
 .fold-editor img[data-align="left"]{display:block;margin-inline:0 auto}
 .fold-editor img[data-align="center"]{display:block;margin-inline:auto}
 .fold-editor img[data-align="right"]{display:block;margin-inline:auto 0}
+
+.fold-editor .chapter-progress{font-size:11px;color:var(--ed-muted);text-align:left;padding:5px 18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(to right,var(--ed-heading) var(--read),var(--ed-line) 0) bottom/100% 2px no-repeat}
+.fold-editor[data-focus-text] .cm-focused .cm-line:not(.cm-activeLine):not(:hover){opacity:.43}
+@media(prefers-reduced-motion:no-preference){
+  .fold-editor[data-smooth-cursor] .cm-cursor{transition:left 65ms ease-out,top 65ms ease-out}
+  .fold-editor[data-focus-text] .cm-line{transition:opacity 115ms ease}
+}

@@ -173,6 +173,7 @@ const Editor = React.memo(function Editor({
   const viewRef = useRef(null);
   const api = useRef({});
   const fileInput = useRef(null);
+  const chapter=useRef();
   const titleInput = useRef(null);
   const selectionTick = useRef(0);
   const idleNesTimer = useRef(null);
@@ -1732,11 +1733,36 @@ const Editor = React.memo(function Editor({
     }
   }
 
+  useEffect(()=>{
+    const v=viewRef.current,bar=chapter.current,p=preview.current;
+    if(!v||!bar||!p)return;
+    let frame;
+    const refresh=()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        const target=mode==='preview'?p:v.scrollDOM;
+        const pct=Math.round(target.scrollTop*100/Math.max(1,target.scrollHeight-target.clientHeight));
+        const line=Math.max(1,Math.floor(mode==='preview'?getPreviewTopLine(p):getEditorTopLine(v)));
+        let heading='';
+        for(let i=Math.min(v.state.doc.lines,line);i>=1;i--){
+          const m=v.state.doc.line(i).text.match(/^#{1,6}\s+(.*)$/);
+          if(m){heading=m[1];break}
+        }
+        bar.textContent=(heading||note.title||tr('Untitled'))+' · '+pct+'%';
+        bar.style.setProperty('--read',pct+'%');
+      });
+    };
+    refresh();
+    v.scrollDOM.addEventListener('scroll',refresh);p.addEventListener('scroll',refresh);
+    return ()=>{cancelAnimationFrame(frame);v.scrollDOM.removeEventListener('scroll',refresh);p.removeEventListener('scroll',refresh)};
+  },[sessionKey,prefs.chapterBar,bodyLoaded,mode,parsed.html]);
   const themeName = theme === 'kanagawa' ? 'kanagawa' : dark ? 'dark' : 'light';
   const fontSize = (value, fallback) => Math.min(36, Math.max(9, Number(value) || fallback)) + 'px';
   const attrs = {
     'data-editor-theme': themeName,
     'data-mode': mode,
+    'data-focus-text':prefs.paragraphFocus||undefined,
+    'data-smooth-cursor':prefs.smoothCursor||undefined,
     'data-code-wrap':prefs.wrapCode||undefined,
     'data-code-lines':prefs.hideCodeNumbers?'off':undefined,
     'data-live':prefs.livePreview||undefined,
@@ -1865,6 +1891,7 @@ const Editor = React.memo(function Editor({
           onAction('createBrokenLink', { oldId, title, bookId: note.bookId, sourceId: currentId });
         }}
       />
+      {prefs.chapterBar&&<button ref={chapter} className="chapter-progress" onClick={()=>command('outline')}/>}
       <div className={'ed-body mode-' + mode}>
         <div className="ed-source-pane" hidden={mode === 'preview'}>
           <div className="ed-cm" ref={host} />

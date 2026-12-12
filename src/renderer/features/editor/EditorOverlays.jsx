@@ -462,7 +462,7 @@ export function EditorDialogs({
     <>
       {selectionTools && mode !== 'preview' && (
         <div className="ed-format" style={selectionTools} onMouseDown={(e) => e.preventDefault()}>
-          {formatting.map(([name, label, Icon]) => (
+          {formatting.filter(([key])=>!prefs.hiddenTools?.includes(key)).map(([name, label, Icon]) => (
             <Button label={tr(label)} key={name} onClick={() => onFormat(name)}>
               <Icon />
             </Button>

@@ -528,6 +528,13 @@ export function createExtensions(api) {
     EditorView.updateListener.of((update) => {
       const hostApi = update.state.facet(hostFacet);
       if (!hostApi?.current) return;
+      if(hostApi.current.prefs.typewriter&&update.view.hasFocus&&!update.view.composing&&(update.docChanged||update.selectionSet)){
+        const v=update.view;
+        cancelAnimationFrame(hostApi.current.centerFrame);
+        hostApi.current.centerFrame=requestAnimationFrame(()=>{
+          if(v.dom.isConnected&&v.hasFocus&&!v.composing)v.dispatch({effects:EditorView.scrollIntoView(v.state.selection.main.head,{y:'center'})});
+        });
+      }
       if (update.docChanged && !hostApi.current.applyingExternal) {
         if (update.view.composing) {
           hostApi.current.dirtyDuringComposition = true;
@@ -604,6 +611,11 @@ export function createExtensions(api) {
           v.dispatch(v.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true });
           e.preventDefault();
           return true;
+        }
+        if(text && ['plain','clean'].includes(hostApi.current.prefs.pasteMode)){
+          const content=hostApi.current.prefs.pasteMode==='clean'?text.replace(/\u00a0/g,' ').replace(/[\t ]+$/gm,'').replace(/\n{3,}/g,'\n\n').trim():text;
+          v.dispatch(v.state.replaceSelection(content),{userEvent:'input.paste',scrollIntoView:true});
+          e.preventDefault();return true;
         }
         if (sel.empty && /^https?:\/\/[^\s<>]+$/i.test(trimmed)) {
           e.preventDefault();
