@@ -444,6 +444,7 @@ export function EditorDialogs({
   onFormat,
   onExtractSelection,
   onFollowLink,
+  onEditImage,
   onResizeImage,
   onTableAction,
   media,
@@ -497,6 +498,7 @@ export function EditorDialogs({
           style={{ top: imageTool.top, left: imageTool.left }}
           onMouseDown={(e) => e.preventDefault()}
         >
+          <button type="button" onClick={onEditImage}>{tr('Edit Image')}</button>
           {[
             ['auto', tr('Auto'), 'auto'],
             ['small', '30%', '30%'],

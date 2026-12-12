@@ -48,6 +48,7 @@ import {
 } from './scroll-sync';
 import { scrollVimPreview } from '../../lib/vim-mappings';
 
+const ImageEdit=React.lazy(()=>import('./ImageEdit'));
 const TableEditor=React.lazy(()=>import('./TableEditor'));
 let cachedVimMod = null;
 let vimModPromise = null;
@@ -127,6 +128,7 @@ const Editor = React.memo(function Editor({
   const [selectionTools, setSelectionTools] = useState(null);
   const [linkTool, setLinkTool] = useState(null);
   const [imageTool, setImageTool] = useState(null);
+  const [imageDialog,editImage]=useState(null);
   const [tableDialog,editTable]=useState(null);
   const [tableTool, setTableTool] = useState(null);
   const [findQuery, setFindQuery] = useState('');
@@ -1311,6 +1313,7 @@ const Editor = React.memo(function Editor({
     setLinkTool(null);
     setImageTool(null);
     editTable(null);
+    editImage(null);
     setTableTool(null);
     setMessage('');
     if (!note || !bodyLoaded || !host.current) return;
@@ -1931,6 +1934,19 @@ const Editor = React.memo(function Editor({
         }}
       />
       {prefs.floatingViewControls && <FloatingViewActions pane={pane} mode={mode} onMode={onMode} />}
+      {imageDialog&&<React.Suspense fallback={null}><ImageEdit item={imageDialog} close={()=>editImage(null)} apply={async (alt,file)=>{
+        const v=viewRef.current, img=imageDialog;
+        if(!v||v.state.doc!==img.doc)throw Error(tr('Document changed'));
+        const src=file?await addImage(file):img.src;
+        if(!src||viewRef.current!==v||v.state.doc!==img.doc)throw Error(tr('Document changed'));
+        const changes=[{from:img.altFrom,to:img.altTo,insert:alt}];
+        if(file){
+          const offset=img.doc.sliceString(img.altTo,img.to).indexOf(img.src);
+          if(offset<0)throw Error(tr('Document changed'));
+          changes.push({from:img.altTo+offset,to:img.altTo+offset+img.src.length,insert:src});
+        }
+        v.dispatch({changes});editImage(null);
+      }}/></React.Suspense>}
       {tableDialog&&<React.Suspense fallback={null}><TableEditor table={tableDialog} close={()=>editTable(null)} apply={text=>{
         const v=viewRef.current;
         if(v&&v.state.doc===tableDialog.doc){
@@ -1951,6 +1967,7 @@ const Editor = React.memo(function Editor({
         }
         onExtractSelection={extractSelectionToNote}
         onFollowLink={(url) => followLink(url)}
+        onEditImage={()=>editImage({...imageTool,doc:viewRef.current.state.doc})}
         onResizeImage={resizeCursorImage}
         onTableAction={action=>{
           if(action!=='grid')return changeTable(viewRef.current,action);
