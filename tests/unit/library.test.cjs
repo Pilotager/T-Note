@@ -409,3 +409,16 @@ test('smart notebook predicates inspect the entire stored document',t=>{
  const n=lib.command('note.create',{body:'- [ ] todo [gone](t-note://note/missing)'});
  for(const value of ['tasks','broken','untagged','recent'])assert.equal(lib.command('note.search',{terms:[{field:'is',value}]})[0].id,n.id);
 });
+
+test('named history survives pruning and restoring a backup',t=>{
+ const {lib}=fixture(t);
+ const {id}=lib.command('note.create',{title:'v1',body:'origin'});
+ lib.command('note.update',{id,body:'second'});
+ const first=lib.command('revision.list',{id,summary:true})[0];
+ assert.equal(first.snapshot,undefined);
+ lib.command('revision.name',{id,revisionId:first.id,label:'release'});
+ for(let i=0;i<85;i++)lib.command('note.update',{id,body:String(i)});
+ lib.restore(lib.dump());
+ assert.equal(lib.command('revision.list',{id,summary:true}).find(r=>r.id===first.id).label,'release');
+ assert.equal(lib.command('revision.get',{id,revisionId:first.id}).body,'origin');
+});

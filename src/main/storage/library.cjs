@@ -81,6 +81,8 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   if (!noteCols.has('taskCount')) db.exec('ALTER TABLE notes ADD COLUMN taskCount INTEGER');
   if (!noteCols.has('checkedTaskCount')) db.exec('ALTER TABLE notes ADD COLUMN checkedTaskCount INTEGER');
 
+  if (!db.prepare('PRAGMA table_info(revisions)').all().some(c=>c.name==='label'))
+    db.exec('ALTER TABLE revisions ADD COLUMN label TEXT');
   if (!noteCols.has('version')) db.exec('ALTER TABLE notes ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
   // The local generation is independent of user-editable dates and sync wire data.
   db.exec(`
@@ -419,13 +421,18 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       n.updatedAt,
       JSON.stringify(n),
     );
-    const count = sql('SELECT COUNT(*) AS c FROM revisions WHERE noteId=?').get(n.id).c;
-    if (count > MAX_REVISIONS_PER_NOTE) {
-      sql(
-        'DELETE FROM revisions WHERE noteId=? AND rowid NOT IN (' +
-          'SELECT rowid FROM revisions WHERE noteId=? ORDER BY createdAt DESC, rowid DESC LIMIT ?' +
-          ')',
-      ).run(n.id, n.id, MAX_REVISIONS_PER_NOTE);
+    const list=sql("SELECT rowid,createdAt FROM revisions WHERE noteId=? AND label IS NULL ORDER BY rowid DESC LIMIT 81").all(n.id);
+    if(list.length>MAX_REVISIONS_PER_NOTE){
+      // Keep recent entries, then prefer a spread of hourly and daily checkpoints.
+      const anchors=new Set();
+      const buckets=new Set();
+      for(const row of list.slice(40)){
+        const block=Math.abs(Date.now()-row.createdAt)<86400000?3600000:86400000;
+        const bucket=Math.floor(row.createdAt/block);
+        if(!buckets.has(bucket)&&anchors.size<40){anchors.add(row.rowid);buckets.add(bucket)}
+      }
+      const oldest=list.reverse().find(r=>!anchors.has(r.rowid));
+      sql('DELETE FROM revisions WHERE rowid=?').run(oldest.rowid);
     }
   }
   function updateNote(p) {
@@ -992,7 +999,11 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         ).run(key, JSON.stringify(p.value));
         return p.value;
       }
+      case 'revision.name':
+        sql('UPDATE revisions SET label=? WHERE id=? AND noteId=?').run(String(p.label||'').trim().slice(0,120)||null,p.revisionId,p.id);
+        return true;
       case 'revision.list':
+        if(p.summary)return sql('SELECT id,noteId,createdAt,label FROM revisions WHERE noteId=? ORDER BY createdAt DESC,rowid DESC').all(p.id);
         return sql('SELECT * FROM revisions WHERE noteId=? ORDER BY createdAt DESC,rowid DESC')
           .all(p.id)
           .map((r) => ({
@@ -1177,6 +1188,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
           r.createdAt,
           JSON.stringify(translateNoteLinks(r.snapshot, source)),
         );
+        if(r.label)dispatch('revision.name',{id:r.noteId,revisionId:r.id,label:r.label});
       }
       for (const [key, value] of Object.entries({ ...data.prefs }))
         sql('INSERT INTO prefs(key,value) VALUES(?,?)').run(key, JSON.stringify(value));

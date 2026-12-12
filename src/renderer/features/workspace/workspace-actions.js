@@ -530,7 +530,7 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'history':
       if (target) {
         const [revisions, fullNote] = await Promise.all([
-          fold.command('revision.list', { id: target.id }),
+          fold.command('revision.list', { id: target.id,summary:true }),
           typeof target.body === 'string'
             ? Promise.resolve(target)
             : fold.command('note.get', { id: target.id }).catch(() => target),
