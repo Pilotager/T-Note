@@ -67,6 +67,23 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'removeTemplate': return chooseItem('Remove Template',(db.prefs.templates||[]).map(t=>({key:t.name,label:t.name})),item=>prefs({templates:db.prefs.templates.filter(t=>t.name!==item.key)}));
+    case 'fromTemplate': {
+ const options=[...(db.prefs.templates||[]),...['Meeting notes','Technical design','Bug analysis','Weekly review'].map((name,i)=>({
+  name:tr(name),body:'## {{date}}\n\n'+[['Agenda','Decisions','Tasks'],['Goals','Implementation','Verification'],['Symptoms','Root cause','Fix'],['Completed','Next steps']][i].map(h=>'## '+tr(h)+'\n\n').join('')
+ }))];
+ return chooseItem('New Note from Template',options.map((item,i)=>({key:String(i),label:item.name,detail:item.body.slice(0,54)})),item=>{
+  const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+  const fill=text=>text.replaceAll('{{date}}',date).replaceAll('{{time}}',d.toLocaleTimeString()).replaceAll('{{notebook}}',()=>notebookPath(db.books,where()));
+  const template=options[Number(item.key)];return newNote({title:fill(template.name),body:fill(template.body)});
+ });
+}
+    case 'saveTemplate': {
+  if(!target)return;
+  const n=await fold.command('note.get',{id:target.id});
+  return form('Save Note as Template',[{key:'name',label:'Title',required:true,value:n.title},{key:'body',label:'Template body',multiline:true,value:n.body}],
+    v=>prefs({templates:[...(db.prefs.templates||[]).filter(x=>x.name!==v.name),v]}));
+}
     case 'dailyOptions': return form('Daily Note Settings',[
  {key:'dailyBook',label:'Notebook',value:db.prefs.dailyBook || where(),options:locateBooks()},
  {key:'dailyTemplate',label:'Daily template',value:db.prefs.dailyTemplate ?? '## {{date}}\n\n{{tasks}}\n\n',multiline:true},
