@@ -594,28 +594,6 @@ export default function WorkspaceApp() {
   );
 
   useEffect(() => {
-    const onTabKeys = (e) => {
-      if (e.isComposing || e.defaultPrevented) return;
-      if(e.ctrlKey && e.key==='Tab' && tabRef.current.length){
-        e.preventDefault();
-        const tabs=tabRef.current;
-        const i=tabs.findIndex(t=>t.id===activeIdRef.current);
-        handlersRef.current.reveal(tabs[(i+(e.shiftKey?-1:1)+tabs.length)%tabs.length].id);
-        return;
-      }
-      if(e.metaKey&&e.altKey&&e.key.toLowerCase()==='t'){e.preventDefault();reopenTab();return}
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
-        if (activeIdRef.current) {
-          e.preventDefault();
-          togglePinTab(activeIdRef.current);
-        }
-      }
-    };
-    window.addEventListener('keydown', onTabKeys);
-    return () => window.removeEventListener('keydown', onTabKeys);
-  }, [togglePinTab,reopenTab]);
-
-  useEffect(() => {
     document.title = (note?.title ? note.title + ' — ' : '') + 'T-Note';
   }, [note?.title]);
 
@@ -1116,6 +1094,13 @@ export default function WorkspaceApp() {
   const keyRows = useMemo(() => bindingCatalog(db.prefs), [shortcutSignature]);
 
   function act(name, p = {}) {
+    if(name==='reopenTab')return reopenTab();
+    if(name==='nextTab'||name==='previousTab'){
+      const tabs=tabRef.current;
+      if(!tabs.length)return;
+      const i=tabs.findIndex(t=>t.id===activeIdRef.current);
+      return reveal(tabs[(i+(name==='nextTab'?1:-1)+tabs.length)%tabs.length].id);
+    }
     if(name==='resendEdit'){
       const entry=pending.current.get(p.id);
       if(entry)fold.edit(p.id,entry.patch,entry.version,entry.token);

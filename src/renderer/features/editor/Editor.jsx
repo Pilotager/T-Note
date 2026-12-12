@@ -1262,11 +1262,6 @@ const Editor = React.memo(function Editor({
   useEffect(() => {
     const listener = (e) => {
       if (e.isComposing || !api.current.note || e.defaultPrevented) return;
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') {
-        e.preventDefault();
-        toggleInspector();
-        return;
-      }
       if (e.key === 'Escape') {
         setPanel('');
         setMedia(null);
