@@ -356,3 +356,14 @@ test('editing display dates cannot bypass generation checks', t=>{
  assert.throws(()=>lib.command('note.update',{id:a.id,expectedVersion:a.version,body:'stale'}),/modified/);
  assert.equal(lib.loadCatalog().notes[0].version,b.version);
 });
+
+test('unacknowledged edits survive a crash without overwriting the original', t=>{
+ const {lib}=fixture(t);
+ const n=lib.command('note.create',{body:'original'});
+ lib.stageDraft('w1',n.id,{body:'first'});
+ lib.stageDraft('w1',n.id,{body:'last'});
+ const [copy]=lib.recoverDrafts();
+ assert.equal(lib.command('note.get',{id:copy}).body,'last');
+ assert.equal(lib.command('note.get',{id:n.id}).body,'original');
+ assert.deepEqual(lib.recoverDrafts(),[]);
+});

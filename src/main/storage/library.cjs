@@ -83,6 +83,7 @@ function openLibrary(directory, profileName = 'T-Note') {
   if (!noteCols.has('version')) db.exec('ALTER TABLE notes ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
   // The local generation is independent of user-editable dates and sync wire data.
   db.exec(`
+    CREATE TABLE IF NOT EXISTS recovery(key TEXT PRIMARY KEY,noteId TEXT NOT NULL,patch TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS generations(singleton INTEGER PRIMARY KEY, seq INTEGER NOT NULL);
     INSERT OR IGNORE INTO generations VALUES(1,1);
     CREATE TRIGGER IF NOT EXISTS note_insert_seq AFTER INSERT ON notes BEGIN
@@ -1086,6 +1087,27 @@ function openLibrary(directory, profileName = 'T-Note') {
     'attachment.list',
   ]);
   return {
+    stageDraft(key,id,patch) {
+      sql('INSERT OR REPLACE INTO recovery VALUES(?,?,?)').run(key,id,JSON.stringify(patch));
+    },
+    clearDraft(key) { sql('DELETE FROM recovery WHERE key=?').run(key); },
+    recoverDrafts() {
+      return transaction(()=>{
+        const ids=[];
+        for (const r of sql('SELECT * FROM recovery').all()) {
+          const patch=JSON.parse(r.patch);
+          const original=sql('SELECT * FROM notes WHERE id=?').get(r.noteId);
+          if (['title','body'].some(k=>typeof patch[k]==='string' && patch[k]!==original?.[k])) {
+            const copy=createNote({title:(patch.title || original?.title || 'Untitled')+' (recovered)',
+              body:patch.body ?? original?.body ?? '',bookId:original?.bookId});
+            ids.push(copy.id);
+          }
+          sql('DELETE FROM recovery WHERE key=?').run(r.key);
+        }
+        if(ids.length)mutationCounter++;
+        return ids;
+      });
+    },
     load,
     loadCatalog,
     prefs: allPrefs,

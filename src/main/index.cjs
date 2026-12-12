@@ -131,6 +131,7 @@ function refreshLanguage(choice) {
 function setup() {
   app.setName('T-Note');
   lib = openLibrary(userDir, identity);
+  lib.recoverDrafts();
   const prefs = lib.prefs();
   appLanguage = resolveLanguage(prefs.language, app.getPreferredSystemLanguages());
   seed(lib, appLanguage);

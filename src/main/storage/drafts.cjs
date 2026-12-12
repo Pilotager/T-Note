@@ -26,6 +26,11 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
   const pending = new Map();
 
   function saveDraft(key) {
+    persistDraft(key);
+    if (!pending.has(key)) getLibrary()?.clearDraft?.(key);
+  }
+
+  function persistDraft(key) {
     const draft = pending.get(key);
     if (!draft) return;
     clearTimeout(draft.timer);
@@ -162,6 +167,11 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       sender,
     };
     pending.set(key, draft);
+    try {
+      getLibrary().stageDraft?.(key,id,draft.patch);
+    } catch (e) {
+      sender.send(CHANNELS.error, e.message);
+    }
     draft.timer = setTimeout(() => saveDraft(key), 360);
   }
 
@@ -188,6 +198,7 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       if (key.startsWith(prefix)) {
         clearTimeout(draft.timer);
         pending.delete(key);
+        getLibrary().clearDraft?.(key);
       }
     }
     for (const key of savedVersions.keys()) {
