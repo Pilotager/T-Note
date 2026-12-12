@@ -1,4 +1,4 @@
-import {ListChecks} from 'lucide-react';
+import {CalendarDays,ListChecks} from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -270,6 +270,7 @@ export const Rail = React.memo(function Rail({
               )}
               {row('all', 'All Notes', <SquareMenu />, notes.length)}
               <button className="railitem rail-shortcut" onClick={()=>action('tasks')}><ListChecks/>{tr('Task Center')}</button>
+              <button className="railitem rail-shortcut" onClick={()=>action('daily')}><CalendarDays/>{tr('Open Daily Note')}</button>
               {heading(
                 'books',
                 'Notebooks',

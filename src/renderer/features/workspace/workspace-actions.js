@@ -67,6 +67,14 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'dailyOptions': return form('Daily Note Settings',[
+ {key:'dailyBook',label:'Notebook',value:db.prefs.dailyBook || where(),options:locateBooks()},
+ {key:'dailyTemplate',label:'Daily template',value:db.prefs.dailyTemplate ?? '## {{date}}\n\n{{tasks}}\n\n',multiline:true},
+ {key:'carryTasks',type:'checkbox',label:'Carry unfinished tasks from yesterday',value:db.prefs.carryTasks!==false}
+ ],prefs);
+    case 'daily': {
+      const n=await command('daily.open');reveal(n.id);return;
+    }
     case 'tasks': return setModal({kind:'tasks'});
     case 'workspace-command': {
       const routed = shortcutState.current.dispatch(p.command, null, document.activeElement, null);

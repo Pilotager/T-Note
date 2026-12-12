@@ -5,6 +5,8 @@ import { useReducedWorkspaceMotion } from '../../components/MotionSurfaces';
 export const initDB = { notes: [], books: [], tags: [], prefs: {} };
 
 export const commandCatalog = [
+  ['dailyOptions', 'Daily Note Settings'],
+  ['daily', 'Open Daily Note'],
   ['tasks', 'Task Center'],
   ['newNote', 'New Note', '⌘ N'],
   ['quickCapture', 'Quick Capture…'],

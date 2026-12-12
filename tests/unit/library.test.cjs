@@ -378,3 +378,12 @@ test('task aggregation skips fences, preserves CRLF and checks stale writes',t=>
  assert.match(lib.command('task.toggle',p).body,/\r\n1\. \[x\] Ship/);
  assert.throws(()=>lib.command('task.toggle',p));
 });
+
+test('daily notes are idempotent and carry only unfinished tasks', t=>{
+ const {lib}=fixture(t);
+ const a=lib.command('daily.open',{date:'2026-12-11'});
+ lib.command('note.update',{id:a.id,body:'- [ ] pending\n- [x] done'});
+ const b=lib.command('daily.open',{date:'2026-12-12'});
+ assert.equal(lib.command('daily.open',{date:'2026-12-12'}).id,b.id);
+ assert.match(b.body,/pending/);assert.doesNotMatch(b.body,/done/);
+});

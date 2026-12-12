@@ -779,6 +779,26 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   }
   function dispatch(name, p) {
     switch (name) {
+      case 'daily.get':
+      case 'daily.open': {
+        const {dateKey,scan}=require('../../shared/markdown-tools.cjs');
+        const day=p.date || dateKey();
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||dateKey(new Date(day+'T12:00:00'))!==day)throw Error('Invalid date.');
+        const key='daily:'+day;
+        const id=preference(key,null);
+        const existing=id && sql('SELECT id FROM notes WHERE id=? AND trashed=0').get(id);
+        if(existing)return note(id);
+        if(name==='daily.get')return null;
+        const yesterday=new Date(day+'T12:00:00');
+        yesterday.setDate(yesterday.getDate()-1);
+        const previous=preference('daily:'+dateKey(yesterday),null);
+        const old=previous && sql('SELECT body FROM notes WHERE id=? AND trashed=0').get(previous);
+        const carry=old && preference('carryTasks',true) ? scan(old.body).tasks.filter(t=>!t.checked).map(t=>'- [ ] '+t.text).join('\n') : '';
+        const text=String(preference('dailyTemplate','## {{date}}\n\n{{tasks}}\n\n')).replaceAll('{{date}}',day).replaceAll('{{tasks}}',()=>carry);
+        const created=createNote({title:day,body:text,bookId:preference('dailyBook',null) && sql('SELECT id FROM books WHERE id=?').get(preference('dailyBook'))?.id || defaultBook()});
+        dispatch('prefs.set',{key,value:created.id});
+        return created;
+      }
       case 'task.list':return allTasks(p);
       case 'task.toggle': {
         const n=note(p.id);
@@ -1098,6 +1118,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     return load();
   }
   const READ_ONLY_COMMANDS = new Set([
+    'daily.get',
     'task.list',
     'note.get',
     'note.getMany',
