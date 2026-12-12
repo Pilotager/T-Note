@@ -249,6 +249,9 @@ export async function runWorkspaceAction(name, p, ctx) {
       return fold.system('preferences', { tab: p.tab || 'general' });
     case 'quickCapture':
       return fold.system('openQuickCapture');
+    case 'renameTab':
+      if(target)form('Rename',[{key:'title',label:'Title',value:target.title}],v=>command('note.update',{id:target.id,title:v.title}));
+      return;
     case 'openInTab':
       return openNoteInTab?.(p.id || id);
     case 'pinTab':

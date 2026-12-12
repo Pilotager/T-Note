@@ -62,7 +62,10 @@ export default function WorkspaceApp() {
   const [pendingAnchor, setPendingAnchor] = useState(null);
   const [liveBody, setLiveBody] = useState(null);
   const [backlinkVersion, setBacklinkVersion] = useState(0);
-  const [openTabs, setOpenTabs] = useState([]);
+  const [openTabs, setOpenTabs] = useState(initial.tabs || []);
+  const recentlyClosed=useRef([]);
+  const tabRef=useRef(openTabs);
+  tabRef.current=openTabs;
 
   const menuRef = useRef(null);
   const toastTimer = useRef();
@@ -445,10 +448,10 @@ export default function WorkspaceApp() {
       try {
         localStorage.setItem(
           't-note-layout',
-          JSON.stringify({ scope, workspace, id, sidebar, mode, collapsed, sizes, sort }),
+          JSON.stringify({ scope, workspace, id, sidebar, mode, collapsed, sizes, sort, tabs:openTabs }),
         );
       } catch {}
-  }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort]);
+  }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort, openTabs]);
 
   useEffect(() => {
     if (!ready || draft || searching) return;
@@ -465,6 +468,7 @@ export default function WorkspaceApp() {
   useEffect(() => () => disposeAllPlugins(), []);
 
   useEffect(() => {
+    if (!ready) return;
     setOpenTabs((prev) => {
       if (!prev.length) return prev;
       const liveIds = new Set(db.notes.filter((n) => !n.trashed).map((n) => n.id));
@@ -472,7 +476,7 @@ export default function WorkspaceApp() {
       if (filtered.length <= 1 && !filtered[0]?.pinned) return [];
       return filtered.length === prev.length ? prev : filtered;
     });
-  }, [db.notes]);
+  }, [ready,db.notes]);
 
   const openNoteInTab = useCallback((targetId) => {
     if (!targetId) return;
@@ -486,7 +490,10 @@ export default function WorkspaceApp() {
       }
       if (next.some((t) => t.id === targetId)) return next;
       const added = [...next, { id: targetId, pinned: false }];
-      return added.length > 12 ? added.slice(-12) : added;
+      const overflow=added.filter(t=>!t.pinned).length-12;
+      if(overflow<=0)return added;
+      const oldest=added.findIndex(t=>!t.pinned);
+      return added.filter((_,i)=>i!==oldest);
     });
     handlersRef.current.reveal(targetId);
   }, []);
@@ -499,30 +506,30 @@ export default function WorkspaceApp() {
     setOpenTabs((prev) => {
       const idx = prev.findIndex((t) => t.id === idToPin);
       if (idx === -1) {
-        return [...prev, { id: idToPin, pinned: true }];
+        return [{ id: idToPin, pinned: true },...prev];
       }
       const next = prev.map((t, i) => (i === idx ? { ...t, pinned: !t.pinned } : t));
       if (next.length <= 1 && !next[0]?.pinned) return [];
-      return next;
+      return next.sort((a,b)=>Number(b.pinned)-Number(a.pinned));
     });
   }, []);
 
-  const closeTab = useCallback((targetId) => {
-    const idToClose = targetId || activeIdRef.current;
-    if (!idToClose) return;
-    let nextActive = null;
-    setOpenTabs((prev) => {
-      const idx = prev.findIndex((t) => t.id === idToClose);
-      if (idx === -1) return prev;
-      const next = prev.filter((t) => t.id !== idToClose);
-      if (idToClose === activeIdRef.current && next.length) {
-        nextActive = next[Math.min(idx, next.length - 1)].id;
-      }
-      if (next.length <= 1 && !next[0]?.pinned) return [];
-      return next;
-    });
-    if (nextActive) handlersRef.current.reveal(nextActive);
-  }, []);
+  const closeTab = useCallback((targetId,how='one')=>{
+    const tabs=tabRef.current;
+    const idx=tabs.findIndex(t=>t.id===(targetId||activeIdRef.current));
+    if(idx<0)return;
+    const keep=tabs.filter((t,i)=>how==='one'?i!==idx:t.pinned||i===idx||(how==='right'&&i<idx));
+    recentlyClosed.current=[...recentlyClosed.current,...tabs.filter(t=>!keep.includes(t))].slice(-30);
+    setOpenTabs(keep.length===1&&!keep[0].pinned?[]:keep);
+    if(keep.length&&!keep.some(t=>t.id===activeIdRef.current))handlersRef.current.reveal(keep[Math.min(idx,keep.length-1)].id);
+  },[]);
+  const reopenTab=useCallback(()=>{
+    const tab=recentlyClosed.current.pop();
+    if(tab){
+      openNoteInTab(tab.id);
+      if(tab.pinned)setOpenTabs(prev=>prev.map(t=>t.id===tab.id?tab:t).sort((a,b)=>+b.pinned-+a.pinned));
+    }
+  },[openNoteInTab]);
 
   const visibleTabs = useMemo(
     () => (openTabs.length >= 2 || openTabs.some((t) => t.pinned) ? openTabs : []),
@@ -532,6 +539,14 @@ export default function WorkspaceApp() {
   useEffect(() => {
     const onTabKeys = (e) => {
       if (e.isComposing || e.defaultPrevented) return;
+      if(e.ctrlKey && e.key==='Tab' && tabRef.current.length){
+        e.preventDefault();
+        const tabs=tabRef.current;
+        const i=tabs.findIndex(t=>t.id===activeIdRef.current);
+        handlersRef.current.reveal(tabs[(i+(e.shiftKey?-1:1)+tabs.length)%tabs.length].id);
+        return;
+      }
+      if(e.metaKey&&e.altKey&&e.key.toLowerCase()==='t'){e.preventDefault();reopenTab();return}
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
         if (activeIdRef.current) {
           e.preventDefault();
@@ -541,7 +556,7 @@ export default function WorkspaceApp() {
     };
     window.addEventListener('keydown', onTabKeys);
     return () => window.removeEventListener('keydown', onTabKeys);
-  }, [togglePinTab]);
+  }, [togglePinTab,reopenTab]);
 
   useEffect(() => {
     document.title = (note?.title ? note.title + ' — ' : '') + 'T-Note';
@@ -1241,7 +1256,14 @@ export default function WorkspaceApp() {
     return db.notes.filter((n) => set.has(n.id));
   }, [db.notes, selected]);
 
-  const contextRows = buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
+  const contextRows = menu?.type==='tab' ? [
+    [menu.pinned?'Unpin tab':'Pin tab',()=>togglePinTab(menu.id)],
+    ['Rename',()=>actions.current('renameTab',menu)],
+    ['Close tab',()=>closeTab(menu.id)],
+    ['Close Other Tabs',()=>closeTab(menu.id,'others')],
+    ['Close Tabs to the Right',()=>closeTab(menu.id,'right')],
+    ['Reopen Closed Tab',reopenTab]
+  ] : buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
   const reduceMotion = useReducedWorkspaceMotion();
 
   return (
@@ -1324,6 +1346,13 @@ export default function WorkspaceApp() {
             {visibleTabs.length > 0 && selected.length <= 1 && !note?.trashed && (
               <EditorTabBar
                 tabs={visibleTabs}
+                onMenu={(e,t)=>context(e,{type:'tab',...t})}
+                onRename={id=>stableAction('renameTab',{id})}
+                onMove={(from,to)=>setOpenTabs(prev=>{
+                  const next=prev.slice(),a=next.findIndex(t=>t.id===from),b=next.findIndex(t=>t.id===to);
+                  if(a<0||b<0||next[a].pinned!==next[b].pinned)return prev;
+                  next.splice(b,0,...next.splice(a,1));return next;
+                })}
                 notes={db.notes}
                 activeId={draft ? draft.id : id}
                 onSelect={stableReveal}

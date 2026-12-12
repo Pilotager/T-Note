@@ -9,10 +9,11 @@ export const EditorTabBar = React.memo(function EditorTabBar({
   onSelect,
   onClose,
   onTogglePin,
-  onNewTab,
+  onNewTab,onMenu,onMove,onRename,
 }) {
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
 
+  React.useLayoutEffect(()=>{document.querySelector('.editor-tab.active')?.scrollIntoView({block:'nearest',inline:'nearest'})},[tabs,activeId]);
   if (!tabs.length) return null;
 
   return (
@@ -31,7 +32,13 @@ export const EditorTabBar = React.memo(function EditorTabBar({
               className={
                 'editor-tab' + (active ? ' active' : '') + (tab.pinned ? ' pinned' : '')
               }
-              title={label}
+              title={[label,n.excerpt||n.body?.slice(0,180)].filter(Boolean).join('\n')}
+              draggable tabIndex={active?0:-1}
+              onKeyDown={e=>{if(e.target===e.currentTarget && e.key==='Enter')onSelect(tab.id)}}
+              onDoubleClick={()=>onRename(tab.id)}
+              onDragStart={e=>e.dataTransfer.setData('application/x-tnote-tab',tab.id)}
+              onDragOver={e=>e.preventDefault()}
+              onDrop={e=>{e.preventDefault();onMove(e.dataTransfer.getData('application/x-tnote-tab'),tab.id)}}
               onClick={() => onSelect(tab.id)}
               onAuxClick={(e) => {
                 if (e.button === 1) {
@@ -42,7 +49,7 @@ export const EditorTabBar = React.memo(function EditorTabBar({
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                onTogglePin(tab.id);
+                onMenu(e,tab);
               }}
             >
               <button
