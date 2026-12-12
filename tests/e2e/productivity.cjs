@@ -1,0 +1,126 @@
+'use strict';
+const fs = require('node:fs'),
+  os = require('node:os'),
+  path = require('node:path'),
+  assert = require('node:assert/strict');
+const { launchTNote } = require('../helpers/electron.cjs');
+const { openLibrary } = require('../../src/main/storage/library.cjs');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-productivity-'));
+async function run() {
+  const lib = openLibrary(dir);
+  lib.command('prefs.set', { key: 'language', value: 'en' });
+  lib.command('note.create', { id: 'cleared', body: 'Old text', updatedAt: 1 });
+  lib.command('note.update', { id: 'cleared', body: 'Old note', updatedAt: 2 });
+  lib.command('note.create', {
+    id: 'next',
+    title: 'Next',
+    body: 'See [here](t-note://note/doc)\n\n## Hello world',
+    updatedAt: 3,
+  });
+  lib.command('note.create', {
+    id: 'doc',
+    title: 'Editor',
+    body: 'first\n\n## Heading\n\n**bold** and [example](https://example.org)\n\n| one | two |\n| --- | --- |\n| a | b |',
+    updatedAt: 4,
+  });
+  lib.close();
+  const app = await launchTNote(dir, { timeout: 12000 });
+  try {
+    const p = await app.firstWindow();
+    p.setDefaultTimeout(5500);
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false),
+    );
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text().slice(0, 200));
+    });
+    const btn = (name) => p.getByRole('button', { name, exact: true });
+    const open = async (name) => {
+      await p.keyboard.press('Meta+k');
+      const search = p.getByLabel('Telescope search');
+      await search.fill('> ' + name);
+      await p.locator('.picker-items button').filter({ hasText: name }).first().click();
+      await p.getByRole('dialog', { name, exact: true }).waitFor();
+    };
+    const leave = async () => {
+      await p.keyboard.press('Escape');
+      await p.locator('.modal-shade').waitFor({ state: 'detached' });
+    };
+    const doc = p.locator('.cm-content');
+    await doc.waitFor();
+    const original = await doc.evaluate((el) => el.cmTile.view.state.doc.toString());
+    await btn('Live Preview').click();
+    await p.waitForFunction(() => !!document.querySelector('.fold-editor[data-live]'));
+    await p.waitForFunction(() => !document.querySelector('.cm-content').textContent.includes('**bold**'));
+    assert.equal(await doc.evaluate((el) => el.cmTile.view.state.doc.toString()), original);
+    await btn('Live Preview').click();
+    await doc.evaluate((el) => {
+      const v = el.cmTile.view;
+      v.focus();
+      v.dispatch({ selection: { anchor: v.state.doc.line(7).from + 2 } });
+    });
+    await btn('Edit Table').click();
+    await p.locator('.grid-table input').first().fill('changed');
+    await p.locator('.work-panel button.primary').click();
+    await p.waitForFunction(async () =>
+      (await window.fold.command('note.get', { id: 'doc' })).body.includes('changed'),
+    );
+    await p.locator('.modal-shade').waitFor({ state: 'detached' });
+    await open('Note Connections');
+    await p.locator('.link-network button').filter({ hasText: 'Next' }).waitFor();
+    await leave();
+    await open('Library Health');
+    await btn('Rebuild indexes and check again').waitFor();
+    await leave();
+    await open('Writing Preferences');
+    await leave();
+    await open('Replace Across Notes');
+    await p.locator('.work-panel input').nth(0).fill('changed');
+    await p.locator('.work-panel input').nth(1).fill('new');
+    await p.locator('.work-panel button').filter({ hasText: 'Preview' }).click();
+    await btn('Replace in 1 notes').click();
+    await p.locator('.modal-shade').waitFor({ state: 'detached' });
+    await p.locator('.undo-action').click();
+    await p.waitForFunction(async () =>
+      (await window.fold.command('note.get', { id: 'doc' })).body.includes('changed'),
+    );
+    await p.locator('[data-note-id="cleared"]').click();
+    await p.waitForFunction(() => document.querySelector('.cm-content')?.textContent.includes('Old note'));
+    await doc.fill('');
+    await p.evaluate(() => window.fold.system('flush'));
+    await p.locator('[data-note-id="doc"]').click();
+    await p.waitForFunction(() => document.querySelector('.cm-content')?.textContent.includes('changed'));
+    assert.equal(
+      await p.evaluate(async () => (await window.fold.command('revision.list', { id: 'cleared' })).length),
+      2,
+    );
+    await p.locator('[data-view="split"]').first().click();
+    await btn('Toggle Inspector').click();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 640));
+    await p.waitForFunction(
+      () => innerWidth === 800 && document.querySelector('.ed-source-pane').clientWidth > 200,
+    );
+    assert.equal(
+      await p.locator('.ed-inspector').evaluate((el) => getComputedStyle(el).position),
+      'absolute',
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS live Markdown, table cells, links, integrity, writing settings, batch replace/undo, old note history and compact layout',
+    );
+  } catch (e) {
+    const p = app.windows()[0];
+    if (p) console.log((await p.locator('body').innerText()).slice(-540));
+    throw e;
+  } finally {
+    await app.close();
+  }
+}
+run()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => fs.rmSync(dir, { recursive: true, force: true }));
