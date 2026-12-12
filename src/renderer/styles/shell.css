@@ -1479,3 +1479,7 @@ html:has(.print-note) {
   .desktop:not(.compact) .pane-slot:has(.rail) {position:absolute; z-index:60; background:var(--rail); box-shadow:var(--shadow)}
   .desktop:not(.compact):has(.rail) .notepane {margin-left:min(26vw,var(--rail-width))}
 }
+
+.save-indicator {position:absolute;z-index:48;right:18px;bottom:10px;font-size:11px;line-height:18px;padding:3px 9px;color:var(--muted);background:var(--paper);border-radius:6px;pointer-events:none;animation: save-in .25s both;}
+.save-indicator.failed {pointer-events:auto;max-width:65%;color:var(--dropped);border:1px solid currentColor;}
+@keyframes save-in {from {opacity:0}}

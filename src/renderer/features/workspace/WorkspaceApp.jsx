@@ -49,6 +49,8 @@ export default function WorkspaceApp() {
   const [sort, setSort] = useState(initial.sort || { field: 'updatedAt', desc: true });
   const [modal, setModal] = useState(null);
   const [menu, setMenu] = useState(null);
+  const [writeError,setWriteError]=useState('');
+  const [savedId,setSavedId]=useState(null);
   const [notice, setNotice] = useState('');
   const [plugins, setPlugins] = useState([]);
   const [syncLabel, setSyncLabel] = useState('');
@@ -294,7 +296,7 @@ export default function WorkspaceApp() {
       if (ticket !== serviceTicket.current || !mountedRef.current) return;
       setServiceInfo(info);
       setSyncLabel(
-        info.syncing
+        info.lastError ? tr('Check sync') : info.syncing
           ? 'Syncing'
           : info.lastSync
             ? tr('Synced at {time}', { time: new Date(info.lastSync).toLocaleTimeString(getLocale()) })
@@ -377,7 +379,10 @@ export default function WorkspaceApp() {
         if (info?.type === 'agent' || info?.type === 'settings' || info?.type === 'sync') serviceState();
         if (info?.type === 'settings') pluginLoad();
       }),
-      fold.onError(fail),
+      fold.onError(error=>{
+        if(pending.current.size) setWriteError(String(error));
+        else fail(error);
+      }),
       fold.onCommand(({ name, payload }) => actions.current(name, payload)),
       fold.onSaved((data) => {
         const p = pending.current.get(data.id);
@@ -395,6 +400,8 @@ export default function WorkspaceApp() {
             ),
           }));
         }
+        if (!pending.current.size) setWriteError('');
+        setSavedId({id:data.id, conflict:data.conflictId});
         if (data.conflictId) reload().catch(fail);
       }),
       onPluginsChanged(pluginLoad),
@@ -717,6 +724,8 @@ export default function WorkspaceApp() {
       }
       if (draftCommitRef.current === commit) draftCommitRef.current = null;
       cacheNoteBody(saved);
+      setWriteError('');
+      setSavedId({id:saved.id});
       if (!commit.cancelled && draftRef.current?.sessionKey === commit.draftKey) {
         draftRef.current = null;
         activeIdRef.current = saved.id;
@@ -740,7 +749,7 @@ export default function WorkspaceApp() {
       return saved;
     })().catch((err) => {
       if (draftCommitRef.current === commit) draftCommitRef.current = null;
-      fail(err);
+      setWriteError(err.message);
     });
     return commit.promise;
   }
@@ -958,6 +967,7 @@ export default function WorkspaceApp() {
           };
     draftRef.current = nextDraft;
     setDraft(nextDraft);
+    setSavedId(null);
     setId(null);
     setTimeout(() => dispatchEditorEvent('focus-title'), 70);
     return nextDraft;
@@ -1194,6 +1204,11 @@ export default function WorkspaceApp() {
     };
   }, [menu]);
 
+  useEffect(()=>{
+    if(!savedId || savedId.conflict) return;
+    const t=setTimeout(()=>setSavedId(null),1700);
+    return ()=>clearTimeout(t);
+  },[savedId]);
   const historyState = history.current;
   const canBack = historyState.index > 0;
   const canForward = historyState.index >= 0 && historyState.index < historyState.ids.length - 1;
@@ -1533,6 +1548,15 @@ export default function WorkspaceApp() {
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
+        {writeError ? <button className="save-indicator failed" role="alert" onClick={async()=>{
+          try{
+            if(draftRef.current&&!draftCommitRef.current) await commitDraft(draftRef.current);
+            else {await fold.system('flush'); setWriteError('');}
+          }catch(e){setWriteError(e.message)}
+        }}>{tr('Save failed')} · {writeError} · {tr('Retry')}</button> :
+        savedId?.conflict ? <button className="save-indicator failed" onClick={()=>{reveal(savedId.conflict);setSavedId(null)}}>{tr('Review conflict copy')}</button> :
+        (pending.current.has(id)||draftCommitRef.current||savedId?.id===id) &&
+        <span className="save-indicator" role="status">{tr(pending.current.has(id)||draftCommitRef.current?'Saving…':'Saved locally')}</span>}
         {notice && (
           <MotionSurface effect="message" key="notice" className="toast" role="status">
             {feedback(notice)}
