@@ -181,7 +181,7 @@ export default function WorkspaceApp() {
         const hits=new Map();
         let batch;
         do {
-          batch=await fold.command('note.search',{terms,ids:scopeIds?JSON.parse(scopeIds):undefined,onlyTrashed:searchTrashOnly,limit:300,offset:hits.size});
+          batch=await fold.command('note.search',{interactive:true,terms,ids:scopeIds?JSON.parse(scopeIds):undefined,onlyTrashed:searchTrashOnly,limit:300,offset:hits.size});
           if(cancelled)return;
           for(const hit of batch) hits.set(hit.id,hit);
         } while(batch.length===300 && hits.size<limit);
@@ -402,6 +402,7 @@ export default function WorkspaceApp() {
         if (p && p.token <= data.token) pending.current.delete(data.id);
         else if (p && data.note) p.version = data.note.version;
         if (data.note) {
+          setBacklinkVersion(v=>v+1);
           cacheNoteBody(data.note);
           if (!pending.current.has(data.id)) {
             setLiveBody((prev) => (prev?.id === data.id ? null : prev));

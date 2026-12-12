@@ -109,7 +109,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       );
     `);
     if(!readOnly)db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS notes_pairs USING fts5(grams,detail=none,content='',contentless_delete=1)");
-    hasFts = true;
+    hasFts = !readOnly || db.prepare("SELECT count(*) c FROM sqlite_master WHERE name IN ('notes_pairs','notes_fts')").get().c===2;
   } catch {
     hasFts = false;
   }

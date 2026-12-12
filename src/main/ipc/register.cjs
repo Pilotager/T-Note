@@ -27,6 +27,7 @@ function registerIpcHandlers({
   rebuildMenu,
   onChanged,
 }) {
+  const search=require('./search.cjs').createSearch(userDir,lib);
   const undoByWindow=new WeakMap();
   function handle(channel, fn) {
     ipcMain.handle(channel, async (e, ...args) => {
@@ -87,6 +88,7 @@ function registerIpcHandlers({
         drafts.flush();
       }
     }
+    if(name==='note.search' && p.interactive)return search(e.sender.id,p);
     if(name==='edit.undo'){
       const undo=undoByWindow.get(e.sender);
       if(!undo||p.key!==undo.key)throw Error('Undo expired.');
