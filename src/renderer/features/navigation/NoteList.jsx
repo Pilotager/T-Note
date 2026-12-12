@@ -443,12 +443,17 @@ export const NoteList = React.memo(function NoteList({
         </button>
         <input
           id="note-search"
+          list="note-search-options"
+          autoComplete="off"
           type="text"
           placeholder={global || scope === 'all' ? tr('Search') : tr('Filter')}
           aria-label={global ? tr('Search all notes') : tr('Filter notes')}
           value={query}
           onChange={(e) => onQuery(e.target.value)}
         />
+        <datalist id="note-search-options">
+          {[...new Set([...JSON.parse(localStorage.getItem('t-note-search-history')||'[]'),'body:','title:','is:recent','has:tasks','has:attachment','has:broken','status:active',...db.tags.map(t=>'tag:"'+t.name+'"'),...db.books.map(b=>'book:"'+b.name+'"')])].map(s=><option key={s} value={s}/>)}
+        </datalist>
         {query && <button title={tr('Save Search')} aria-label={tr('Save Search')} onClick={()=>action('saveView')}><Bookmark/></button>}
         {query && (
           <button title={tr('Clear')} aria-label={tr('Clear')} onClick={() => onQuery('')}>

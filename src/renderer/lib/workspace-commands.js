@@ -137,7 +137,7 @@ export function dispatchWorkspaceKey(command, event, target, scope, ctx) {
     return true;
   }
   if (command.startsWith('core:sidebar-')) {
-    const items = [...document.querySelectorAll('.rail-scroll .railitem')],
+    const items = [...document.querySelectorAll('.rail-scroll .railitem[data-scope]')],
       item = target?.closest('.railitem') || items.find((b) => b.dataset.scope === scopeId) || items[0];
     if (!item) {
       action('focusSidebar');

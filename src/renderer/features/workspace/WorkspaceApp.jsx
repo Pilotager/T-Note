@@ -152,6 +152,18 @@ export default function WorkspaceApp() {
     };
   }, []);
 
+  const origin=useRef(null);
+  const historyKey='t-note-search-history';
+  useEffect(()=>{
+    if(!query.trim())return;
+    const timer=setTimeout(()=>{
+      try{
+        const items=JSON.parse(localStorage.getItem(historyKey)||'[]');
+        localStorage.setItem(historyKey,JSON.stringify([query,...items.filter(q=>q!==query)].slice(0,20)));
+      }catch{}
+    },650);
+    return ()=>clearTimeout(timer);
+  },[query]);
   const deferredQuery = useDeferredValue(query);
   const searchTrashOnly = !global && scope === 'trash';
   const workspaceBooks = useMemo(
@@ -245,7 +257,7 @@ export default function WorkspaceApp() {
             ? db.tags.find((t) => t.id === scope.slice(4))?.name
             : tr(statuses[scope.slice(7)]);
 
-  current.current = { id, selected, db, rows, scope };
+  current.current = { id, selected, db, rows, scope,workspace,global,mode };
 
   function notify(message) {
     clearTimeout(toastTimer.current);
@@ -469,7 +481,12 @@ export default function WorkspaceApp() {
   useEffect(() => {
     if (!pendingAnchor || note?.id !== pendingAnchor.id || !activeBodyLoaded) return;
     const frame = requestAnimationFrame(() => {
-      dispatchEditorEvent('go-to', { anchor: pendingAnchor.anchor });
+      let anchor=pendingAnchor.anchor;
+      if(pendingAnchor.find){
+        const index=note.body.split('\n').findIndex(line=>line.normalize('NFKC').toLowerCase().includes(pendingAnchor.find));
+        if(index>=0)anchor='L'+(index+1);
+      }
+      if(anchor)dispatchEditorEvent('go-to',{anchor});
       setPendingAnchor((current) => current === pendingAnchor ? null : current);
     });
     return () => cancelAnimationFrame(frame);
@@ -486,7 +503,7 @@ export default function WorkspaceApp() {
   }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort, openTabs]);
 
   useEffect(() => {
-    if (!ready || draft || searching) return;
+    if (!ready || draft || searching || deferredQuery!==query) return;
     if (!rows.some((n) => n.id === id)) {
       setId(rows[0]?.id || null);
       setSelected([]);
@@ -887,6 +904,8 @@ export default function WorkspaceApp() {
       if (!next.size) setId(null);
     } else {
       track(target);
+      const hit=terms.find(t=>!t.exclude&&(!t.field||t.field==='body'));
+      if(hit)setPendingAnchor({id:target,find:hit.value,seq:++seq.current});
       anchorId.current = target;
       setId(target);
       setSelected([]);
@@ -915,6 +934,7 @@ export default function WorkspaceApp() {
   }
 
   function choose(key) {
+    origin.current=null;
     if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     discardDraft();
     setScope(key);
@@ -926,6 +946,7 @@ export default function WorkspaceApp() {
   }
 
   function search(all) {
+    if(!query&&!origin.current)origin.current={id,workspace,scope,global,mode};
     setDrawer(true);
     discardDraft();
     setFocus(false);
@@ -1169,7 +1190,7 @@ export default function WorkspaceApp() {
           setSelected(rows.map((n) => n.id));
         },
         closeSearch: () => {
-          setQuery('');
+          stableOnQuery('');
           document.getElementById('note-search')?.blur();
           actions.current('focusList');
         },
@@ -1237,7 +1258,16 @@ export default function WorkspaceApp() {
   }, []);
   const stableToggleCollapsed = useCallback((k) => setCollapsed((v) => ({ ...v, [k]: !v[k] })), []);
   const stableOnQuery = useCallback((next) => {
-    if (next) handlersRef.current.discardDraft();
+    if (next){
+      handlersRef.current.discardDraft();
+      if(!origin.current) {
+        const {id,workspace,scope,global,mode}=current.current;
+        origin.current={id,workspace,scope,global,mode};
+      }
+    }else if(origin.current){
+      const before=origin.current;origin.current=null;
+      setId(before.id);setWorkspace(before.workspace);setScope(before.scope);setGlobal(before.global);changeMode(before.mode);
+    }
     setQuery(next);
   }, []);
   const stableOnGlobal = useCallback((on) => {

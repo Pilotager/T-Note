@@ -67,6 +67,7 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'clearSearchHistory': localStorage.removeItem('t-note-search-history');return;
     case 'recent': {
  const byId=new Map(db.notes.filter(n=>!n.trashed).map(n=>[n.id,n]));
  const items=JSON.parse(localStorage.getItem('t-note-recent')||'[]').map(key=>byId.get(key)).filter(Boolean);
