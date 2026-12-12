@@ -336,3 +336,14 @@ test('clearing a saved note never removes its old body or its revisions', (t) =>
   assert.equal(lib.command('note.discardEmpty',{id:n.id,draft:true}),false);
   assert.equal(lib.command('revision.list',{id:n.id})[0].snapshot.body,'important');
 });
+
+test('search limits apply after scope and field predicates, including short tokens', (t) => {
+ const {lib}=fixture(t);
+ const make=(title,body)=>lib.command('note.create',{title,body});
+ const a=make('unique token','text'),b=make('b','x'.repeat(500)+'unique token 接口');
+ for(let i=0;i<301;i++)make('unique token','unique token');
+ assert.deepEqual(lib.command('note.search',{terms:[{field:'body',value:'unique token'}],ids:[a.id,b.id],limit:1}).map(h=>h.id),[b.id]);
+ assert.deepEqual(lib.command('note.search',{query:'unique 接口'}).map(h=>h.id),[b.id]);
+ assert.equal(lib.command('note.search',{query:'%'}).length,0);
+ assert.equal(lib.command('note.search',{query:'unique',limit:300,offset:300}).length,3);
+});

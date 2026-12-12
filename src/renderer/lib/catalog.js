@@ -57,9 +57,9 @@ function matchBook(query, parts, bookId) {
 }
 
 export function filterNotes(notes, query = '', books = [], tags = [], ftsMatchIds = null) {
-  const terms = queryTerms(String(query ?? ''));
+  const terms = Array.isArray(query) ? query : queryTerms(String(query ?? ''));
   if (!terms.length) return notes;
-  if (terms.every((term) => term.exclude)) return [];
+  if (!Array.isArray(query) && terms.every((term) => term.exclude)) return [];
   const booksById = new Map(books.map((book) => [book.id, book]));
   const paths = new Map(books.map((book) => [book.id, bookPath(book.id, booksById)]));
   const tagNames = new Map(tags.map((tag) => [tag.id, normalize(tag.name)]));

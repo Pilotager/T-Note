@@ -73,6 +73,7 @@ export const NoteList = React.memo(function NoteList({
   onGlobal,
   sort,
   onSort,
+  searching, loadMore,
   ftsHits = null,
   ftsTruncated = false,
   context,
@@ -485,7 +486,7 @@ export const NoteList = React.memo(function NoteList({
           virtualItems.length ? (
             virtualItems.slice(start, end).map(renderItem)
           ) : (
-            <div className="list-empty">{query ? tr('No matching notes') : tr('No notes')}</div>
+            <div className="list-empty">{searching ? tr('Searching…') : query ? tr('No matching notes') : tr('No notes')}</div>
           )
         ) : (
           <AnimatePresence
@@ -496,7 +497,7 @@ export const NoteList = React.memo(function NoteList({
             {virtualItems.length ? (
               virtualItems.map(renderItem)
             ) : (
-              <div className="list-empty">{query ? tr('No matching notes') : tr('No notes')}</div>
+              <div className="list-empty">{searching ? tr('Searching…') : query ? tr('No matching notes') : tr('No notes')}</div>
             )}
           </AnimatePresence>
         )}
@@ -510,7 +511,7 @@ export const NoteList = React.memo(function NoteList({
         )}
         {hasQuery && ftsTruncated && (
           <div className="list-truncated">
-            {tr('Showing top {n} full-text matches', { n: 300 })}
+            <button onClick={loadMore}>{tr('Load more results')}</button>
           </div>
         )}
       </div>

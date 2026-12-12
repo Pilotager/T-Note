@@ -630,6 +630,7 @@ function openLibrary(directory, profileName = 'T-Note') {
     };
   }
   function searchNotes({
+    ids, terms, offset = 0,
     query = '',
     exclude = [],
     bookId,
@@ -641,9 +642,14 @@ function openLibrary(directory, profileName = 'T-Note') {
   } = {}) {
     const q = String(query || '').trim();
     const max = Math.min(500, Math.max(1, Number(limit) || 100));
-    if (!q) return [];
+    if (!q && !terms?.length) return [];
     const extraWhere = [];
     const extraParams = [];
+    if (Array.isArray(ids)) {
+      if (!ids.length) return [];
+      extraWhere.push('n.id IN (SELECT value FROM json_each(?))');
+      extraParams.push(JSON.stringify(ids));
+    }
     if (onlyTrashed) extraWhere.push('n.trashed = 1');
     else if (!includeTrashed) extraWhere.push('n.trashed = 0');
     if (bookId) {
@@ -658,51 +664,42 @@ function openLibrary(directory, profileName = 'T-Note') {
       extraWhere.push('EXISTS (SELECT 1 FROM note_tags nt WHERE nt.noteId = n.id AND nt.tagId = ?)');
       extraParams.push(tagId);
     }
-    const excludeTokens = (Array.isArray(exclude) ? exclude : [])
-      .map((t) => String(t || '').trim().toLowerCase())
-      .filter(Boolean)
-      .slice(0, 12);
-    for (const ex of excludeTokens) {
-      extraWhere.push('(lower(n.title) NOT LIKE ? AND lower(n.body) NOT LIKE ?)');
-      const like = '%' + ex + '%';
-      extraParams.push(like, like);
+    const tokens = terms || [
+      ...q.split(/\s+/).filter(Boolean).map(value => ({value})),
+      ...exclude.slice(0,12).filter(Boolean).map(value => ({value,exclude:true}))
+    ];
+    const indexed = [];
+    const quote = s => '"' + s.replace(/"/g, '""') + '"';
+    const positive = tokens.filter(t => !t.exclude);
+    for (const {value,field,exclude} of tokens) {
+      const v = String(value).toLowerCase();
+      if (!exclude && hasFts && [...v].length >= 3) {
+        indexed.push((field === 'body' ? 'body : ' : '') + quote(v));
+        continue;
+      }
+      const clauses = ['instr(lower(n.body), ?) > 0'];
+      extraParams.push(v);
+      if (field !== 'body') {
+        clauses.push('instr(lower(n.title), ?) > 0', 'EXISTS (SELECT 1 FROM note_tags j JOIN tags t ON j.tagId=t.id WHERE j.noteId=n.id AND lower(t.name)=?)');
+        extraParams.push(v,v);
+      }
+      extraWhere.push((exclude ? 'NOT ' : '')+'('+clauses.join(' OR ')+')');
     }
-    const filters = extraWhere.length ? extraWhere.join(' AND ') : '1=1';
-    const tokens = q.split(/\s+/).filter(Boolean);
-    const cleanSnippet = (raw) =>
-      String(raw || '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    const canUseFts = hasFts && tokens.every((t) => [...t].length >= 3);
-    if (canUseFts) {
-      const expr = tokens.map((t) => '"' + t.replace(/"/g, '""') + '"').join(' AND ');
-      try {
-        return adhoc(
-          "SELECT f.noteId AS id, bm25(notes_fts, 4.0, 1.0, 2.0) AS rank, snippet(notes_fts, 2, '', '', '…', 20) AS snippet " +
-            'FROM notes_fts f JOIN notes n ON n.rowid = f.rowid ' +
-            `WHERE notes_fts MATCH ? AND ${filters} ORDER BY rank LIMIT ?`,
-        )
-          .all(expr, ...extraParams, max)
-          .map((r) => ({ id: r.id, rank: r.rank, snippet: cleanSnippet(r.snippet) }));
-      } catch {}
+    const filters = extraWhere.join(' AND ') || '1=1';
+    const skip = Math.max(0,Math.floor(Number(offset)||0));
+    const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
+    if (indexed.length) {
+      return adhoc("SELECT f.noteId AS id, bm25(notes_fts,4,1,2) AS rank, snippet(notes_fts,2,'','','…',20) AS snippet "+
+        "FROM notes_fts f JOIN notes n ON n.rowid=f.rowid WHERE notes_fts MATCH ? AND "+filters+
+        " ORDER BY rank,n.id LIMIT ? OFFSET ?")
+        .all(indexed.join(' AND '),...extraParams,max,skip)
+        .map(r=>({id:r.id,rank:r.rank,snippet:clean(r.snippet)}));
     }
-    const firstToken = tokens[0].toLowerCase();
-    const tokenClauses = tokens.map(() => '(lower(n.title) LIKE ? OR lower(n.body) LIKE ?)').join(' AND ');
-    const tokenParams = tokens.flatMap((t) => {
-      const like = '%' + t.toLowerCase() + '%';
-      return [like, like];
-    });
-    return adhoc(
-      'SELECT n.id, instr(lower(n.body), ?) AS matchPos, ' +
-        'CASE WHEN instr(lower(n.body), ?) > 0 THEN substr(n.body, max(1, instr(lower(n.body), ?) - 40), 180) ' +
-        'ELSE substr(n.body, 1, 180) END AS snippet ' +
-        `FROM notes n WHERE ${filters} AND ${tokenClauses} ORDER BY n.updatedAt DESC LIMIT ?`,
-    )
-      .all(firstToken, firstToken, firstToken, ...extraParams, ...tokenParams, max)
-      .map((r) => {
-        const text = cleanSnippet(r.snippet);
-        return { id: r.id, rank: 0, snippet: r.matchPos > 41 && text ? '…' + text : text };
-      });
+    const first = (positive[0]?.value || '').toLowerCase();
+    return adhoc('SELECT n.id, instr(lower(n.body), ?) AS pos, substr(n.body,max(1,instr(lower(n.body),?)-40),180) AS snippet '+
+      'FROM notes n WHERE '+filters+' ORDER BY n.updatedAt DESC,n.id LIMIT ? OFFSET ?')
+      .all(first,first,...extraParams,max,skip)
+      .map(r=>({id:r.id,rank:0,snippet:(r.pos>41?'…':'')+clean(r.snippet)}));
   }
   function backlinksFor(id) {
     const rows = sql(

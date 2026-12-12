@@ -123,53 +123,6 @@ export default function WorkspaceApp() {
 
   const deferredQuery = useDeferredValue(query);
   const searchTrashOnly = !global && scope === 'trash';
-  useEffect(() => {
-    const raw = String(deferredQuery || '').trim();
-    if (!raw) {
-      setFtsState({ hits: null, truncated: false });
-      return;
-    }
-    const parsed = queryTerms(raw);
-    const positiveBodyTerms = parsed
-      .filter((t) => !t.exclude && (t.field === null || t.field === 'body'))
-      .map((t) => t.value);
-    const excludeBodyTerms = parsed
-      .filter((t) => t.exclude && (t.field === null || t.field === 'body'))
-      .map((t) => t.value);
-    const freeTerms = positiveBodyTerms.join(' ').trim();
-    if (!freeTerms) {
-      setFtsState({ hits: null, truncated: false });
-      return;
-    }
-    let cancelled = false;
-    const FTS_LIMIT = 300;
-    const shortQuery = positiveBodyTerms.some((t) => [...t].length < 3);
-    const timer = setTimeout(() => {
-      fold
-        .command('note.search', {
-          query: freeTerms,
-          exclude: excludeBodyTerms,
-          onlyTrashed: searchTrashOnly,
-          limit: FTS_LIMIT,
-        })
-        .then((hits) => {
-          if (cancelled) return;
-          const list = Array.isArray(hits) ? hits : [];
-          const map = new Map();
-          for (const h of list) {
-            map.set(h.id, { rank: h.rank ?? 0, snippet: h.snippet || '' });
-          }
-          setFtsState({ hits: map, truncated: list.length >= FTS_LIMIT });
-        })
-        .catch(() => {
-          if (!cancelled) setFtsState({ hits: null, truncated: false });
-        });
-    }, shortQuery ? 240 : 140);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [deferredQuery, searchTrashOnly]);
   const workspaceBooks = useMemo(
     () => (workspace ? bookBranch(db.books, workspace) : null),
     [workspace, db.books],
@@ -193,10 +146,43 @@ export default function WorkspaceApp() {
       return true;
     });
   }, [db.notes, db.books, global, scope, workspaceBooks, collapsed]);
+  const [limit,setLimit] = useState(300);
+  const parsedQuery = useMemo(() => queryTerms(deferredQuery), [deferredQuery]);
+  const terms = useMemo(() => parsedQuery.filter(t => !t.field || t.field==='body'), [parsedQuery]);
+  const candidates = useMemo(() => {
+    if (parsedQuery.length && parsedQuery.every(t=>t.exclude)) return [];
+    const filters=parsedQuery.filter(t=>t.field && t.field!=='body');
+    return filterNotes(localRows, filters,db.books,db.tags);
+  },[localRows,parsedQuery,db.books,db.tags]);
+  // Materializing an excerpt into a full note must not invalidate the same search.
+  const scopeIds = useMemo(()=>candidates.length===db.notes.length ? '' : JSON.stringify(candidates.map(n=>n.id)),[candidates,db.notes.length]);
+  const searchKey = JSON.stringify([deferredQuery,searchTrashOnly,scopeIds,backlinkVersion]);
+  const searching = terms.length>0 && ftsState.key!==searchKey;
+  useEffect(()=>setLimit(300),[deferredQuery,scope,global]);
+  useEffect(()=>{
+    if(!terms.length) {setFtsState({hits:null,truncated:false});return;}
+    let cancelled=false;
+    const timer=setTimeout(async()=>{
+      try {
+        const hits=new Map();
+        let batch;
+        do {
+          batch=await fold.command('note.search',{terms,ids:scopeIds?JSON.parse(scopeIds):undefined,onlyTrashed:searchTrashOnly,limit:300,offset:hits.size});
+          if(cancelled)return;
+          for(const hit of batch) hits.set(hit.id,hit);
+        } while(batch.length===300 && hits.size<limit);
+        setFtsState({key:searchKey,hits,truncated:batch.length===300});
+      } catch(error) {
+        if(!cancelled){fail(error);setFtsState({key:searchKey,hits:null,truncated:false});}
+      }
+    },55);
+    return ()=>{cancelled=true;clearTimeout(timer)};
+  },[terms,scopeIds,searchKey,limit,searchTrashOnly]);
   const rows = useMemo(() => {
-    const hits = ftsState.hits;
+    const hits = !searching && terms.length ? ftsState.hits : null;
     const useRelevance = sort.field === 'relevance' && hits && hits.size > 0;
-    return filterNotes(localRows, deferredQuery, db.books, db.tags, hits)
+    return (hits ? candidates.filter(n=>hits.has(n.id)) :
+        terms.length ? filterNotes(candidates,terms,db.books,db.tags) : candidates)
       .slice()
       .sort((a, b) => {
         const pinDiff = Number(b.pinned) - Number(a.pinned);
@@ -215,7 +201,7 @@ export default function WorkspaceApp() {
             : (a[field] || 0) - (b[field] || 0)) * (sort.desc ? -1 : 1)
         );
       });
-  }, [localRows, deferredQuery, db.books, db.tags, ftsState.hits, sort.field, sort.desc]);
+  }, [candidates,terms, searching, db.books, db.tags, ftsState.hits, sort.field, sort.desc]);
   const scopeName = global
     ? tr('Search')
     : scope === 'all'
@@ -458,12 +444,12 @@ export default function WorkspaceApp() {
   }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort]);
 
   useEffect(() => {
-    if (!ready || draft) return;
+    if (!ready || draft || searching) return;
     if (!rows.some((n) => n.id === id)) {
       setId(rows[0]?.id || null);
       setSelected([]);
     }
-  }, [ready, draft, rows, id]);
+  }, [ready, draft, rows, id, searching]);
 
   useEffect(() => {
     syncPluginRuntime(plugins, { notify });
@@ -1284,7 +1270,9 @@ export default function WorkspaceApp() {
                 onGlobal={stableOnGlobal}
                 sort={sort}
                 onSort={setSort}
-                ftsHits={ftsState.hits}
+                searching={searching}
+                loadMore={()=>setLimit(n=>n+300)}
+                ftsHits={searching?null:ftsState.hits}
                 ftsTruncated={ftsState.truncated}
                 context={stableContext}
                 activity={activity}
