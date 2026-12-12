@@ -1,3 +1,4 @@
+import {ListChecks} from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -268,6 +269,7 @@ export const Rail = React.memo(function Rail({
                 </button>
               )}
               {row('all', 'All Notes', <SquareMenu />, notes.length)}
+              <button className="railitem rail-shortcut" onClick={()=>action('tasks')}><ListChecks/>{tr('Task Center')}</button>
               {heading(
                 'books',
                 'Notebooks',

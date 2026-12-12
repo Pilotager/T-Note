@@ -170,6 +170,20 @@ function setup() {
     onChanged: changed,
   });
   windowManager.createWindow();
+  if (!headless) {
+    const remind=()=>{
+      const day=require('../shared/markdown-tools.cjs').dateKey();
+      if(!lib?.pref('taskReminders',false)||lib.pref('taskReminderDay','')===day)return;
+      const count=lib.command('task.list',{checked:false}).filter(t=>t.due&&t.due<=day).length;
+      const {Notification}=require('electron');
+      if(!count||!Notification.isSupported())return;
+      const notice=new Notification({title:tr('Task Center'),body:tr('{n} tasks due',{n:count})});
+      notice.on('click',()=>{windowManager.showOrCreateWindow();windowManager.sendAction('tasks')});
+      notice.show();
+      lib.command('prefs.set',{key:'taskReminderDay',value:day});
+    };
+    setInterval(remind,60000).unref();
+  }
   try {
     keymapManager.reload();
   } catch (err) {

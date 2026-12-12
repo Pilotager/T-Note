@@ -18,6 +18,7 @@ import { EditorTabBar } from './EditorTabBar';
 import { initDB, PaneSlot, savedLayout } from './layout';
 import { runWorkspaceAction } from './workspace-actions';
 
+const TaskCenter=lazy(()=>import('./TaskCenter'));
 const GettingStarted = lazy(() =>
   import('../guide/GettingStarted').then((m) => ({ default: m.GettingStarted })),
 );
@@ -587,7 +588,7 @@ export default function WorkspaceApp() {
 
   async function command(name, payload) {
     const result = await fold.command(name, payload);
-    if (['note.create', 'note.duplicate', 'note.update', 'revision.restore'].includes(name) && result?.id) {
+    if (['note.create', 'note.duplicate', 'note.update', 'revision.restore','task.toggle'].includes(name) && result?.id) {
       cacheNoteBody(result);
       setDB((prev) => {
         const exists = prev.notes.some((n) => n.id === result.id);
@@ -1563,6 +1564,7 @@ export default function WorkspaceApp() {
             />
           </Suspense>
         )}
+        {modal?.kind==='tasks'&&<Suspense fallback={null} key="tasks"><TaskCenter db={db} prefs={prefs} command={command} reveal={reveal} onClose={()=>setModal(null)}/></Suspense>}
         {modal?.kind === 'stats' && (
           <Suspense fallback={null} key="activity-stats">
             <StatsDialog notes={db.notes} onClose={() => setModal(null)} />

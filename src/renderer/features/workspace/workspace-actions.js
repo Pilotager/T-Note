@@ -67,6 +67,7 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'tasks': return setModal({kind:'tasks'});
     case 'workspace-command': {
       const routed = shortcutState.current.dispatch(p.command, null, document.activeElement, null);
       if (!routed) notify(tr('Unavailable command: {name}', { name: p.command }));

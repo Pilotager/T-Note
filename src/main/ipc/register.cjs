@@ -143,7 +143,7 @@ function registerIpcHandlers({
     }
     if (!readOnlyCommands.has(name)) {
       let detail = {};
-      if (['note.update', 'note.create', 'note.duplicate', 'revision.restore'].includes(name) && r?.id) {
+      if (['task.toggle','note.update', 'note.create', 'note.duplicate', 'revision.restore'].includes(name) && r?.id) {
         detail = { type: 'note', note: r };
       } else if (['note.trash', 'note.restore', 'note.bulk'].includes(name) && Array.isArray(r)) {
         detail = { type: 'notes', notes: r };
