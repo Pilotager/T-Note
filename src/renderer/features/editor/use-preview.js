@@ -12,8 +12,18 @@ export function usePreview(enabled, key, text, notes, tags, assetUrl, locale, re
   const links = enabled && text.includes('t-note://');
   const rich = custom || links;
   const background =
-    enabled && !failed && !rich && text.length >= 48000 && !/[\x60~]{3}|\$|\]\s*:\s*[^ ]|\[\^/.test(text);
+    enabled && !failed && !rich && text.length >= 48000 && !/\$|\]\s*:\s*[^ ]|\[\^/.test(text);
   useEffect(() => () => worker.current?.terminate(), []);
+  // Documents with global definitions or plugin callbacks need an intact parse.
+  // Coalesce those parses during typing without holding up the CodeMirror update.
+  const [settled, settle] = useState(null);
+  const coalesce = enabled && !background && text.length >= 48000;
+  useEffect(() => {
+    if (!coalesce) return;
+    const t = setTimeout(() => settle({ key, text }), 130);
+    return () => clearTimeout(t);
+  }, [coalesce, key, text]);
+  const source = coalesce && settled?.key === key ? settled.text : text;
   useEffect(() => {
     if (!background) return;
     const id = ++seq.current;
@@ -41,12 +51,12 @@ export function usePreview(enabled, key, text, notes, tags, assetUrl, locale, re
   const parsed = useMemo(() => {
     if (!enabled || background) return empty;
     const entry = recent.get(key);
-    if (!rich && entry?.text === text && entry.locale === locale && entry.revision === revision)
+    if (!rich && entry?.source === source && entry.locale === locale && entry.revision === revision)
       return entry.result;
-    const result = parseNote(text, assetUrl, rich ? { notes, tags } : {});
-    if (!rich && text.length < 300000) {
+    const result = parseNote(source, assetUrl, rich ? { notes, tags } : {});
+    if (!rich && source.length < 300000) {
       recent.delete(key);
-      recent.set(key, { text, locale, revision, result });
+      recent.set(key, { source, locale, revision, result });
       if (recent.size > 10) recent.delete(recent.keys().next().value);
     }
     return result;
@@ -54,7 +64,7 @@ export function usePreview(enabled, key, text, notes, tags, assetUrl, locale, re
     enabled,
     key,
     background,
-    text,
+    source,
     assetUrl,
     rich,
     rich ? notes : null,
@@ -66,5 +76,7 @@ export function usePreview(enabled, key, text, notes, tags, assetUrl, locale, re
     ? ready?.key === key
       ? { ...ready.parsed, pending: ready.text !== text }
       : { ...empty, pending: true }
-    : parsed;
+    : source !== text
+      ? { ...parsed, pending: true }
+      : parsed;
 }

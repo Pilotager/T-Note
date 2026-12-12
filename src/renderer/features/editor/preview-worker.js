@@ -1,4 +1,4 @@
-import { parseNote } from '../../lib/markdown';
+import { onMarkdownEnhance, parseNote } from '../../lib/markdown';
 import { setWorkerLocale } from '../../lib/locale';
 let last = [],
   language = '';
@@ -13,9 +13,16 @@ function render(text, locale) {
     outline = [],
     slugs = new Set(),
     tasks = { total: 0, checked: 0 };
-  let start = 0;
+  let start = 0,
+    fence = null;
   // Split at top-level headings only. Never split a list, a table or a quote.
   for (let i = 1; i <= lines.length; i++) {
+    const marker = lines[i - 1].match(/^\s*([\x60]{3,}|~{3,})(.*)$/);
+    if (marker) {
+      if (!fence) fence = marker[1];
+      else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = null;
+    }
+    if (i !== lines.length && fence) continue;
     if (i !== lines.length && (i - start < 80 || !/^#{1,6}\s/.test(lines[i]) || lines[i - 1].trim()))
       continue;
     const source = lines.slice(start, i).join('\n');
@@ -48,7 +55,15 @@ function render(text, locale) {
   last = parts;
   return { html: parts.map((p) => p.html), outline, tasks };
 }
+let current;
+onMarkdownEnhance(() => {
+  if (current) {
+    last = [];
+    self.onmessage({ data: current });
+  }
+});
 self.onmessage = ({ data: { text, locale, id } }) => {
+  current = { text, locale, id };
   try {
     self.postMessage({ id, result: render(text, locale) });
   } catch {

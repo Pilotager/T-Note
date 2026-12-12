@@ -436,7 +436,7 @@ md.renderer.rules.fence = (tokens, i) => {
     .split('\n')
     .map((_, idx) => first + idx)
     .join('\n');
-  const copyBtn = (typeof window!=='undefined'&&!location.hash.startsWith('#print')?
+  const copyBtn = (typeof location!=='undefined'&&!location.hash.startsWith('#print')?
     '<button type="button" data-code-fold title="'+escapeHTML(tr('Fold code'))+'">⌄</button>':'')+
     '<button type="button" data-copy-code title="' +
     escapeHTML(tr('Copy code')) +

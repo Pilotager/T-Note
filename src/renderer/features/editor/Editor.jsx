@@ -209,6 +209,7 @@ const Editor = React.memo(function Editor({
   const deferredBody=deferred.sessionKey===sessionKey?deferred.body:input.body;
   const previewBody = mode === 'split' ? deferredBody : note?.body || '';
   const parsed=usePreview(needsParsed,sessionKey,previewBody,notes,tags,assetUrl,locale,mdRevision);
+  const pendingScroll=useRef(null);
   const getOutline = () =>
     needsParsed ? parsed.outline : parseNote(note?.body || '', assetUrl, { notes, tags }).outline;
   const [statusId, statusName, StatusIcon] = statuses.find(([s]) => s === note?.status) || statuses[0];
@@ -295,6 +296,7 @@ const Editor = React.memo(function Editor({
     const line = range ? Math.max(1, Number(range[1])) : entry?.line;
     if (!line) return;
     const v = viewRef.current;
+    if(parsed.pending)pendingScroll.current={sessionKey,anchor};
     if (v) {
       const doc = v.state.doc;
       const from = doc.line(Math.min(doc.lines, line)).from;
@@ -1582,7 +1584,12 @@ const Editor = React.memo(function Editor({
     morphPreviewBody(previewBodyRef.current, parsed.html);
     hydrateCachedDiagrams(previewBodyRef.current, dark);
     invalidatePreviewAnchors(preview.current);
-  }, [parsed.html, mode, dark]);
+    if(!parsed.pending && pendingScroll.current?.sessionKey===sessionKey){
+      const {anchor}=pendingScroll.current;
+      pendingScroll.current=null;
+      goTo(anchor);
+    }
+  }, [parsed.html, mode, dark, parsed.pending]);
 
   useEffect(() => {
     if (mode === 'edit' || !preview.current) return;
