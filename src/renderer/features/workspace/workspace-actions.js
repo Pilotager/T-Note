@@ -253,7 +253,7 @@ export async function runWorkspaceAction(name, p, ctx) {
       if(target)form('Rename',[{key:'title',label:'Title',value:target.title}],v=>command('note.update',{id:target.id,title:v.title}));
       return;
     case 'openInTab':
-      return openNoteInTab?.(p.id || id);
+      return openNoteInTab?.(p.id || id, p.originId);
     case 'pinTab':
       return togglePinTab?.(p.id || id);
     case 'closeTab':

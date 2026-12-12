@@ -478,14 +478,14 @@ export default function WorkspaceApp() {
     });
   }, [ready,db.notes]);
 
-  const openNoteInTab = useCallback((targetId) => {
+  const openNoteInTab = useCallback((targetId, originId=activeIdRef.current) => {
     if (!targetId) return;
     const target = current.current?.db?.notes.find((n) => n.id === targetId && !n.trashed);
     if (!target) return;
     setOpenTabs((prev) => {
       let next = prev;
-      if (!next.length && activeIdRef.current && activeIdRef.current !== targetId) {
-        const cur = current.current?.db?.notes.find((n) => n.id === activeIdRef.current && !n.trashed);
+      if (!next.length && originId && originId !== targetId) {
+        const cur = current.current?.db?.notes.find((n) => n.id === originId && !n.trashed);
         if (cur) next = [{ id: cur.id, pinned: false }];
       }
       if (next.some((t) => t.id === targetId)) return next;
