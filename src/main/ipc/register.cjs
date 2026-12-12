@@ -27,6 +27,7 @@ function registerIpcHandlers({
   rebuildMenu,
   onChanged,
 }) {
+  const undoByWindow=new WeakMap();
   function handle(channel, fn) {
     ipcMain.handle(channel, async (e, ...args) => {
       if (!isTrustedEvent(e)) throw Error('Invalid app window');
@@ -86,6 +87,24 @@ function registerIpcHandlers({
         drafts.flush();
       }
     }
+    if(name==='edit.undo'){
+      const undo=undoByWindow.get(e.sender);
+      if(!undo||p.key!==undo.key)throw Error('Undo expired.');
+      lib.transaction(()=>{
+        if(undo.books){
+          if(JSON.stringify(lib.books())!==undo.after)throw Error('The notebook list has changed.');
+          for(const b of undo.books)lib.command('book.update',b);
+        }else lib.command('note.apply',{notes:undo.before});
+      });
+      undoByWindow.delete(e.sender);
+      onChanged();
+      return true;
+    }
+    const isBook=['book.update','book.reorder'].includes(name);
+    const undoable=['note.trash','note.restore','note.bulk','note.apply','revision.restore','note.update','task.toggle'].includes(name);
+    const ids=undoable?(p.notes?.map(n=>n.id)||p.ids||[p.id]):[];
+    const books=isBook?lib.books():null;
+    const before=undoable?lib.command('note.getMany',{ids}):[];
     let r;
     if (name === 'library.catalog') {
       const db = lib.loadCatalog();
@@ -141,6 +160,15 @@ function registerIpcHandlers({
           onChanged();
           throw err;
         }
+      }
+    }
+    if(books||before.length){
+      const key=require('node:crypto').randomUUID();
+      const versions=new Map((Array.isArray(r)?r:[r]).map(n=>[n.id,n.version]));
+      if(books||before.some(n=>versions.get(n.id)!==n.version)){
+        undoByWindow.set(e.sender,{key,books,after:books?JSON.stringify(lib.books()):null,
+          before:before.map(n=>({...n,expectedVersion:versions.get(n.id)}))});
+        e.sender.send(CHANNELS.changed,{type:'undo',key,count:books?1:before.length});
       }
     }
     if (!readOnlyCommands.has(name)) {

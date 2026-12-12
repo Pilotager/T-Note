@@ -1500,3 +1500,6 @@ html:has(.print-note) {
 .review-part :is(ins,del,label){display:block;padding:4px 8px}
 .review-part ins{background:#66a56826;text-decoration:none}
 .review-part del{background:#c9564926}
+
+.undo-action{position:absolute;bottom:14px;left:18px;z-index:49;background:var(--menu);color:var(--ink);padding:8px 13px;border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);font-size:12px}
+.undo-action:hover{background:var(--sel)}

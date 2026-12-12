@@ -53,6 +53,12 @@ export default function WorkspaceApp() {
   const [menu, setMenu] = useState(null);
   const [writeError,setWriteError]=useState('');
   const [savedId,setSavedId]=useState(null);
+  const [undo,setUndo]=useState(null);
+  useEffect(()=>{
+    if(!undo)return;
+    const t=setTimeout(()=>setUndo(null),9000);
+    return ()=>clearTimeout(t);
+  },[undo]);
   const [notice, setNotice] = useState('');
   const [plugins, setPlugins] = useState([]);
   const [syncLabel, setSyncLabel] = useState('');
@@ -318,6 +324,7 @@ export default function WorkspaceApp() {
     mountedRef.current = true;
     const off = [
       fold.onChanged((info) => {
+        if(info?.type==='undo'){setUndo(info);return;}
         if (info?.type === 'note' && info.note?.id) {
           cacheNoteBody(info.note);
           setDB((prev) => {
@@ -1590,6 +1597,10 @@ export default function WorkspaceApp() {
         savedId?.conflict ? <button className="save-indicator failed" onClick={()=>{reveal(savedId.conflict);setSavedId(null)}}>{tr('Review conflict copy')}</button> :
         (pending.current.has(id)||draftCommitRef.current||savedId?.id===id) &&
         <span className="save-indicator" role="status">{tr(pending.current.has(id)||draftCommitRef.current?'Saving…':'Saved locally')}</span>}
+        {undo && <button className="undo-action" onClick={async()=>{
+           try{await fold.command('edit.undo',{key:undo.key});await reload();setUndo(null)}
+           catch(e){setUndo(null);fail(e)}
+        }}>{tr('Undo changes ({n})',{n:undo.count})} ↶</button>}
         {notice && (
           <MotionSurface effect="message" key="notice" className="toast" role="status">
             {feedback(notice)}

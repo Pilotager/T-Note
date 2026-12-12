@@ -882,6 +882,11 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         sql('DELETE FROM notes WHERE id=?').run(p.id);
         return true;
       }
+      case 'note.apply':
+        return p.notes.map(change=>{
+          if(!Number.isInteger(change.expectedVersion)) throw Error('Missing expected version.');
+          return updateNote(change);
+        });
       case 'note.bulk':
         return selectedIds(p).map((id) => {
           const changes = { id };

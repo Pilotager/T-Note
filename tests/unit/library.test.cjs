@@ -387,3 +387,11 @@ test('daily notes are idempotent and carry only unfinished tasks', t=>{
  assert.equal(lib.command('daily.open',{date:'2026-12-12'}).id,b.id);
  assert.match(b.body,/pending/);assert.doesNotMatch(b.body,/done/);
 });
+
+test('bulk undo refuses to overwrite newer content and rolls the whole batch back',t=>{
+ const {lib}=fixture(t);
+ const a=lib.command('note.create',{body:'first'}),b=lib.command('note.create',{body:'second'});
+ lib.command('note.update',{id:b.id,body:'new'});
+ assert.throws(()=>lib.command('note.apply',{notes:[a,b].map(n=>({id:n.id,body:'undo',expectedVersion:n.version}))}));
+ assert.equal(lib.command('note.get',{id:a.id}).body,'first');
+});

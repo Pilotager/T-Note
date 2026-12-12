@@ -1008,6 +1008,7 @@
   "Unavailable command: {name}": "命令不可用：{name}",
   "Undo": "撤销",
   "Undo AI edit": "撤销 AI 修改",
+  "Undo changes ({n})": "撤销更改（{n}）",
   "Unfinished": "未完成",
   "Unknown file action": "未知的文件操作。",
   "Unknown macOS keyboard command.": "未知的 macOS 键盘命令。",
