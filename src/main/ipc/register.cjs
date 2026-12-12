@@ -102,6 +102,18 @@ function registerIpcHandlers({
       onChanged();
       return true;
     }
+    if(name==='capture.save'){
+      const original=p.destination==='today'?lib.command('daily.get'):p.destination?lib.command('note.get',{id:p.destination.slice(5)}):null;
+      const n=lib.command(name,p);
+      const main=windowManager.firstWindow()?.webContents;
+      windowManager.broadcast(CHANNELS.changed,{type:'note',note:n},e.sender.id);
+      if(main&&!main.isDestroyed()){
+        const key=require('node:crypto').randomUUID();
+        undoByWindow.set(main,{key,before:[{...(original||{id:n.id,trashed:true}),expectedVersion:n.version}]});
+        main.send(CHANNELS.changed,{type:'undo',key,count:1});
+      }
+      return n;
+    }
     const isBook=['book.update','book.reorder'].includes(name);
     const undoable=['note.trash','note.restore','note.bulk','note.apply','revision.restore','note.update','task.toggle'].includes(name);
     const ids=undoable?(p.notes?.map(n=>n.id)||p.ids||[p.id]):[];

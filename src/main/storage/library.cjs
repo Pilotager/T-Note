@@ -813,6 +813,13 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   }
   function dispatch(name, p) {
     switch (name) {
+      case 'capture.save': {
+        if(!p.destination)return createNote({...p,title:p.title||p.body.trim().split('\n')[0].slice(0,80)});
+        const target=p.destination==='today'?dispatch('daily.open',{}):note(p.destination.slice(5));
+        if(target.trashed)throw Error('Note is in Trash');
+        const text=[p.title&&'## '+p.title,p.body].filter(Boolean).join('\n\n');
+        return updateNote({id:target.id,body:[target.body,text].filter(Boolean).join('\n\n'),tagIds:[...new Set([...target.tagIds,...p.tagIds])]});
+      }
       case 'daily.get':
       case 'daily.open': {
         const {dateKey,scan}=require('../../shared/markdown-tools.cjs');

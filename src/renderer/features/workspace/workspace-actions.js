@@ -67,6 +67,7 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'captureClipboard': await prefs({captureClipboard:!db.prefs.captureClipboard});notify(tr(db.prefs.captureClipboard?'Auto-paste off':'Auto-paste on'));return;
     case 'clearSearchHistory': localStorage.removeItem('t-note-search-history');return;
     case 'recent': {
  const byId=new Map(db.notes.filter(n=>!n.trashed).map(n=>[n.id,n]));
