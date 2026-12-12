@@ -1455,3 +1455,6 @@ html:has(.print-note) {
   border-color: transparent;
   font-weight: 500;
 }
+
+.qc-discard { -webkit-app-region: no-drag; color: var(--muted); font-size: 11px; }
+.qc-discard:hover { color: var(--dropped); }

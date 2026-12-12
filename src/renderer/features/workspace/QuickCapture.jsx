@@ -4,14 +4,21 @@ import { fold } from '../../lib/bridge';
 import { tr } from '../../lib/locale';
 import { notebookPath } from '../../lib/notebooks';
 
+const DRAFT = 't-note-capture-v1';
+function readDraft() {
+  try { return JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch { return {}; }
+}
+
 export default function QuickCapture() {
+  const [draft] = useState(readDraft);
+  const done = useRef(false);
   const [prefs, setPrefs] = useState({});
   const [books, setBooks] = useState([]);
   const [tags, setTags] = useState([]);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [bookId, setBookId] = useState('inbox');
-  const [tagIds, setTagIds] = useState([]);
+  const [title, setTitle] = useState(draft.title || '');
+  const [body, setBody] = useState(draft.body || '');
+  const [bookId, setBookId] = useState(draft.bookId || 'inbox');
+  const [tagIds, setTagIds] = useState(draft.tagIds || []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [osDark, setOsDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
@@ -39,7 +46,8 @@ export default function QuickCapture() {
         const defaultBook = p.defaultBookId && b.some((item) => item.id === p.defaultBookId)
           ? p.defaultBookId
           : b[0]?.id || 'inbox';
-        setBookId(defaultBook);
+        setBookId(b.some((x) => x.id === draft.bookId) ? draft.bookId : defaultBook);
+        setTagIds((prev) => prev.filter((id) => tagList.some(t => t.id === id)));
       })
       .catch(() => {});
     requestAnimationFrame(() => titleRef.current?.focus());
@@ -48,10 +56,28 @@ export default function QuickCapture() {
     };
   }, []);
 
+  function persistDraft() {
+    if (done.current) return;
+    try {
+      if (title || body || tagIds.length) localStorage.setItem(DRAFT, JSON.stringify({ title, body, bookId, tagIds }));
+      else localStorage.removeItem(DRAFT);
+      return true;
+    } catch {
+      setError(tr('Could not keep draft. Save the note before closing.'));
+      return false;
+    }
+  }
+  useEffect(() => {
+    persistDraft();
+    window.addEventListener('pagehide', persistDraft);
+    return () => window.removeEventListener('pagehide', persistDraft);
+  }, [title, body, bookId, tagIds]);
+
   const theme = prefs.theme || 'kanagawa';
   const actualTheme = theme === 'system' ? (osDark ? 'dark' : 'light') : theme;
 
   const closeWindow = () => {
+    if (!done.current && (saving || !persistDraft())) return;
     void fold.system('closeQuickCapture').catch(() => window.close());
   };
 
@@ -70,6 +96,8 @@ export default function QuickCapture() {
         bookId,
         tagIds,
       });
+      done.current = true;
+      localStorage.removeItem(DRAFT);
       if (openMain && created?.id) {
         await fold.system('openInMain', { id: created.id });
       }
@@ -110,6 +138,11 @@ export default function QuickCapture() {
     <div className={'quick-capture theme-' + actualTheme}>
       <header className="qc-header drag">
         <span className="qc-title">{tr('Quick Capture')}</span>
+        {(body || title) && <button className="qc-discard" disabled={saving} onClick={() => {
+          done.current = true;
+          localStorage.removeItem(DRAFT);
+          closeWindow();
+        }}>{tr('Discard draft')}</button>}
         <span className="qc-hint">⌘↵ {tr('Save')} · Esc</span>
         <button
           type="button"
@@ -125,7 +158,7 @@ export default function QuickCapture() {
       <div className="qc-body">
         <input
           ref={titleRef}
-          className="qc-note-title"
+          className="qc-note-title" disabled={saving}
           type="text"
           placeholder={tr('Untitled')}
           aria-label={tr('Note title')}
@@ -140,7 +173,7 @@ export default function QuickCapture() {
         />
         <textarea
           ref={bodyRef}
-          className="qc-textarea"
+          className="qc-textarea" disabled={saving}
           placeholder={tr('Write something…')}
           aria-label={tr('Note body')}
           value={body}
