@@ -882,9 +882,21 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         sql('DELETE FROM notes WHERE id=?').run(p.id);
         return true;
       }
+      case 'replace.preview': {
+        if(!p.find || typeof p.find!=='string') throw Error('Enter text to find.');
+        return sql('SELECT id,title,body,version FROM notes WHERE trashed=0 AND instr(body,?)>0').all(p.find).map(n=>{
+          const i=n.body.indexOf(p.find);
+          return {id:n.id,version:n.version,title:n.title,count:n.body.split(p.find).length-1,left:n.body.slice(Math.max(0,i-50),i),right:n.body.slice(i+p.find.length,i+p.find.length+50)};
+        });
+      }
       case 'note.apply':
         return p.notes.map(change=>{
           if(!Number.isInteger(change.expectedVersion)) throw Error('Missing expected version.');
+          if(p.find){
+            const n=note(change.id);
+            if(n.trashed)throw Error('Note is in Trash');
+            change={id:n.id,expectedVersion:change.expectedVersion,body:n.body.replaceAll(p.find,()=>String(p.replacement??''))};
+          }
           return updateNote(change);
         });
       case 'note.bulk':
@@ -1156,7 +1168,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     return load();
   }
   const READ_ONLY_COMMANDS = new Set([
-    'agent.list','agent.detail',
+    'replace.preview','agent.list','agent.detail',
     'daily.get',
     'task.list',
     'note.related', 'revision.get',

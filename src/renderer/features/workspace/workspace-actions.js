@@ -67,6 +67,7 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'replaceLibrary': return setModal({kind:'replaceLibrary'});
     case 'review': return setModal({kind:'review'});
     case 'removeTemplate': return chooseItem('Remove Template',(db.prefs.templates||[]).map(t=>({key:t.name,label:t.name})),item=>prefs({templates:db.prefs.templates.filter(t=>t.name!==item.key)}));
     case 'fromTemplate': {
