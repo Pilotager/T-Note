@@ -590,6 +590,11 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       .slice(0, maxLen);
   }
   function noteTagsMap(ids) {
+    if(ids.length>500){
+      const out=new Map();
+      for(let i=0;i<ids.length;i+=500)for(const [k,v] of noteTagsMap(ids.slice(i,i+500)))out.set(k,v);
+      return out;
+    }
     const map = new Map();
     if (!ids.length) return map;
     const placeholders = ids.map(() => '?').join(',');
@@ -602,6 +607,11 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   function notesByIds(ids) {
     if (!Array.isArray(ids) || !ids.length) return [];
     const unique = [...new Set(ids)];
+    if(unique.length>500){
+      const result=[];
+      for(let i=0;i<unique.length;i+=500)result.push(...notesByIds(unique.slice(i,i+500)));
+      return result;
+    }
     const placeholders = unique.map(() => '?').join(',');
     const rows = adhoc(`SELECT * FROM notes WHERE id IN (${placeholders})`).all(...unique);
     const tagsByNote = noteTagsMap(rows.map((r) => r.id));
@@ -1338,6 +1348,13 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     books: allBooks,
     tags: allTags,
     noteCount,
+    noteMetadata(ids){
+      const meta=sql('SELECT id,version,updatedAt,status,pinned,trashed,bookId FROM notes WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids));
+      const tags=sql('SELECT noteId,tagId FROM note_tags WHERE noteId IN (SELECT value FROM json_each(?)) ORDER BY rowid').all(JSON.stringify(ids));
+      const byId=new Map(meta.map(r=>[r.id,{...r,tagIds:[]}]));
+      for(const row of tags)byId.get(row.noteId)?.tagIds.push(row.tagId);
+      return [...byId.values()];
+    },
     mutationSeq: () => mutationCounter,
     command: (name, p = {}) => {
       if (READ_ONLY_COMMANDS.has(name)) return dispatch(name, p);

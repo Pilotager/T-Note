@@ -29,6 +29,13 @@ function registerIpcHandlers({
 }) {
   const search=require('./search.cjs').createSearch(userDir,lib);
   const undoByWindow=new WeakMap();
+  function rememberUndo(sender,change){
+    const old=undoByWindow.get(sender);
+    if(old)clearTimeout(old.timer);
+    change.timer=setTimeout(()=>undoByWindow.delete(sender),12000);
+    change.timer.unref();
+    undoByWindow.set(sender,change);
+  }
   function handle(channel, fn) {
     ipcMain.handle(channel, async (e, ...args) => {
       if (!isTrustedEvent(e)) throw Error('Invalid app window');
@@ -98,6 +105,7 @@ function registerIpcHandlers({
           for(const b of undo.books)lib.command('book.update',b);
         }else lib.command('note.apply',{notes:undo.before});
       });
+      clearTimeout(undo.timer);
       undoByWindow.delete(e.sender);
       onChanged();
       return true;
@@ -109,7 +117,7 @@ function registerIpcHandlers({
       windowManager.broadcast(CHANNELS.changed,{type:'note',note:n},e.sender.id);
       if(main&&!main.isDestroyed()){
         const key=require('node:crypto').randomUUID();
-        undoByWindow.set(main,{key,before:[{...(original||{id:n.id,trashed:true}),expectedVersion:n.version}]});
+        rememberUndo(main,{key,before:[{...(original||{id:n.id,trashed:true}),expectedVersion:n.version}]});
         main.send(CHANNELS.changed,{type:'undo',key,count:1});
       }
       return n;
@@ -118,7 +126,8 @@ function registerIpcHandlers({
     const undoable=['note.trash','note.restore','note.bulk','note.apply','revision.restore','note.update','task.toggle'].includes(name);
     const ids=undoable?(p.notes?.map(n=>n.id)||p.ids||[p.id]):[];
     const books=isBook?lib.books():null;
-    const before=undoable?lib.command('note.getMany',{ids}):[];
+    const metadataOnly=['note.trash','note.restore','note.bulk'].includes(name);
+    const before=undoable?(metadataOnly?lib.noteMetadata(ids):lib.command('note.getMany',{ids})):[];
     let r;
     if (name === 'library.catalog') {
       const db = lib.loadCatalog();
@@ -180,7 +189,7 @@ function registerIpcHandlers({
       const key=require('node:crypto').randomUUID();
       const versions=new Map((Array.isArray(r)?r:[r]).map(n=>[n.id,n.version]));
       if(books||before.some(n=>versions.get(n.id)!==n.version)){
-        undoByWindow.set(e.sender,{key,books,after:books?JSON.stringify(lib.books()):null,
+        rememberUndo(e.sender,{key,books,after:books?JSON.stringify(lib.books()):null,
           before:before.map(n=>({...n,expectedVersion:versions.get(n.id)}))});
         e.sender.send(CHANNELS.changed,{type:'undo',key,count:books?1:before.length});
       }

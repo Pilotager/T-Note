@@ -483,3 +483,12 @@ test('attachment pruning respects quick drafts and reusable templates', t=>{
  lib.command('prefs.set',{key:'templates',value:[{body:a.url}]});
  assert.equal(lib.command('attachment.list').orphanCount,0);
 });
+
+test('large metadata snapshots exclude bodies and remain batchable',t=>{
+ const {lib}=fixture(t);
+ const ids=lib.transaction(()=>Array.from({length:520},(_,i)=>lib.command('note.create',{title:String(i)}).id));
+ const before=lib.noteMetadata(ids);
+ assert.equal(before.length,520);
+ assert.equal(Object.hasOwn(before[0],'body'),false);
+ assert.equal(lib.command('note.getMany',{ids}).length,520);
+});
