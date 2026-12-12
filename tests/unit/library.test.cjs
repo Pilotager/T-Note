@@ -395,3 +395,11 @@ test('bulk undo refuses to overwrite newer content and rolls the whole batch bac
  assert.throws(()=>lib.command('note.apply',{notes:[a,b].map(n=>({id:n.id,body:'undo',expectedVersion:n.version}))}));
  assert.equal(lib.command('note.get',{id:a.id}).body,'first');
 });
+
+test('Han pairs, phonetic initials, width normalization and updates are indexed',t=>{
+ const {lib}=fixture(t);
+ const n=lib.command('note.create',{title:'技术方案',body:'这里有接口 ＡＢＣ'});
+ for(const query of ['jsfa','jishufangan','接口','abc'])assert.equal(lib.command('note.search',{query})[0]?.id,n.id,query);
+ lib.command('note.update',{id:n.id,body:'other'});
+ assert.equal(lib.command('note.search',{query:'接口'}).length,0);
+});

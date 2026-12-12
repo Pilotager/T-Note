@@ -37,6 +37,7 @@
     "markdown-it-sup": "^2.0.0",
     "mermaid": "^11.7.0",
     "motion": "15.0.1",
+    "pinyin-pro": "^3.29.5",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "turndown": "^7.2.0",

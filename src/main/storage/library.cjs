@@ -108,6 +108,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         noteId UNINDEXED, title, body, tagNames, tokenize = 'trigram'
       );
     `);
+    if(!readOnly)db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS notes_pairs USING fts5(grams,detail=none,content='',contentless_delete=1)");
     hasFts = true;
   } catch {
     hasFts = false;
@@ -172,6 +173,14 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   function noteRowId(id) {
     return sql('SELECT rowid FROM notes WHERE id=?').get(id)?.rowid;
   }
+  function indexText(n,rowid,tagNames) {
+    const key=/\p{Script=Han}/u.test(n.title)?require('./phonetic.cjs').keys(n.title):'';
+    const title=n.title.normalize('NFKC')+key,body=n.body.normalize('NFKC');
+    sql('INSERT INTO notes_fts(rowid,noteId,title,body,tagNames) VALUES(?,?,?,?,?)').run(rowid,n.id,title,body,tagNames);
+    const pairs=new Set();
+    for (const match of (title+'\n'+tagNames+'\n'+body).matchAll(/(?=(\p{Script=Han}{2}))/gu)) pairs.add(match[1]);
+    sql('INSERT INTO notes_pairs(rowid,grams) VALUES(?,?)').run(rowid,[...pairs].join(' '));
+  }
   function syncNoteIndexes(n, opts = { links: true, fts: true }) {
     if (opts.links !== false) {
       sql('DELETE FROM note_links WHERE sourceId=?').run(n.id);
@@ -193,26 +202,24 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         .map((r) => r.name)
         .join(' ');
       sql('DELETE FROM notes_fts WHERE rowid=?').run(rid);
-      sql('INSERT INTO notes_fts(rowid,noteId,title,body,tagNames) VALUES(?,?,?,?,?)').run(
-        rid,
-        n.id,
-        n.title,
-        n.body,
-        tagNames,
-      );
+      sql('DELETE FROM notes_pairs WHERE rowid=?').run(rid);
+      indexText(n,rid,tagNames);
     }
   }
   function removeNoteIndexes(id, rowid) {
     sql('DELETE FROM note_links WHERE sourceId=?').run(id);
     if (hasFts) {
       const rid = rowid ?? noteRowId(id);
-      if (rid != null) sql('DELETE FROM notes_fts WHERE rowid=?').run(rid);
+      if (rid != null) {
+        sql('DELETE FROM notes_fts WHERE rowid=?').run(rid);
+        sql('DELETE FROM notes_pairs WHERE rowid=?').run(rid);
+      }
     }
   }
   function rebuildIndexes() {
     transaction(() => {
       sql('DELETE FROM note_links').run();
-      if (hasFts) sql('DELETE FROM notes_fts').run();
+      if (hasFts) db.exec('DELETE FROM notes_fts; DELETE FROM notes_pairs;');
       const tagNamesByNote = new Map();
       for (const row of sql('SELECT nt.noteId, t.name FROM note_tags nt JOIN tags t ON t.id = nt.tagId').all()) {
         const list = tagNamesByNote.get(row.noteId);
@@ -229,13 +236,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
           }
         }
         if (hasFts) {
-          sql('INSERT INTO notes_fts(rowid,noteId,title,body,tagNames) VALUES(?,?,?,?,?)').run(
-            row.rowid,
-            n.id,
-            n.title,
-            n.body,
-            (tagNamesByNote.get(n.id) || []).join(' '),
-          );
+          indexText(n,row.rowid,(tagNamesByNote.get(n.id)||[]).join(' '));
         }
       }
     });
@@ -283,7 +284,8 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       'SELECT COUNT(*) AS c FROM notes n JOIN notes_fts f ON f.rowid = n.rowid AND f.noteId = n.id',
     ).get().c;
     const ftsCount = sql('SELECT COUNT(*) AS c FROM notes_fts').get().c;
-    if (noteCount !== alignedCount || noteCount !== ftsCount) rebuildIndexes();
+    const pairCount=sql('SELECT count(*) AS c FROM notes_pairs').get().c;
+    if (noteCount!==pairCount || noteCount !== alignedCount || noteCount !== ftsCount) rebuildIndexes();
   }
   }
   function byId(table, id) {
@@ -698,15 +700,19 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     const quote = s => '"' + s.replace(/"/g, '""') + '"';
     const positive = tokens.filter(t => !t.exclude);
     for (const {value,field,exclude} of tokens) {
-      const v = String(value).toLowerCase();
+      const v = String(value).normalize('NFKC').toLowerCase();
+      if(!exclude && hasFts && /^\p{Script=Han}{2}$/u.test(v)){
+        extraWhere.push('n.rowid IN (SELECT rowid FROM notes_pairs WHERE notes_pairs MATCH ?)');
+        extraParams.push(quote(v));
+      }
       if (!exclude && hasFts && [...v].length >= 3) {
         indexed.push((field === 'body' ? 'body : ' : '') + quote(v));
         continue;
       }
-      const clauses = ['instr(lower(n.body), ?) > 0'];
+      const clauses = [hasFts && /^[a-z0-9]/.test(v)?'instr(lower((SELECT body FROM notes_fts WHERE rowid=n.rowid)), ?) > 0':'instr(lower(n.body), ?) > 0'];
       extraParams.push(v);
       if (field !== 'body') {
-        clauses.push('instr(lower(n.title), ?) > 0', 'EXISTS (SELECT 1 FROM note_tags j JOIN tags t ON j.tagId=t.id WHERE j.noteId=n.id AND lower(t.name)=?)');
+        clauses.push(hasFts?'instr(lower((SELECT title FROM notes_fts WHERE rowid=n.rowid)), ?) > 0':'instr(lower(n.title), ?) > 0', 'EXISTS (SELECT 1 FROM note_tags j JOIN tags t ON j.tagId=t.id WHERE j.noteId=n.id AND lower(t.name)=?)');
         extraParams.push(v,v);
       }
       extraWhere.push((exclude ? 'NOT ' : '')+'('+clauses.join(' OR ')+')');
@@ -1131,7 +1137,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       db.exec(
         'DELETE FROM note_links; DELETE FROM revisions; DELETE FROM note_tags; DELETE FROM notes; DELETE FROM tags; DELETE FROM books; DELETE FROM attachments; DELETE FROM prefs;',
       );
-      if (hasFts) db.exec('DELETE FROM notes_fts;');
+      if (hasFts) db.exec('DELETE FROM notes_fts; DELETE FROM notes_pairs;');
       for (const b of data.books)
         sql('INSERT INTO books(id,name,parentId,position,icon) VALUES(?,?,?,?,?)').run(
           b.id,
