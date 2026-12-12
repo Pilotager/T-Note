@@ -723,6 +723,19 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       .all(first,first,...extraParams,max,skip)
       .map(r=>({id:r.id,rank:0,snippet:(r.pos>41?'…':'')+clean(r.snippet)}));
   }
+  function allTasks({bookId,checked,due,limit}={}) {
+    const result=[];
+    const {scan}=require('../../shared/markdown-tools.cjs');
+    for(const n of sql('SELECT id,title,body,version,bookId FROM notes WHERE trashed=0 AND taskCount>0 ORDER BY updatedAt DESC').iterate()){
+      if(bookId&&n.bookId!==bookId)continue;
+      for(const t of scan(n.body).tasks){
+        if(checked!=null&&t.checked!==checked || due && t.due!==due)continue;
+        result.push({...t,id:n.id,title:n.title,version:n.version,bookId:n.bookId});
+        if(limit&&result.length>=limit)return result;
+      }
+    }
+    return result;
+  }
   function backlinksFor(id) {
     const rows = sql(
       'SELECT n.* FROM note_links l JOIN notes n ON n.id = l.sourceId WHERE l.targetId=? AND n.trashed=0 ORDER BY n.updatedAt DESC',
@@ -766,6 +779,12 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   }
   function dispatch(name, p) {
     switch (name) {
+      case 'task.list':return allTasks(p);
+      case 'task.toggle': {
+        const n=note(p.id);
+        if(n.trashed)throw Error('Note is in Trash');
+        return updateNote({id:n.id,body:require('../../shared/markdown-tools.cjs').toggle(n.body,p),expectedVersion:p.expectedVersion});
+      }
       case 'note.get':
         return note(p.id);
       case 'note.getMany':
@@ -1079,6 +1098,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     return load();
   }
   const READ_ONLY_COMMANDS = new Set([
+    'task.list',
     'note.get',
     'note.getMany',
     'note.list',

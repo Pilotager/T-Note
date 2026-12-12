@@ -367,3 +367,14 @@ test('unacknowledged edits survive a crash without overwriting the original', t=
  assert.equal(lib.command('note.get',{id:n.id}).body,'original');
  assert.deepEqual(lib.recoverDrafts(),[]);
 });
+
+test('task aggregation skips fences, preserves CRLF and checks stale writes',t=>{
+ const {lib}=fixture(t);
+ const n=lib.command('note.create',{body:'~~~\r\n- [ ] skip\r\n~~~\r\n1. [ ] Ship @2026-12-12'});
+ const tasks=lib.command('task.list');
+ assert.equal(tasks.length,1);
+ assert.equal(tasks[0].due,'2026-12-12');
+ const p={...tasks[0],expectedVersion:n.version,checked:true};
+ assert.match(lib.command('task.toggle',p).body,/\r\n1\. \[x\] Ship/);
+ assert.throws(()=>lib.command('task.toggle',p));
+});

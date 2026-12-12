@@ -53,6 +53,7 @@ function registerIpcHandlers({
     if (name === 'prefs.set' && p.key === 'language' && !languageChoices.includes(p.value))
       throw Error('Unsupported language.');
     const readOnlyCommands = new Set([
+      'task.list',
       'revision.list',
       'note.get',
       'note.getMany',
