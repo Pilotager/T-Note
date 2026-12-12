@@ -1513,3 +1513,7 @@ html:has(.print-note) {
  .note-row .progress{transition:width 180ms ease-out}
 }
 .modal .fieldform{overflow-y:auto;max-height:72vh}
+
+.link-network{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:10px;padding-bottom:16px;text-align:center;overflow-wrap:anywhere}
+.link-network div{display:grid;gap:4px;max-height:180px;overflow:auto}
+.link-network span{color:var(--accent)}

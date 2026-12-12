@@ -18,6 +18,7 @@ import { EditorTabBar } from './EditorTabBar';
 import { initDB, PaneSlot, savedLayout } from './layout';
 import { runWorkspaceAction } from './workspace-actions';
 
+const LinkCenter=lazy(()=>import('./LinkCenter'));
 const ReplaceAll=lazy(()=>import('./ReplaceAll'));
 const AgentReview=lazy(()=>import('./AgentReview'));
 const TaskCenter=lazy(()=>import('./TaskCenter'));
@@ -1648,6 +1649,7 @@ export default function WorkspaceApp() {
             />
           </Suspense>
         )}
+        {modal?.kind==='connections'&&<Suspense fallback={null} key="connections"><LinkCenter db={db} note={modal.note} command={command} reveal={reveal} onClose={()=>setModal(null)}/></Suspense>}
         {modal?.kind==='replaceLibrary'&&<Suspense fallback={null} key="replaceLibrary"><ReplaceAll command={command} onClose={()=>setModal(null)}/></Suspense>}
         {modal?.kind==='review'&&<Suspense fallback={null} key="review"><AgentReview reload={reload} onClose={()=>setModal(null)}/></Suspense>}
         {modal?.kind==='tasks'&&<Suspense fallback={null} key="tasks"><TaskCenter db={db} prefs={prefs} command={command} reveal={reveal} onClose={()=>setModal(null)}/></Suspense>}

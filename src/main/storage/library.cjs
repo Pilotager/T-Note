@@ -876,6 +876,31 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return listNotes(p);
       case 'reference.make':return require('../../shared/markdown-tools.cjs').makeReference(note(p.id),p.anchor);
       case 'reference.resolve':return require('../../shared/markdown-tools.cjs').resolveReference(note(p.id),p.anchor);
+      case 'links.inspect': {
+        const target=note(p.id);
+        const missing=sql('SELECT DISTINCT l.targetId AS id,count(*) AS count FROM note_links l LEFT JOIN notes n ON l.targetId=n.id WHERE n.id IS NULL OR n.trashed=1 GROUP BY l.targetId').all();
+        const mentions=[];
+        if(target.title.trim()){
+          for(const n of sql('SELECT id,title,body FROM notes WHERE id!=? AND trashed=0 AND instr(lower(body),lower(?))>0 AND NOT EXISTS(SELECT 1 FROM note_links l WHERE l.sourceId=notes.id AND l.targetId=?) LIMIT 150').iterate(p.id,target.title,p.id)){
+            const i=n.body.toLowerCase().indexOf(target.title.toLowerCase());
+            mentions.push({id:n.id,title:n.title,line:n.body.slice(0,i).split('\n').length,context:n.body.slice(Math.max(0,i-48),i+90)});
+          }
+        }
+        return {related:dispatch('note.related',p),missing,mentions};
+      }
+      case 'links.plan': {
+        const target=note(p.id);
+        if(target.trashed)throw Error('Note is in Trash');
+        const source=p.oldId||target.id;
+        const changes=[];
+        const url='t-note://note/'+source;
+        const matches=s=>s===url||s.startsWith(url+'#');
+        for(const n of sql('SELECT id,title,body,version FROM notes JOIN note_links ON notes.id=note_links.sourceId WHERE targetId=? AND trashed=0').iterate(source)){
+          const body=rewriteLinks(n.body,(s,image)=>!image&&matches(s)?'t-note://note/'+target.id+s.slice(url.length):s,{bareLinks:true,label:s=>matches(s)?target.title||'Untitled':null});
+          if(body!==n.body)changes.push({id:n.id,expectedVersion:n.version,body,title:n.title});
+        }
+        return changes;
+      }
       case 'note.related':
         return sql("SELECT n.id,n.title,n.excerpt,CASE WHEN l.targetId=? THEN 'incoming' ELSE 'outgoing' END AS direction FROM note_links l JOIN notes n ON n.id=CASE WHEN l.targetId=? THEN l.sourceId ELSE l.targetId END WHERE n.trashed=0 AND (l.targetId=? OR l.sourceId=?)").all(p.id,p.id,p.id,p.id);
       case 'revision.get': {
@@ -1215,7 +1240,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     'replace.preview','agent.list','agent.detail',
     'daily.get',
     'task.list',
-    'reference.make','reference.resolve','note.related', 'revision.get',
+    'links.inspect','links.plan','reference.make','reference.resolve','note.related', 'revision.get',
     'note.get',
     'note.getMany',
     'note.list',

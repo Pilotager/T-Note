@@ -42,6 +42,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
       ['Copy Note Link', 'copyLink'],
       ...(!note.isDraft && !note.trashed ? [['Copy Note Reference for AI', 'copyAIReference']] : []),
       ['Linked to This Note', 'backlinks'],
+      ['Note Connections','connections'],
     ],
     [['Revision History…', 'history']],
     [[readonly ? 'Restore to Notebook' : 'Move to Trash', readonly ? 'restore' : 'trash']],

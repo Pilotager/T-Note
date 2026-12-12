@@ -1,7 +1,7 @@
 'use strict';
 
 // Rewrite link destinations while preserving the original Markdown, including code examples.
-function rewriteLinks(markdown, rewrite, { bareLinks = false } = {}) {
+function rewriteLinks(markdown, rewrite, { bareLinks = false, label } = {}) {
   let fence = null;
   return markdown
     .split(/(?<=\n)/)
@@ -30,7 +30,10 @@ function rewriteLinks(markdown, rewrite, { bareLinks = false } = {}) {
           if (bare) return bareLinks ? rewrite(bare, false) : bare;
           if (ticks) return all;
           if (ref) return ref + rewriteOne(refurl, true);
-          return prefix + rewriteOne(url, prefix.startsWith('!'));
+          const image=prefix.startsWith('!');
+          const next=label&&!image?label(url.replace(/^<|>$/g,'')):null;
+          if(next!=null)prefix='['+String(next).replace(/[\\[\]]/g,'\\$&')+prefix.slice(prefix.lastIndexOf(']'));
+          return prefix + rewriteOne(url, image);
         },
       );
     })

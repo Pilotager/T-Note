@@ -440,3 +440,13 @@ test('passage references relocate on insertion and refuse an ambiguous edit',t=>
  lib.command('note.update',{id,body:'intro\nparagraph\nparagraph'});
  assert.throws(()=>lib.command('reference.resolve',{id,anchor}));
 });
+
+test('repair plans respect anchors, code fences and similarly prefixed note IDs',t=>{
+ const {lib}=fixture(t);
+ const target=lib.command('note.create',{title:'Renamed'});
+ lib.command('note.create',{body:'[old](t-note://note/dead#intro)\n[keep](t-note://note/dead1)\n~~~\n[old](t-note://note/dead)\n~~~'});
+ const [plan]=lib.command('links.plan',{id:target.id,oldId:'dead'});
+ assert.ok(plan.body.includes('[Renamed](t-note://note/'+target.id+'#intro)'));
+ assert.ok(plan.body.includes('[keep](t-note://note/dead1)'));
+ assert.ok(plan.body.includes('[old](t-note://note/dead)'));
+});
