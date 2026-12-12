@@ -204,7 +204,9 @@ const Editor = React.memo(function Editor({
   const dark = theme === 'dark' || theme === 'kanagawa' || (theme === 'system' && systemDark);
   const locale = getLocale();
   const needsParsed = mode !== 'edit' || panel === 'outline';
-  const deferredBody = useDeferredValue(note?.body || '');
+  const input=useMemo(()=>({sessionKey,body:note?.body||''}),[sessionKey,note?.body]);
+  const deferred=useDeferredValue(input);
+  const deferredBody=deferred.sessionKey===sessionKey?deferred.body:input.body;
   const previewBody = mode === 'split' ? deferredBody : note?.body || '';
   const parsed=usePreview(needsParsed,sessionKey,previewBody,notes,tags,assetUrl,locale,mdRevision);
   const getOutline = () =>
@@ -1937,6 +1939,7 @@ const Editor = React.memo(function Editor({
       {prefs.chapterBar&&<button ref={chapter} className="chapter-progress" onClick={()=>command('outline')}/>}
       <div className={'ed-body mode-' + mode}>
         <div className="ed-source-pane" hidden={mode === 'preview'}>
+          {!bodyLoaded&&<div className="note-loading">{note.excerpt||tr('Loading…')}</div>}
           <div className="ed-cm" ref={host} />
         </div>
         <div

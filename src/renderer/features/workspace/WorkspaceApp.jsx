@@ -110,6 +110,12 @@ export default function WorkspaceApp() {
   const draftRef = useRef(null);
   const draftCommitRef = useRef(null);
   const sessionKeys = useRef(new Map());
+  const justCreated=useRef(null);
+  const pendingTab=useRef(false);
+  const focusAfterSwitch=useRef(false);
+  const arrowFrame=useRef(0),arrowTarget=useRef(null);
+  useEffect(()=>()=>cancelAnimationFrame(arrowFrame.current),[]);
+
   const activeIdRef = useRef(id);
   activeIdRef.current = id;
 
@@ -487,6 +493,10 @@ export default function WorkspaceApp() {
 
   const activeBodyLoaded = typeof note?.body === 'string';
   useEffect(() => {
+    if(activeBodyLoaded&&focusAfterSwitch.current){
+      focusAfterSwitch.current=false;
+      dispatchEditorEvent('focus-body');
+    }
     if (!pendingAnchor || note?.id !== pendingAnchor.id || !activeBodyLoaded) return;
     const frame = requestAnimationFrame(() => {
       let anchor=pendingAnchor.anchor;
@@ -715,7 +725,8 @@ export default function WorkspaceApp() {
   }
 
   function discardEmptyNote(targetId) {
-    if (!targetId || !sessionKeys.current.has(targetId)) return;
+    if (!targetId || justCreated.current!==targetId) return;
+    justCreated.current=null;
     // A blank document that once had body text still owns recoverable history.
     const base = current.current?.db?.notes.find((n) => n.id === targetId);
     const pendingPatch = pending.current.get(targetId)?.patch;
@@ -738,6 +749,7 @@ export default function WorkspaceApp() {
   }
 
   function discardDraft() {
+    pendingTab.current=false;
     if (draftCommitRef.current) {
       draftCommitRef.current.cancelled = true;
     }
@@ -764,6 +776,7 @@ export default function WorkspaceApp() {
         status: initialDraft.status,
       });
       sessionKeys.current.set(saved.id, commit.draftKey);
+      if(!commit.cancelled)justCreated.current=saved.id;
       while (commit.pendingPatch) {
         const extra = commit.pendingPatch;
         commit.pendingPatch = null;
@@ -789,6 +802,10 @@ export default function WorkspaceApp() {
           setScope('book:' + saved.bookId);
         }
         track(saved.id);
+        if(pendingTab.current){
+          setOpenTabs(prev=>[...prev,{id:saved.id,pinned:false}]);
+          pendingTab.current=false;
+        }
         setId(saved.id);
         setDraft(null);
       }
@@ -968,6 +985,7 @@ export default function WorkspaceApp() {
   }
 
   async function newNote(extra = {}) {
+    origin.current=null;
     if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     const bookId = extra.bookId || where();
     const status = extra.status || (scope.startsWith('status:') ? scope.slice(7) : 'none');
@@ -989,7 +1007,7 @@ export default function WorkspaceApp() {
       }
       track(n.id);
       setId(n.id);
-      setMode('edit');
+      changeMode('edit');
       setModal(null);
       setTimeout(() => dispatchEditorEvent('focus-title'), 70);
       return n;
@@ -1003,7 +1021,7 @@ export default function WorkspaceApp() {
     setQuery('');
     setGlobal(false);
     setSelected([]);
-    setMode('edit');
+    changeMode('edit');
     setModal(null);
     const existing = draftRef.current;
     const now = Date.now();
@@ -1094,6 +1112,22 @@ export default function WorkspaceApp() {
   const keyRows = useMemo(() => bindingCatalog(db.prefs), [shortcutSignature]);
 
   function act(name, p = {}) {
+    if((name==='nextNote'||name==='prevNote')&&p.hotkey&&rows.length){
+      const anchor=arrowTarget.current||id;
+      const i=rows.findIndex(n=>n.id===anchor);
+      const item=rows[i+(name==='nextNote'?1:-1)];
+      if(!item)return;
+      arrowTarget.current=item.id;
+      if(!arrowFrame.current)arrowFrame.current=requestAnimationFrame(()=>{
+        const target=arrowTarget.current;
+        arrowTarget.current=null;
+        arrowFrame.current=0;
+        focusAfterSwitch.current=!!document.activeElement.closest('.fold-editor');
+        handlersRef.current.select(target);
+        if(p.focusList)requestAnimationFrame(()=>actions.current('focusList'));
+      });
+      return;
+    }
     if(name==='reopenTab')return reopenTab();
     if(name==='nextTab'||name==='previousTab'){
       const tabs=tabRef.current;
@@ -1270,6 +1304,10 @@ export default function WorkspaceApp() {
     setQuery(next);
   }, []);
   const stableOnGlobal = useCallback((on) => {
+    if(!origin.current){
+      const {id,workspace,scope,global,mode}=current.current;
+      origin.current={id,workspace,scope,global,mode};
+    }
     handlersRef.current.discardDraft();
     setGlobal(on);
     if (on) setScope('all');
@@ -1441,7 +1479,7 @@ export default function WorkspaceApp() {
                 onSelect={stableReveal}
                 onClose={closeTab}
                 onTogglePin={togglePinTab}
-                onNewTab={() => stableAction('newNote')}
+                onNewTab={()=>{pendingTab.current=true;stableAction('newNote')}}
               />
             )}
             {selected.length > 1 || note?.trashed ? (
