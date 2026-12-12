@@ -29,10 +29,11 @@ function translateNoteLinks(record, source, target = 't-note') {
   return { ...record, body };
 }
 
-function openLibrary(directory, profileName = 'T-Note') {
+function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   const profileScheme = profileName.toLowerCase();
   mkdirSync(directory, { recursive: true });
-  const db = new DatabaseSync(join(directory, 'notes.sqlite3'));
+  const db = new DatabaseSync(join(directory, 'notes.sqlite3'), {readOnly});
+  if (!readOnly) {
   db.exec(`
     PRAGMA journal_mode=WAL;
     PRAGMA synchronous=NORMAL;
@@ -95,9 +96,10 @@ function openLibrary(directory, profileName = 'T-Note') {
       UPDATE notes SET version=(SELECT seq FROM generations WHERE singleton=1) WHERE rowid=new.rowid;
     END;
   `);
+  }
   let hasFts = false;
   try {
-    db.exec(`
+    if (!readOnly) db.exec(`
       CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
         noteId UNINDEXED, title, body, tagNames, tokenize = 'trigram'
       );
@@ -238,7 +240,7 @@ function openLibrary(directory, profileName = 'T-Note') {
   let depth = 0;
   function transaction(fn) {
     if (depth) return fn();
-    db.exec('BEGIN IMMEDIATE');
+    db.exec(readOnly ? 'BEGIN' : 'BEGIN IMMEDIATE');
     depth++;
     try {
       const result = fn();
@@ -259,6 +261,7 @@ function openLibrary(directory, profileName = 'T-Note') {
       checkedTaskCount: counts.checked,
     };
   }
+  if (!readOnly) {
   sql('INSERT OR IGNORE INTO books(id,name,parentId,position) VALUES(?,?,NULL,0)').run(INBOX, 'Inbox');
   const needsMetaBackfill = sql('SELECT EXISTS(SELECT 1 FROM notes WHERE taskCount IS NULL OR excerpt IS NULL) AS x').get().x;
   if (needsMetaBackfill) {
@@ -277,6 +280,7 @@ function openLibrary(directory, profileName = 'T-Note') {
     ).get().c;
     const ftsCount = sql('SELECT COUNT(*) AS c FROM notes_fts').get().c;
     if (noteCount !== alignedCount || noteCount !== ftsCount) rebuildIndexes();
+  }
   }
   function byId(table, id) {
     const row = sql('SELECT * FROM ' + table + ' WHERE id=?').get(id);
@@ -1137,7 +1141,7 @@ function openLibrary(directory, profileName = 'T-Note') {
     restore,
     close: () => {
       try {
-        db.exec('PRAGMA optimize');
+        if(!readOnly)db.exec('PRAGMA optimize');
       } catch {}
       db.close();
     },

@@ -41,6 +41,7 @@ async function build() {
       esbuild.build({
         entryPoints: {
           main: 'src/main/index.cjs',
+          'backup-worker': 'src/main/services/backup-worker.cjs',
           preload: 'src/preload/index.cjs',
         },
         bundle: true,

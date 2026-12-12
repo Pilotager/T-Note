@@ -262,7 +262,9 @@ function createServices({
 
   let lastBackupSeq = -1;
   let lastBackupTarget = '';
-  function backup() {
+  let backupJob;
+  async function backup() {
+    if (backupJob) await backupJob;
     if (!config.backupDirectory) throw Error('Choose a backup folder first.');
     const target = path.join(config.backupDirectory, 'T-Note-backup.json');
     const currentSeq = typeof library.mutationSeq === 'function' ? library.mutationSeq() : null;
@@ -274,17 +276,25 @@ function createServices({
     ) {
       return { path: target, time: lastBackup };
     }
-    const snapshot = library.dump();
-    const serialized = JSON.stringify(snapshot);
-    const digest = crypto.createHash('sha256').update(serialized).digest('hex');
-    if (lastBackupDigest !== digest || !fs.existsSync(target)) {
-      atomicFile(target, serialized);
-      lastBackupDigest = digest;
-    }
-    lastBackupSeq = currentSeq ?? -1;
-    lastBackupTarget = target;
-    lastBackup = Date.now();
-    return { path: target, time: lastBackup };
+    if (backupJob) return backup();
+    const { Worker }=require('node:worker_threads');
+    backupJob=new Promise((resolve,reject)=>{
+      const worker=new Worker(path.join(__dirname,'backup-worker.cjs'), {
+        workerData:{userDir,profileName,target,previous:lastBackupTarget===target ? lastBackupDigest : ''},
+        execArgv:[]
+      });
+      worker.once('message',resolve);
+      worker.once('error',reject);
+      worker.once('exit',code=>reject(Error('Backup worker stopped ('+code+')')));
+    });
+    try {
+      const {digest}=await backupJob;
+      lastBackupDigest=digest;
+      lastBackupSeq=currentSeq??-1;
+      lastBackupTarget=target;
+      lastBackup=Date.now();
+      return {path:target,time:lastBackup};
+    } finally {backupJob=null;}
   }
 
   async function folder(title) {
@@ -452,12 +462,7 @@ function createServices({
       lastError = e.message;
     });
     timer = setInterval(() => {
-      if (config.autoBackup)
-        try {
-          backup();
-        } catch (e) {
-          lastError = e.message;
-        }
+      if (config.autoBackup && !backupJob) backup().catch(e=>{ lastError=e.message;changed({type:'settings'}); });
       if (config.autoSync && Date.now() - syncEpoch > 55000) runSync().catch(() => {});
     }, 10000);
     timer.unref();
@@ -467,6 +472,7 @@ function createServices({
     closed = true;
     if (timer) clearInterval(timer);
     await writes;
+    await backupJob?.catch(()=>{});
     if (server) {
       await server.close();
       server = null;
