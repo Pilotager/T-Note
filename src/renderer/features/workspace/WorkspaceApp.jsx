@@ -98,7 +98,12 @@ export default function WorkspaceApp() {
   const activeIdRef = useRef(id);
   activeIdRef.current = id;
 
-  const persistedNote = useMemo(() => db.notes.find((n) => n.id === id), [db.notes, id]);
+  const persistedNote = useMemo(() => {
+    const n=db.notes.find(n=>n.id===id);
+    const cached=bodyCache.current.get(id);
+    if(n&&typeof n.body!=='string'&&cached?.version===n.version)return {...n,body:cached.body};
+    return n;
+  }, [db.notes,id]);
   const note = useMemo(() => {
     if (draft) return draft;
     if (!persistedNote) return persistedNote;
@@ -243,8 +248,12 @@ export default function WorkspaceApp() {
     if (n?.id && typeof n.body === 'string') {
       bodyCache.current.delete(n.id);
       bodyCache.current.set(n.id, { version: n.version, body: n.body });
-      while (bodyCache.current.size > 80) {
-        bodyCache.current.delete(bodyCache.current.keys().next().value);
+      let bytes=0;
+      for (const entry of bodyCache.current.values()) bytes+=entry.body.length*2;
+      while (bodyCache.current.size > 100 || (bytes>16*1024*1024&&bodyCache.current.size>1)) {
+        const oldest=bodyCache.current.keys().next().value;
+        bytes-=bodyCache.current.get(oldest).body.length*2;
+        bodyCache.current.delete(oldest);
       }
     }
   }
@@ -575,7 +584,7 @@ export default function WorkspaceApp() {
 
   useEffect(() => {
     if (!id || draft) return;
-    const active = db.notes.find((n) => n.id === id);
+    const active = persistedNote;
     if (!active || typeof active.body === 'string') return;
     let cancelled = false;
     fold
@@ -586,7 +595,8 @@ export default function WorkspaceApp() {
         setDB((prev) => ({
           ...prev,
           notes: prev.notes.map((n) =>
-            n.id === full.id ? { ...n, body: full.body, ...pending.current.get(n.id)?.patch } : n,
+            n.id===full.id && n.version===full.version ? {...n,body:full.body,...pending.current.get(n.id)?.patch} :
+              n.id!==full.id && n.excerpt!=null && n.body!==undefined && !pending.current.has(n.id) ? {...n,body:undefined} : n,
           ),
         }));
       })
@@ -1189,6 +1199,15 @@ export default function WorkspaceApp() {
   }, []);
 
   handlersRef.current = { choose, select, context, reveal, write, prefs, discardDraft };
+  const hoverTimer=useRef();
+  const prefetch=useCallback(n=>{
+    clearTimeout(hoverTimer.current);
+    if(!n||n.isDraft||n.trashed||n.body!=null||bodyCache.current.get(n.id)?.version===n.version)return;
+    hoverTimer.current=setTimeout(()=>{
+      fold.command('note.get',{id:n.id}).then(cacheNoteBody).catch(()=>{});
+    },85);
+  },[]);
+  useEffect(()=>()=>clearTimeout(hoverTimer.current),[]);
   const stableChoose = useCallback((k) => handlersRef.current.choose(k), []);
   const stableSelect = useCallback((t, e) => handlersRef.current.select(t, e), []);
   const stableContext = useCallback((e, ctx) => handlersRef.current.context(e, ctx), []);
@@ -1338,6 +1357,7 @@ export default function WorkspaceApp() {
                 workspace={workspace}
                 scopeName={scopeName || tr('All Notes')}
                 sidebar={showRail}
+                prefetch={prefetch}
                 chooseNote={stableSelect}
                 action={stableAction}
                 query={query}

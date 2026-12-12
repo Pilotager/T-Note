@@ -1267,6 +1267,7 @@ const Editor = React.memo(function Editor({
     if (!note || !bodyLoaded || !host.current) return;
     const key = sessionKey + (readonly ? ':readonly' : '');
     const saved = savedEditors.get(key);
+    savedEditors.delete(key);
     const body = note.body;
     const reused = saved?.state?.doc.toString() === body;
     const state = reused
@@ -1279,7 +1280,10 @@ const Editor = React.memo(function Editor({
             EditorView.editable.of(!readonly),
           ],
         });
-    const v = new EditorView({ state, parent: host.current });
+    const warm = reused && saved?.view;
+    if(!warm)saved?.view?.destroy();
+    const v = warm || new EditorView({ state, parent: host.current });
+    if(warm){host.current.appendChild(v.dom);v.requestMeasure()}
     viewRef.current = v;
     if (reused) {
       initialLangViewRef.current = null;
@@ -1301,16 +1305,28 @@ const Editor = React.memo(function Editor({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(selectionTick.current);
       cachedVimMod?.closeTransientVimPanel?.(v);
+      const park=!api.current.prefs.vimMode && !v.composing && v.state.doc.length<200000;
+      const scroll=v.scrollDOM.scrollTop;
+      if(park){
+        v.dispatch({effects:hostCompartment.reconfigure(hostFacet.of({current:null}))});
+        v.dom.remove();
+      }
       savedEditors.delete(key);
       savedEditors.set(key, {
+        view:park?v:null,
         noteId: note.id,
         state: v.state,
-        scroll: v.scrollDOM.scrollTop,
+        scroll,
         preview: preview.current?.scrollTop || 0,
       });
-      if (savedEditors.size > 24) savedEditors.delete(savedEditors.keys().next().value);
+      let bytes=0,warmCount=0;
+      for(const [id,entry] of [...savedEditors].reverse()){
+        bytes+=entry.state.doc.length*2;
+        if(entry.view && (++warmCount>3 || bytes>8000000)){entry.view.destroy();entry.view=null}
+        if(bytes>8000000||savedEditors.size>24&&id===savedEditors.keys().next().value)savedEditors.delete(id);
+      }
       viewRef.current = null;
-      v.destroy();
+      if(!park)v.destroy();
     };
   }, [sessionKey, readonly, bodyLoaded]);
 
@@ -1319,7 +1335,7 @@ const Editor = React.memo(function Editor({
     const liveIds = new Set(notes.map((n) => n.id));
     if (currentId) liveIds.add(currentId);
     for (const [k, entry] of savedEditors.entries()) {
-      if (entry.noteId && !liveIds.has(entry.noteId)) savedEditors.delete(k);
+      if (entry.noteId && !liveIds.has(entry.noteId)) {entry.view?.destroy();savedEditors.delete(k);}
     }
   }, [notes.length, currentId]);
 

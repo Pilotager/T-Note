@@ -66,6 +66,7 @@ export const NoteList = React.memo(function NoteList({
   workspace,
   scopeName,
   sidebar,
+  prefetch,
   chooseNote,
   action,
   query,
@@ -314,6 +315,8 @@ export const NoteList = React.memo(function NoteList({
             '[' + (n.title || 'Untitled') + '](t-note://note/' + n.id + ')',
           );
         }}
+        onPointerEnter={()=>prefetch?.(n)}
+        onPointerLeave={()=>prefetch?.(null)}
         onClick={(e) => chooseNote(n.id, e)}
         onAuxClick={(e) => {
           if (e.button === 1 && !n.isDraft && !n.trashed) {
