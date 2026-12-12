@@ -187,13 +187,13 @@ const Editor = React.memo(function Editor({
   const book = books.find((b) => b.id === note?.bookId);
   const [backlinks, setBacklinks] = useState([]);
   useEffect(() => {
-    if (!currentId || note?.isDraft) {
+    if (!currentId || note?.isDraft || (mode==='edit' && !inspectorOpen && panel!=='backlinks')) {
       setBacklinks([]);
       return;
     }
     let cancelled = false;
     fold
-      .command('note.backlinks', { id: currentId })
+      .command('note.backlinks', { id: currentId,summary:true })
       .then((list) => {
         if (!cancelled) setBacklinks(Array.isArray(list) ? list : []);
       })
@@ -203,7 +203,7 @@ const Editor = React.memo(function Editor({
     return () => {
       cancelled = true;
     };
-  }, [currentId, note?.isDraft, backlinkVersion]);
+  }, [currentId, note?.isDraft, backlinkVersion, mode, inspectorOpen, panel==='backlinks']);
   const chosenTags = (note?.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
   const matchingTags = tags.filter((t) => t.name.toLocaleLowerCase().includes(tagInput.toLocaleLowerCase()));
 
@@ -253,7 +253,7 @@ const Editor = React.memo(function Editor({
     const id = decoded(String(anchor || '').replace(/^#/, ''));
     if (!id || !note) return;
     const range = id.match(/^L(\d+)(?:-L?(\d+))?$/i);
-    const entry = getOutline().find(
+    const entry = !range && getOutline().find(
       (h) => !h.task && (h.slug === id || headingSlug(h.label) === headingSlug(id)),
     );
     const line = range ? Math.max(1, Number(range[1])) : entry?.line;

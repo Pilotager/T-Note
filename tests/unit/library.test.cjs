@@ -422,3 +422,11 @@ test('named history survives pruning and restoring a backup',t=>{
  assert.equal(lib.command('revision.list',{id,summary:true}).find(r=>r.id===first.id).label,'release');
  assert.equal(lib.command('revision.get',{id,revisionId:first.id}).body,'origin');
 });
+
+test('backlink summaries locate the source without transferring the document',t=>{
+ const {lib}=fixture(t);
+ const a=lib.command('note.create',{title:'Target'});
+ lib.command('note.create',{body:'Top\n\nSee [target](t-note://note/'+a.id+')\n'+'x'.repeat(5000)});
+ const [r]=lib.command('note.backlinks',{id:a.id,summary:true});
+ assert.equal(r.line,3);assert.equal(r.body,undefined);assert.ok(r.context.length<=240);
+});

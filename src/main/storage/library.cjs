@@ -764,7 +764,13 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     }
     return result;
   }
-  function backlinksFor(id) {
+  function backlinksFor(id,summary=false) {
+    if(summary){
+      const needle='t-note://note/'+id;
+      const hits=sql("SELECT n.id,n.title,n.bookId,n.status,n.taskCount,n.checkedTaskCount,substr(n.body,max(1,instr(n.body,?)-80),240) AS context,1+length(substr(n.body,1,instr(n.body,?)))-length(replace(substr(n.body,1,instr(n.body,?)),char(10),'')) AS line FROM note_links l JOIN notes n ON n.id=l.sourceId WHERE l.targetId=? AND n.trashed=0 ORDER BY n.updatedAt DESC").all(needle,needle,needle,id);
+      const tags=noteTagsMap(hits.map(h=>h.id));
+      return hits.map(h=>({...h,tagIds:tags.get(h.id)||[]}));
+    }
     const rows = sql(
       'SELECT n.* FROM note_links l JOIN notes n ON n.id = l.sourceId WHERE l.targetId=? AND n.trashed=0 ORDER BY n.updatedAt DESC',
     ).all(id);
@@ -869,7 +875,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return translateNoteLinks(JSON.parse(row.snapshot),profileScheme);
       }
       case 'note.backlinks':
-        return backlinksFor(p.id);
+        return backlinksFor(p.id,p.summary);
       case 'note.search':
         return searchNotes(p);
       case 'note.create':

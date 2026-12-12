@@ -540,7 +540,7 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     case 'backlinks':
       if (target) {
-        const links = await fold.command('note.backlinks', { id: target.id });
+        const links = await fold.command('note.backlinks', { id: target.id, summary:true });
         chooseItem(
           'Linked to This Note',
           (links || []).map((n) => ({
@@ -548,7 +548,7 @@ export async function runWorkspaceAction(name, p, ctx) {
             label: n.title || 'Untitled',
             detail: notebookPath(db.books, n.bookId),
           })),
-          (r) => reveal(r.key),
+          (r) => reveal(r.key,'L'+links.find(n=>n.id===r.key).line),
         );
       }
       return;

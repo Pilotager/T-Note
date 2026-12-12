@@ -48,7 +48,7 @@ export const EditorInspector = React.memo(function EditorInspector({
       (backlinks || []).map((b) => ({
         id: b.id,
         title: b.title || tr('Untitled'),
-        context: extractBacklinkContext(b.body, note?.id),
+        context: extractBacklinkContext(b.context||b.body,note?.id),line:b.line,
       })),
     [backlinks, note?.id],
   );
@@ -136,7 +136,7 @@ export const EditorInspector = React.memo(function EditorInspector({
                   key={item.id}
                   type="button"
                   className="ed-inspector-link"
-                  onClick={() => openNote(item.id)}
+                  onClick={() => openNote(item.id,item.line?'L'+item.line:null)}
                 >
                   <strong>{item.title}</strong>
                   {item.context && <span className="ed-inspector-context">{item.context}</span>}
