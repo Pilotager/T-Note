@@ -24,6 +24,7 @@ function recordSavedVersion(map, key, entry) {
 function createDraftStore({ getLibrary, broadcast, onChanged }) {
   const savedVersions = new Map();
   const pending = new Map();
+  const legacyDates = new Map();
 
   function saveDraft(key) {
     persistDraft(key);
@@ -43,6 +44,11 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       const ownBase = previous?.versions.has(draft.version);
       const version = ownBase ? previous.to : draft.version;
       const result = lib.command('note.update', { id: draft.id, ...draft.patch, expectedVersion: version });
+      const dates=legacyDates.get(key)||new Map();
+      dates.set(result.updatedAt,result.version);
+      while(dates.size>MAX_VERSIONS_PER_KEY)dates.delete(dates.keys().next().value);
+      legacyDates.set(key,dates);
+      if(legacyDates.size>MAX_SAVED_VERSION_KEYS)legacyDates.delete(legacyDates.keys().next().value);
       const versions = ownBase ? new Set(previous.versions) : new Set([draft.version]);
       versions.add(result.version);
       recordSavedVersion(savedVersions, key, {
@@ -155,8 +161,21 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
     }
   }
 
-  function enqueue(sender, { id, patch, version, token }) {
+  function enqueue(sender, { id, patch, version, token, generation = true }) {
     const key = sender.id + ':' + id;
+    if (!generation) {
+      const dates=legacyDates.get(key)||new Map();
+      if(!dates.has(version)){
+        const lib=getLibrary();
+        try{
+          const current=lib.command('note.get',{id});
+          const match=current.updatedAt===version?current:lib.command('revision.list',{id}).find(r=>r.snapshot.updatedAt===version)?.snapshot;
+          dates.set(version,match?.version??-1);
+        }catch{dates.set(version,-1)}
+        legacyDates.set(key,dates);
+      }
+      version=dates.get(version);
+    }
     const old = pending.get(key);
     if (old) clearTimeout(old.timer);
     const draft = {
@@ -202,7 +221,7 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       }
     }
     for (const key of savedVersions.keys()) {
-      if (key.startsWith(prefix)) savedVersions.delete(key);
+      if (key.startsWith(prefix)) {savedVersions.delete(key);legacyDates.delete(key);}
     }
   }
 
