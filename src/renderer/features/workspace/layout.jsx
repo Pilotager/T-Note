@@ -5,6 +5,9 @@ import { useReducedWorkspaceMotion } from '../../components/MotionSurfaces';
 export const initDB = { notes: [], books: [], tags: [], prefs: {} };
 
 export const commandCatalog = [
+  ['removeView', 'Remove Saved Search'],
+  ['views', 'Smart Notebooks'],
+  ['saveView', 'Save Search'],
   ['replaceLibrary', 'Replace Across Notes'],
   ['review', 'Review AI Changes'],
   ['removeTemplate', 'Remove Template'],

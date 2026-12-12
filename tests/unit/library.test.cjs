@@ -403,3 +403,9 @@ test('Han pairs, phonetic initials, width normalization and updates are indexed'
  lib.command('note.update',{id:n.id,body:'other'});
  assert.equal(lib.command('note.search',{query:'接口'}).length,0);
 });
+
+test('smart notebook predicates inspect the entire stored document',t=>{
+ const {lib}=fixture(t);
+ const n=lib.command('note.create',{body:'- [ ] todo [gone](t-note://note/missing)'});
+ for(const value of ['tasks','broken','untagged','recent'])assert.equal(lib.command('note.search',{terms:[{field:'is',value}]})[0].id,n.id);
+});

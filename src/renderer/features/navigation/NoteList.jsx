@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
+  Bookmark,
   ArrowDown,
   ArrowUp,
   Filter,
@@ -445,6 +446,7 @@ export const NoteList = React.memo(function NoteList({
           value={query}
           onChange={(e) => onQuery(e.target.value)}
         />
+        {query && <button title={tr('Save Search')} aria-label={tr('Save Search')} onClick={()=>action('saveView')}><Bookmark/></button>}
         {query && (
           <button title={tr('Clear')} aria-label={tr('Clear')} onClick={() => onQuery('')}>
             <X />

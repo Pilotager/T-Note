@@ -67,6 +67,15 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'removeView': return chooseItem('Remove Saved Search',(db.prefs.savedSearches||[]).map(v=>({key:v.name,label:v.name})),item=>prefs({savedSearches:db.prefs.savedSearches.filter(t=>t.name!==item.key)}));
+    case 'views': {
+ const builtins={'is:recent':'Last 7 days','has:tasks':'Unfinished','is:untagged':'No tags','is:inbox':'Inbox','is:ai':'Review AI Changes','has:broken':'Broken links','has:attachment':'Attachments','is:orphan':'Unlinked notes'};
+ const views=[...(db.prefs.savedSearches||[]),...Object.entries(builtins).map(([query,key])=>({name:tr(key),query}))];
+ return chooseItem('Smart Notebooks',views.map((v,i)=>({key:String(i),label:v.name,detail:v.query})),item=>act('runView',views[Number(item.key)]));
+}
+    case 'saveView': return form('Save Search',[
+ {key:'name',label:'Title',value:query,required:true},{key:'query',label:'Search',value:query,required:true}],
+ v=>prefs({savedSearches:[...(db.prefs.savedSearches||[]).filter(x=>x.name!==v.name),{...v,scope,global,sort,workspace:ctx.workspace}]}));
     case 'replaceLibrary': return setModal({kind:'replaceLibrary'});
     case 'review': return setModal({kind:'review'});
     case 'removeTemplate': return chooseItem('Remove Template',(db.prefs.templates||[]).map(t=>({key:t.name,label:t.name})),item=>prefs({templates:db.prefs.templates.filter(t=>t.name!==item.key)}));

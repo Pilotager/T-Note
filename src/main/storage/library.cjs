@@ -701,6 +701,17 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     const positive = tokens.filter(t => !t.exclude);
     for (const {value,field,exclude} of tokens) {
       const v = String(value).normalize('NFKC').toLowerCase();
+      if(field==='is'||field==='has'){
+        const special={
+          tasks:'n.taskCount>n.checkedTaskCount',untagged:'NOT EXISTS(SELECT 1 FROM note_tags WHERE noteId=n.id)',
+          recent:"n.updatedAt>=unixepoch('now','-7 day')*1000",inbox:"n.bookId='inbox'",
+          attachment:"instr(n.body,'t-note-asset://file/')>0",ai:'EXISTS(SELECT 1 FROM agent_changes WHERE noteId=n.id)',
+          broken:'EXISTS(SELECT 1 FROM note_links l LEFT JOIN notes t ON t.id=l.targetId WHERE l.sourceId=n.id AND (t.id IS NULL OR t.trashed))',
+          orphan:'NOT EXISTS(SELECT 1 FROM note_links l WHERE l.targetId=n.id OR l.sourceId=n.id)'
+        };
+        extraWhere.push((exclude?'NOT ':'')+'('+(Object.hasOwn(special,v)?special[v]:'0')+')');
+        continue;
+      }
       if(!exclude && hasFts && /^\p{Script=Han}{2}$/u.test(v)){
         extraWhere.push('n.rowid IN (SELECT rowid FROM notes_pairs WHERE notes_pairs MATCH ?)');
         extraParams.push(quote(v));

@@ -162,10 +162,10 @@ export default function WorkspaceApp() {
   }, [db.notes, db.books, global, scope, workspaceBooks, collapsed]);
   const [limit,setLimit] = useState(300);
   const parsedQuery = useMemo(() => queryTerms(deferredQuery), [deferredQuery]);
-  const terms = useMemo(() => parsedQuery.filter(t => !t.field || t.field==='body'), [parsedQuery]);
+  const terms = useMemo(() => parsedQuery.filter(t => !t.field || ['body','is','has'].includes(t.field)), [parsedQuery]);
   const candidates = useMemo(() => {
     if (parsedQuery.length && parsedQuery.every(t=>t.exclude)) return [];
-    const filters=parsedQuery.filter(t=>t.field && t.field!=='body');
+    const filters=parsedQuery.filter(t=>t.field && !['body','is','has'].includes(t.field));
     return filterNotes(localRows, filters,db.books,db.tags);
   },[localRows,parsedQuery,db.books,db.tags]);
   // Materializing an excerpt into a full note must not invalidate the same search.
@@ -1061,6 +1061,13 @@ export default function WorkspaceApp() {
   const keyRows = useMemo(() => bindingCatalog(db.prefs), [shortcutSignature]);
 
   function act(name, p = {}) {
+    if(name==='runView'){
+      choose(p.scope||'all');setWorkspace(p.workspace||null);setQuery(p.query);
+      if(p.sort)setSort(p.sort);
+      setGlobal(!!p.global);
+      setDrawer(true);
+      return;
+    }
     if (name==='sidebar' && narrow && !focus) return setRailOverride(!showRail);
     if (name==='newNote') setDrawer(false);
     return runWorkspaceAction(name, p, {

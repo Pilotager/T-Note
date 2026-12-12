@@ -4,7 +4,7 @@ const normalize = (value) =>
   String(value ?? '')
     .normalize('NFKC')
     .toLocaleLowerCase();
-const qualifiers = new Set(['book', 'tag', 'status', 'title', 'body']);
+const qualifiers = new Set(['book', 'tag', 'status', 'title', 'body', 'is', 'has']);
 
 export function queryTerms(query) {
   const terms = [];
@@ -75,6 +75,11 @@ export function filterNotes(notes, query = '', books = [], tags = [], ftsMatchId
     return terms.every(({ field, value, exclude }) => {
       let matches;
       switch (field) {
+        case 'is':
+        case 'has':
+          // Complex predicates are evaluated against the SQLite snapshot.
+          matches=ftsHit;
+          break;
         case 'book':
           matches = matchBook(value, paths.get(note.bookId) || [], note.bookId);
           break;
