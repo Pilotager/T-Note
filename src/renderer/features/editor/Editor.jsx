@@ -151,7 +151,6 @@ const Editor = React.memo(function Editor({
   const fileInput = useRef(null);
   const titleInput = useRef(null);
   const selectionTick = useRef(0);
-  const scrollSync = useRef(false);
   const idleNesTimer = useRef(null);
   const pasteTitleSeq = useRef(0);
   const lastEmittedBodyRef = useRef(null);
@@ -1473,7 +1472,6 @@ const Editor = React.memo(function Editor({
     const s = view.scrollDOM;
     const p = preview.current;
     let selectedPane = 'source';
-    let releaseTimer = 0;
     let sourceFrame = 0;
     let previewFrame = 0;
     const sourceIntent = () => {
@@ -1482,41 +1480,36 @@ const Editor = React.memo(function Editor({
     const previewIntent = () => {
       selectedPane = 'preview';
     };
-    const lock = (fn) => {
-      scrollSync.current = true;
-      clearTimeout(releaseTimer);
-      try {
-        fn();
-      } finally {
-        releaseTimer = setTimeout(() => {
-          scrollSync.current = false;
-        }, 90);
-      }
-    };
+    // Only the pane receiving user input drives the other. The follower's
+    // synthetic scroll events can never become the next source of motion.
     const onSourceScroll = () => {
-      if (scrollSync.current || selectedPane !== 'source' || sourceFrame) return;
+      if (selectedPane !== 'source' || sourceFrame) return;
       sourceFrame = requestAnimationFrame(() => {
         sourceFrame = 0;
-        if (scrollSync.current || selectedPane !== 'source') return;
+        if (selectedPane !== 'source') return;
         const line = getEditorTopLine(view);
-        if (line != null) lock(() => scrollPreviewToLine(p, line));
+        if (line != null) scrollPreviewToLine(p, line);
       });
     };
     const onPreviewScroll = () => {
-      if (scrollSync.current || selectedPane !== 'preview' || previewFrame) return;
+      if (selectedPane !== 'preview' || previewFrame) return;
       previewFrame = requestAnimationFrame(() => {
         previewFrame = 0;
-        if (scrollSync.current || selectedPane !== 'preview') return;
+        if (selectedPane !== 'preview') return;
         const line = getPreviewTopLine(p);
-        if (line != null) lock(() => scrollEditorToLine(view, line));
+        if (line != null) scrollEditorToLine(view, line);
       });
     };
+    const reflow = () => {
+      invalidatePreviewAnchors(p);
+      if (selectedPane === 'source') onSourceScroll();
+    };
     const onPreviewMediaLoad = (e) => {
-      if (e.target?.tagName === 'IMG') invalidatePreviewAnchors(p);
+      if (e.target?.tagName === 'IMG') reflow();
     };
     const bodyObserver =
       typeof ResizeObserver === 'function' && previewBodyRef.current
-        ? new ResizeObserver(() => invalidatePreviewAnchors(p))
+        ? new ResizeObserver(reflow)
         : null;
     if (bodyObserver && previewBodyRef.current) bodyObserver.observe(previewBodyRef.current);
     s.addEventListener('pointerdown', sourceIntent, { passive: true });
@@ -1524,22 +1517,22 @@ const Editor = React.memo(function Editor({
     s.addEventListener('keydown', sourceIntent, { passive: true });
     s.addEventListener('wheel', sourceIntent, { passive: true });
     p.addEventListener('pointerdown', previewIntent, { passive: true });
+    p.addEventListener('keydown', previewIntent);
     p.addEventListener('wheel', previewIntent, { passive: true });
     p.addEventListener('load', onPreviewMediaLoad, true);
     s.addEventListener('scroll', onSourceScroll, { passive: true });
     p.addEventListener('scroll', onPreviewScroll, { passive: true });
     return () => {
-      clearTimeout(releaseTimer);
       cancelAnimationFrame(sourceFrame);
       cancelAnimationFrame(previewFrame);
       bodyObserver?.disconnect();
-      scrollSync.current = false;
       s.removeEventListener('pointerdown', sourceIntent);
       s.removeEventListener('focusin', sourceIntent);
       s.removeEventListener('keydown', sourceIntent);
       s.removeEventListener('wheel', sourceIntent);
       p.removeEventListener('pointerdown', previewIntent);
-      p.removeEventListener('wheel', previewIntent);
+      p.removeEventListener('keydown', previewIntent);
+    p.removeEventListener('wheel', previewIntent);
       p.removeEventListener('load', onPreviewMediaLoad, true);
       s.removeEventListener('scroll', onSourceScroll);
       p.removeEventListener('scroll', onPreviewScroll);
