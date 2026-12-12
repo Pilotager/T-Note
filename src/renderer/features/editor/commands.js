@@ -22,7 +22,7 @@ import {
 } from '@codemirror/view';
 import { history, historyKeymap, defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
-import { syntaxTree, syntaxHighlighting, HighlightStyle, bracketMatching, defaultHighlightStyle, indentUnit } from '@codemirror/language';
+import { foldGutter,foldKeymap,syntaxTree, syntaxHighlighting, HighlightStyle, bracketMatching, defaultHighlightStyle, indentUnit } from '@codemirror/language';
 import { search, searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import {
   autocompletion,
@@ -488,6 +488,8 @@ export function createExtensions(api) {
         .join(' '),
     })),
     history(),
+    foldGutter(),
+    keymap.of(foldKeymap),
     drawSelection(),
     rectangularSelection(),
     highlightActiveLine(),

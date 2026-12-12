@@ -2255,3 +2255,9 @@ a.ed-fence-filename {
 .live-image-source{font-size:0;opacity:0}
 .fold-editor[data-live] .cm-line:not(.cm-activeLine) .tok-strong{font-weight:700}
 @container editor (width < 500px){.ed-top-end .ed-button:first-child{display:none}}
+
+.ed-fence.collapsed pre,.fold-editor[data-code-lines=off] .ed-line-nums{display:none}
+.ed-fence-label [data-code-fold]{padding:0 7px;margin-left:auto;font-size:15px}
+.fold-editor[data-code-wrap] .ed-fence :is(pre,code){white-space:pre-wrap;overflow-wrap:anywhere}
+.fold-editor .cm-foldGutter{color:var(--ed-dim)}
+.fold-editor .cm-foldPlaceholder{background:var(--ed-surface);color:var(--ed-heading);border:0}

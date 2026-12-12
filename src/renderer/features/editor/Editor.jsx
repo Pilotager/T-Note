@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {foldedRanges,foldEffect,toggleFold,unfoldAll} from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { closeSearchPanel, openSearchPanel } from '@codemirror/search';
@@ -75,7 +76,11 @@ function remember(id,view,preview,mode){
  try{
    const entries=positions();
    delete entries[id];
-   entries[id]={head:view.state.selection.main.head,scroll:view.scrollDOM.scrollTop,preview:preview?.scrollTop||0,mode};
+   const folds=[];
+   foldedRanges(view.state).between(0,view.state.doc.length,(from,to)=>{
+     folds.push([from,to,view.state.doc.lineAt(from).text.slice(0,100)]);
+   });
+   entries[id]={folds,length:view.state.doc.length,head:view.state.selection.main.head,scroll:view.scrollDOM.scrollTop,preview:preview?.scrollTop||0,mode};
    localStorage.setItem(locationKey,JSON.stringify(Object.fromEntries(Object.entries(entries).slice(-160))));
  }catch{}
 }
@@ -766,6 +771,26 @@ const Editor = React.memo(function Editor({
       case 'inspector':
         toggleInspector();
         break;
+      case 'codeLanguage': {
+        const v=viewRef.current;
+        if(!v||readonly||!/^[a-zA-Z0-9_+#.-]+$/.test(detail.lang))return;
+        let open=null;
+        for(let i=1;i<=v.state.doc.lineAt(v.state.selection.main.head).number;i++){
+          const line=v.state.doc.line(i),m=line.text.match(/^(\s*(?:\x60{3,}|~{3,}))([^\s]*)/);
+          if(!m)continue;
+          if(!open)open={line,m};
+          else if(m[1].trim().startsWith(open.m[1].trim())&&!m[2])open=null;
+        }
+        if(open){
+          const from=open.line.from+open.m[1].length;
+          v.dispatch({changes:{from,to:from+open.m[2].length,insert:detail.lang}});
+        }else toast(tr('Place the cursor in a code block'));
+        break;
+      }
+      case 'toggleFold':
+      case 'unfoldAll':
+        if(viewRef.current)(name==='toggleFold'?toggleFold:unfoldAll)(viewRef.current);
+        break;
       case 'focus-title':
         titleInput.current?.focus();
         break;
@@ -1307,6 +1332,11 @@ const Editor = React.memo(function Editor({
     } else {
       initialLangViewRef.current = v;
       initialDisplayViewRef.current = v;
+      if(stored?.length===v.state.doc.length&&stored.folds?.length){
+        const effects=stored.folds.filter(([from,to,line])=>from>=0&&to>from&&to<=v.state.doc.length&&v.state.doc.lineAt(from).text.slice(0,100)===line)
+          .map(([from,to])=>foldEffect.of({from,to}));
+        if(effects.length)v.dispatch({effects});
+      }
       if (saved || stored) {
         const p = Math.min(saved?.state.selection.main.head??stored.head, body.length);
         v.dispatch({ selection: { anchor: p } });
@@ -1632,6 +1662,13 @@ const Editor = React.memo(function Editor({
       onEdit({ body: lines.join('\n') });
       return;
     }
+    const foldButton=target.closest('[data-code-fold]');
+    if(foldButton){
+      const collapsed=foldButton.closest('.ed-fence').classList.toggle('collapsed');
+      foldButton.textContent=collapsed?'›':'⌄';
+      foldButton.setAttribute('aria-expanded',String(!collapsed));
+      invalidatePreviewAnchors(preview.current);return;
+    }
     const copyButton = target.closest('[data-copy-code]');
     if (copyButton) {
       e.preventDefault();
@@ -1687,6 +1724,8 @@ const Editor = React.memo(function Editor({
   const attrs = {
     'data-editor-theme': themeName,
     'data-mode': mode,
+    'data-code-wrap':prefs.wrapCode||undefined,
+    'data-code-lines':prefs.hideCodeNumbers?'off':undefined,
     'data-live':prefs.livePreview||undefined,
     'data-readable': prefs.readableLineLength === true ? 'true' : undefined,
     style: {

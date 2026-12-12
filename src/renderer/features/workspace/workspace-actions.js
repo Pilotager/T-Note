@@ -67,6 +67,11 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'codeLanguage': return form('Change Code Language',[{key:'lang',label:'Language',required:true}],v=>dispatchEditorEvent('codeLanguage',v));
+    case 'codeNumbers': return prefs({hideCodeNumbers:!db.prefs.hideCodeNumbers});
+    case 'wrapCode': return prefs({wrapCode:!db.prefs.wrapCode});
+    case 'unfoldAll': return dispatchEditorEvent('unfoldAll');
+    case 'toggleFold': return dispatchEditorEvent('toggleFold');
     case 'livePreview': setMode('edit');return prefs({livePreview:!db.prefs.livePreview});
     case 'captureClipboard': await prefs({captureClipboard:!db.prefs.captureClipboard});notify(tr(db.prefs.captureClipboard?'Auto-paste off':'Auto-paste on'));return;
     case 'clearSearchHistory': localStorage.removeItem('t-note-search-history');return;
