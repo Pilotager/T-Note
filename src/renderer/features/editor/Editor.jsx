@@ -276,6 +276,14 @@ const Editor = React.memo(function Editor({
   function goTo(anchor) {
     const id = decoded(String(anchor || '').replace(/^#/, ''));
     if (!id || !note) return;
+    if(id.startsWith('P') && id.includes('-v')){
+      fold.command('reference.resolve',{id:note.id,anchor:id}).then(r=>{
+        if(api.current.note?.id!==note.id)return;
+        if(r.changed)toast(tr('Reference verified against a newer version'));
+        goTo(r.anchor);
+      }).catch(()=>toast(tr('This passage has changed or is ambiguous')));
+      return;
+    }
     const range = id.match(/^L(\d+)(?:-L?(\d+))?$/i);
     const entry = !range && getOutline().find(
       (h) => !h.task && (h.slug === id || headingSlug(h.label) === headingSlug(id)),

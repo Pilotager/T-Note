@@ -874,6 +874,8 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return notesByIds(p.ids);
       case 'note.list':
         return listNotes(p);
+      case 'reference.make':return require('../../shared/markdown-tools.cjs').makeReference(note(p.id),p.anchor);
+      case 'reference.resolve':return require('../../shared/markdown-tools.cjs').resolveReference(note(p.id),p.anchor);
       case 'note.related':
         return sql("SELECT n.id,n.title,n.excerpt,CASE WHEN l.targetId=? THEN 'incoming' ELSE 'outgoing' END AS direction FROM note_links l JOIN notes n ON n.id=CASE WHEN l.targetId=? THEN l.sourceId ELSE l.targetId END WHERE n.trashed=0 AND (l.targetId=? OR l.sourceId=?)").all(p.id,p.id,p.id,p.id);
       case 'revision.get': {
@@ -1213,7 +1215,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     'replace.preview','agent.list','agent.detail',
     'daily.get',
     'task.list',
-    'note.related', 'revision.get',
+    'reference.make','reference.resolve','note.related', 'revision.get',
     'note.get',
     'note.getMany',
     'note.list',

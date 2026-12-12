@@ -359,6 +359,13 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(library.command('tag.list')) }],
       };
     }
+    const passage=/^t-note:\/\/note\/([^#]+)#(P[0-9a-f-]+v\d+)$/.exec(uri);
+    if(passage){
+      const n=readActiveNote(library,decodeURIComponent(passage[1]));
+      const result=require('../../shared/markdown-tools.cjs').resolveReference(n,passage[2]);
+      onActivity('read_note',n.id,client);
+      return {contents:[{uri,mimeType:'text/markdown',text:result.text,_meta:{version:n.version,moved:result.moved,changed:result.changed}}]};
+    }
     const noteUri = /^t-note:\/\/note\/([^#]+)(?:#L([1-9]\d*)(?:-L([1-9]\d*))?)?$/.exec(uri);
     if (noteUri) {
       let n, markdown;

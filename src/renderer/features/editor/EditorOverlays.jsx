@@ -269,6 +269,7 @@ export function EditorMenus({
           className="ed-menu ed-context"
           style={{ left: context.left, top: context.top }}
         >
+          {context.reference&&<button onClick={()=>act('stableReference',context.reference)}>{tr('Copy Stable Passage Link')}</button>}
           {context.reference && (
             <button onClick={() => act('copyAIReference', context.reference)}>
               {tr('Copy Selection Reference for AI')}

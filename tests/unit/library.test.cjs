@@ -430,3 +430,13 @@ test('backlink summaries locate the source without transferring the document',t=
  const [r]=lib.command('note.backlinks',{id:a.id,summary:true});
  assert.equal(r.line,3);assert.equal(r.body,undefined);assert.ok(r.context.length<=240);
 });
+
+test('passage references relocate on insertion and refuse an ambiguous edit',t=>{
+ const {lib}=fixture(t);
+ const {id}=lib.command('note.create',{body:'intro\nparagraph\nend'});
+ const anchor=lib.command('reference.make',{id,anchor:'L2'});
+ lib.command('note.update',{id,body:'more\nintro\nparagraph\nend'});
+ assert.equal(lib.command('reference.resolve',{id,anchor}).anchor,'L3-L3');
+ lib.command('note.update',{id,body:'intro\nparagraph\nparagraph'});
+ assert.throws(()=>lib.command('reference.resolve',{id,anchor}));
+});

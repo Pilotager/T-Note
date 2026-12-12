@@ -527,6 +527,11 @@ export async function runWorkspaceAction(name, p, ctx) {
           (status) => (ids.length ? bulk({ status }) : write({ status })),
         );
       return;
+    case 'stableReference': {
+      if(!target)return;
+      const anchor=await fold.command('reference.make',{id:target.id,anchor:p.anchor});
+      await fold.copyText(noteMarkdownLink(target,anchor));notify('Note link copied');return;
+    }
     case 'copyAIReference': {
       if (!target || target.trashed) return;
       // The catalog can contain only an excerpt. Reading the note also flushes its pending edits.
