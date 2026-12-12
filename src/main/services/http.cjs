@@ -25,6 +25,9 @@ const linespec = {type:'integer',minimum:1,maximum:100000000};
 const expected = {type:'integer',minimum:1};
 const selector = {id:str,heading:str,line:linespec};
 const apiTools = [
+  tool('list_tasks','List Markdown checkboxes across active notes. Optionally filter by book, checked or YYYY-MM-DD due date.',{bookId:str,checked:bool,due:str,limit:{type:'integer',minimum:1,maximum:500}}),
+  tool('toggle_task','Update one task using the line and version from list_tasks.',{id:str,line:linespec,expectedVersion:expected,hash:str,checked:bool},['id','line','expectedVersion'],true),
+  tool('get_daily_note','Read the existing daily note for a local date (YYYY-MM-DD). Defaults to today.',{date:str}),
   tool('get_outline','Read note heading ranges and current version.',{id:str},['id']),
   tool('get_section','Read one section by heading or one-based heading line.',selector,['id']),
   tool('update_section','Replace section contents including nested sections, keeping the heading. Supply the version from get_section.',{...selector,content:str,expectedVersion:expected},['id','content','expectedVersion'],true),
@@ -171,6 +174,12 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       )
         throw Error('Invalid ' + k);
     }
+    if(name==='list_tasks')return library.command('task.list',{limit:100,...params});
+    if(name==='toggle_task'){
+      const n=library.command('task.toggle',params);
+      onActivity(name,n.id,client);return summarizeNote(n);
+    }
+    if(name==='get_daily_note')return library.command('daily.get',params)||{found:false};
     if(['get_outline','get_section','update_section'].includes(name)){
       const md=require('../../shared/markdown-tools.cjs');
       const n=readActiveNote(library,params.id);

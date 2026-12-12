@@ -342,6 +342,11 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.ok(rwTools.includes('patch_note'));
   assert.ok(rwTools.includes('trash_note'));
 
+  const day=library.command('daily.open',{date:'2026-12-11'});
+  library.command('note.update',{id:day.id,body:'- [ ] Test'});
+  const [todo]=JSON.parse((await callTool('list_tasks')).raw);
+  assert.ok(!(await callTool('toggle_task',{id:todo.id,line:todo.line,expectedVersion:todo.version})).isError);
+  assert.match(JSON.parse((await callTool('get_daily_note',{date:'2026-12-11'})).raw).body,/\[x\]/);
   const sectionNote=library.command('note.create',{body:'# A\nold\n## A1\nkeep?\n# B\nsafe'});
   const sectionArgs={id:sectionNote.id,heading:'A'};
   const part=JSON.parse((await callTool('get_section',sectionArgs)).raw);
@@ -524,7 +529,7 @@ test('MCP token persists in a 0600 local file without touching macOS safeStorage
   assert.equal(c3.token, c2.token);
   const probe = await s2.call('mcp:test');
   assert.equal(probe.ok, true);
-  assert.equal(probe.toolCount, 10);
+  assert.equal(probe.toolCount, 12);
   assert.ok(probe.tools.includes('list_notes'));
   assert.ok(probe.resourceCount >= 2);
   // Self-test must clean up its temporary MCP session
