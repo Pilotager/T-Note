@@ -522,6 +522,7 @@ export function EditorDialogs({
           style={{ top: tableTool.top, left: tableTool.left }}
           onMouseDown={(e) => e.preventDefault()}
         >
+          <Button label={tr('Edit Table')} onClick={()=>onTableAction('grid')}>▦</Button>
           <Button label={tr('Add row')} onClick={() => onTableAction?.('row-add')}>
             <Rows2 />
             <Plus className="ed-sub-icon" />

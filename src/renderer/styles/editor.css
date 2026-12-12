@@ -2261,3 +2261,9 @@ a.ed-fence-filename {
 .fold-editor[data-code-wrap] .ed-fence :is(pre,code){white-space:pre-wrap;overflow-wrap:anywhere}
 .fold-editor .cm-foldGutter{color:var(--ed-dim)}
 .fold-editor .cm-foldPlaceholder{background:var(--ed-surface);color:var(--ed-heading);border:0}
+
+.grid-table {border-collapse:collapse}
+.grid-table th{color:var(--muted);padding:6px;position:relative;cursor:grab}
+.grid-table th i{position:absolute;right:0;top:0;width:8px;height:100%;border-right:1px solid var(--muted);cursor:col-resize}
+.grid-table input{min-width:64px}
+.grid-table tbody tr:first-child input{font-weight:650}

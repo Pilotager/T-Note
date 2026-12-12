@@ -48,6 +48,7 @@ import {
 } from './scroll-sync';
 import { scrollVimPreview } from '../../lib/vim-mappings';
 
+const TableEditor=React.lazy(()=>import('./TableEditor'));
 let cachedVimMod = null;
 let vimModPromise = null;
 function loadVimMode() {
@@ -126,6 +127,7 @@ const Editor = React.memo(function Editor({
   const [selectionTools, setSelectionTools] = useState(null);
   const [linkTool, setLinkTool] = useState(null);
   const [imageTool, setImageTool] = useState(null);
+  const [tableDialog,editTable]=useState(null);
   const [tableTool, setTableTool] = useState(null);
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
@@ -813,6 +815,13 @@ const Editor = React.memo(function Editor({
       case 'extract-selection':
         extractSelectionToNote();
         break;
+      case 'pasteTable':
+        import('./delimited').then(async({delimitedTable})=>{
+          const text=delimitedTable(await fold.system('readClipboardText'));
+          if(sessionKey!==(api.current.note?.sessionKey||api.current.note?.id))return;
+          if(text)writeSelection(text);else toast(tr('No CSV or TSV table on the clipboard'));
+        }).catch(e=>toast(e.message));
+        break;
       case 'paste-plain':
         pastePlainText();
         break;
@@ -1301,6 +1310,7 @@ const Editor = React.memo(function Editor({
     setSelectionTools(null);
     setLinkTool(null);
     setImageTool(null);
+    editTable(null);
     setTableTool(null);
     setMessage('');
     if (!note || !bodyLoaded || !host.current) return;
@@ -1921,6 +1931,13 @@ const Editor = React.memo(function Editor({
         }}
       />
       {prefs.floatingViewControls && <FloatingViewActions pane={pane} mode={mode} onMode={onMode} />}
+      {tableDialog&&<React.Suspense fallback={null}><TableEditor table={tableDialog} close={()=>editTable(null)} apply={text=>{
+        const v=viewRef.current;
+        if(v&&v.state.doc===tableDialog.doc){
+          v.dispatch({changes:{from:tableDialog.doc.line(tableDialog.first).from,to:tableDialog.doc.line(tableDialog.last).to,insert:text}});
+        }else toast(tr('Document changed'));
+        editTable(null);
+      }}/></React.Suspense>}
       <EditorDialogs
         selectionTools={selectionTools}
         linkTool={linkTool}
@@ -1935,7 +1952,10 @@ const Editor = React.memo(function Editor({
         onExtractSelection={extractSelectionToNote}
         onFollowLink={(url) => followLink(url)}
         onResizeImage={resizeCursorImage}
-        onTableAction={(action) => changeTable(viewRef.current, action)}
+        onTableAction={action=>{
+          if(action!=='grid')return changeTable(viewRef.current,action);
+          const v=viewRef.current,t=tableAt(v);if(t)editTable({...t,doc:v.state.doc})
+        }}
         media={media}
         setMedia={setMedia}
         ai={ai}

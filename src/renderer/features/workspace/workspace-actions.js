@@ -67,6 +67,7 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'pasteTable': return dispatchEditorEvent('pasteTable');
     case 'codeLanguage': return form('Change Code Language',[{key:'lang',label:'Language',required:true}],v=>dispatchEditorEvent('codeLanguage',v));
     case 'codeNumbers': return prefs({hideCodeNumbers:!db.prefs.hideCodeNumbers});
     case 'wrapCode': return prefs({wrapCode:!db.prefs.wrapCode});

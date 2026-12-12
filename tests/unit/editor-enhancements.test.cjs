@@ -173,3 +173,9 @@ test('inspector helpers compute CJK-aware stats, outgoing links, backlink contex
   assert.equal(activeHeadingLine(headings, 18), 12);
   assert.equal(activeHeadingLine(headings, 45), 30);
 });
+
+test('table paste respects CSV quotes, pipes and CRLF',async()=>{
+ const {delimitedTable}=await import('../../src/renderer/features/editor/delimited.js');
+ assert.equal(delimitedTable('A,B\r\n"x,y","a|b"'),'| A | B |\n| --- | --- |\n| x,y | a\\|b |');
+ assert.equal(delimitedTable('one,two\nbad'),null);
+});
