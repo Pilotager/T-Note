@@ -115,7 +115,7 @@ export function BackupTab({ settings, busy, run, service, write, setSettings, on
   const [attachments, setAttachments] = useState(null);
   const loadAttachments = useCallback(async () => {
     try {
-      const res = await fold.command('attachment.list');
+      const res = await fold.command('attachment.list',{captureDraft:localStorage.getItem('t-note-capture-v1')});
       setAttachments(res);
     } catch {
       setAttachments(null);
@@ -190,7 +190,7 @@ export function BackupTab({ settings, busy, run, service, write, setSettings, on
             onClick={() =>
               run(
                 async () => {
-                  const res = await fold.command('attachment.pruneOrphans');
+                  const res = await fold.command('attachment.pruneOrphans',{captureDraft:localStorage.getItem('t-note-capture-v1')});
                   await loadAttachments();
                   return res;
                 },

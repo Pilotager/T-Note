@@ -1094,14 +1094,14 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       case 'attachment.add':
         return addAttachment(p);
       case 'attachment.list':
-        return listAttachments();
+        return listAttachments(p);
       case 'attachment.pruneOrphans':
         return pruneOrphanAttachments(p);
       default:
         throw new Error('Unknown library action: ' + name);
     }
   }
-  function collectAttachmentRefs() {
+  function collectAttachmentRefs(extra="") {
     const assetRe = /[a-z][a-z0-9-]*-asset:\/\/file\/([A-Za-z0-9_-]+)/gi;
     const refs = new Map();
     const ensure = (id) => {
@@ -1120,10 +1120,13 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       if (!row.snapshot) continue;
       for (const m of row.snapshot.matchAll(assetRe)) ensure(m[1]).inRevisions = true;
     }
+    const protect=value=>{for(const m of String(value||'').matchAll(assetRe))ensure(m[1]).inRevisions=true};
+    protect(extra);
+    for(const row of sql("SELECT beforeNote AS body FROM agent_changes UNION ALL SELECT patch AS body FROM recovery UNION ALL SELECT value AS body FROM prefs WHERE key IN ('templates','dailyTemplate')").iterate())protect(row.body);
     return refs;
   }
-  function listAttachments() {
-    const refs = collectAttachmentRefs();
+  function listAttachments(opts={}) {
+    const refs = collectAttachmentRefs(opts.captureDraft);
     const rows = sql('SELECT id, name, mime, length(bytes) AS size FROM attachments ORDER BY size DESC, id ASC').all();
     let totalBytes = 0;
     let orphanCount = 0;
@@ -1159,7 +1162,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     };
   }
   function pruneOrphanAttachments(opts = {}) {
-    const summary = listAttachments();
+    const summary = listAttachments(opts);
     const orphans = summary.items.filter((a) => a.orphan);
     if (!orphans.length) return { deletedCount: 0, freedBytes: 0 };
     let freedBytes = 0;

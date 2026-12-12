@@ -475,3 +475,11 @@ test('recovery applies ordered document deltas and drops them after a snapshot',
  lib.stageDraft('a',id,{body:'final'});
  assert.equal(lib.command('note.get',{id:lib.recoverDrafts()[0]}).body,'final');
 });
+
+test('attachment pruning respects quick drafts and reusable templates', t=>{
+ const {lib}=fixture(t);
+ const a=lib.command('attachment.add',{name:'a.jpg',mime:'image/jpeg',data:Buffer.from('a')});
+ assert.equal(lib.command('attachment.pruneOrphans',{captureDraft:a.url}).deletedCount,0);
+ lib.command('prefs.set',{key:'templates',value:[{body:a.url}]});
+ assert.equal(lib.command('attachment.list').orphanCount,0);
+});
