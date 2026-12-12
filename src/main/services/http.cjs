@@ -25,6 +25,10 @@ const linespec = {type:'integer',minimum:1,maximum:100000000};
 const expected = {type:'integer',minimum:1};
 const selector = {id:str,heading:str,line:linespec};
 const apiTools = [
+  tool('get_related_notes','Find incoming and outgoing note links with direction.',{id:str},['id']),
+  tool('get_note_diff','Compare a revision with the current note.',{id:str,revisionId:str},['id','revisionId']),
+  tool('search_by_date','Find notes between inclusive epoch-millisecond timestamps.',{from:{type:'number'},to:{type:'number'},field:{enum:['updatedAt','createdAt']},limit:{type:'integer',minimum:1,maximum:500}}),
+  tool('batch_update_notes','Apply the same metadata to up to 100 active notes atomically.',{ids:tags,status:statusEnum,pinned:bool,bookId:str,addTagIds:tags,removeTagIds:tags},['ids'],true),
   tool('list_tasks','List Markdown checkboxes across active notes. Optionally filter by book, checked or YYYY-MM-DD due date.',{bookId:str,checked:bool,due:str,limit:{type:'integer',minimum:1,maximum:500}}),
   tool('toggle_task','Update one task using the line and version from list_tasks.',{id:str,line:linespec,expectedVersion:expected,hash:str,checked:bool},['id','line','expectedVersion'],true),
   tool('get_daily_note','Read the existing daily note for a local date (YYYY-MM-DD). Defaults to today.',{date:str}),
@@ -173,6 +177,27 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         (spec.type === 'array' && (!Array.isArray(v) || v.some((x) => typeof x !== 'string')))
       )
         throw Error('Invalid ' + k);
+    }
+    if(name==='search_by_date'){
+      const field=params.field||'updatedAt';
+      return library.loadCatalog().notes.filter(n=>!n.trashed && n[field]>=(params.from??0) && n[field]<=(params.to??Infinity))
+        .sort((a,b)=>b[field]-a[field]).slice(0,params.limit||50);
+    }
+    if(name==='get_note_diff'){
+      const n=readActiveNote(library,params.id);
+      const previous=library.command('revision.get',params);
+      return {title:[previous.title,n.title],version:n.version,changes:require('diff').diffLines(previous.body,n.body,{timeout:500})||null};
+    }
+    if(name==='get_related_notes'){
+      readActiveNote(library,params.id);
+      return library.command('note.related',params);
+    }
+    if(name==='batch_update_notes'){
+      if(!params.ids.length || params.ids.length>100)throw Error('Select 1 to 100 notes.');
+      for(const id of params.ids)readActiveNote(library,id);
+      const out=library.command('note.bulk',params);
+      for(const n of out)onActivity(name,n.id,client);
+      return out.map(n=>({id:n.id,version:n.version}));
     }
     if(name==='list_tasks')return library.command('task.list',{limit:100,...params});
     if(name==='toggle_task'){

@@ -811,6 +811,13 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return notesByIds(p.ids);
       case 'note.list':
         return listNotes(p);
+      case 'note.related':
+        return sql("SELECT n.id,n.title,n.excerpt,CASE WHEN l.targetId=? THEN 'incoming' ELSE 'outgoing' END AS direction FROM note_links l JOIN notes n ON n.id=CASE WHEN l.targetId=? THEN l.sourceId ELSE l.targetId END WHERE n.trashed=0 AND (l.targetId=? OR l.sourceId=?)").all(p.id,p.id,p.id,p.id);
+      case 'revision.get': {
+        const row=sql('SELECT snapshot FROM revisions WHERE noteId=? AND id=?').get(p.id,p.revisionId);
+        if(!row)throw Error('Revision not found.');
+        return translateNoteLinks(JSON.parse(row.snapshot),profileScheme);
+      }
       case 'note.backlinks':
         return backlinksFor(p.id);
       case 'note.search':
@@ -1120,6 +1127,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   const READ_ONLY_COMMANDS = new Set([
     'daily.get',
     'task.list',
+    'note.related', 'revision.get',
     'note.get',
     'note.getMany',
     'note.list',
