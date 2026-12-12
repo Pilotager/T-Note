@@ -35,17 +35,14 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       const previous = savedVersions.get(key);
       // More than one save acknowledgment may still be in flight to a busy renderer.
       // Only advance a stale base through this window's uninterrupted run of saves.
-      const ownBase =
-        previous &&
-        (previous.versions.has(draft.version) ||
-          (draft.version >= previous.from && draft.version <= previous.to));
+      const ownBase = previous?.versions.has(draft.version);
       const version = ownBase ? previous.to : draft.version;
-      const result = lib.command('note.update', { id: draft.id, ...draft.patch, expectedUpdatedAt: version });
+      const result = lib.command('note.update', { id: draft.id, ...draft.patch, expectedVersion: version });
       const versions = ownBase ? new Set(previous.versions) : new Set([draft.version]);
-      versions.add(result.updatedAt);
+      versions.add(result.version);
       recordSavedVersion(savedVersions, key, {
-        from: ownBase ? Math.min(previous.from, result.updatedAt) : Math.min(draft.version, result.updatedAt),
-        to: result.updatedAt,
+        from: ownBase ? Math.min(previous.from, result.version) : Math.min(draft.version, result.version),
+        to: result.version,
         versions,
       });
       if (!draft.sender.isDestroyed())
@@ -96,7 +93,7 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       }
       const current = lib.command('note.get', { id: draft.id });
       const revisions = lib.command('revision.list', { id: draft.id });
-      const ancestor = revisions.find((r) => r.snapshot?.updatedAt === draft.version)?.snapshot;
+      const ancestor = revisions.find((r) => r.snapshot?.version === draft.version)?.snapshot;
       if (ancestor && current) {
         const merged = mergeNoteThreeWay({
           base: ancestor,
@@ -114,12 +111,12 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
               pinned: merged.note.pinned,
               trashed: merged.note.trashed,
               tagIds: merged.note.tagIds,
-              expectedUpdatedAt: current.updatedAt,
+              expectedVersion: current.version,
             });
             recordSavedVersion(savedVersions, key, {
-              from: Math.min(draft.version, saved.updatedAt),
-              to: saved.updatedAt,
-              versions: new Set([draft.version, saved.updatedAt]),
+              from: Math.min(draft.version, saved.version),
+              to: saved.version,
+              versions: new Set([draft.version, saved.version]),
             });
             if (!draft.sender.isDestroyed())
               draft.sender.send(CHANNELS.saved, { id: draft.id, token: draft.token, note: saved });

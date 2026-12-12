@@ -54,7 +54,7 @@ const apiTools = [
   tool(
     'update_note',
     'Update specified fields on a note.',
-    { id: str, ...baseFields, expectedUpdatedAt: { type: 'number' } },
+    { id: str, ...baseFields, expectedVersion: { type: 'integer', minimum: 1 }, expectedUpdatedAt: { type: 'number' } },
     ['id'],
     true,
   ),
@@ -68,7 +68,7 @@ const apiTools = [
       replaceAll: bool,
       append: str,
       prepend: str,
-      expectedUpdatedAt: { type: 'number' },
+      expectedVersion: { type: 'integer', minimum: 1 }, expectedUpdatedAt: { type: 'number' },
     },
     ['id'],
     true,
@@ -130,6 +130,7 @@ function applyPatch(library, params) {
   return library.command('note.update', {
     id: existing.id,
     body: nextBody,
+    expectedVersion: params.expectedVersion,
     ...(params.expectedUpdatedAt !== undefined ? { expectedUpdatedAt: params.expectedUpdatedAt } : {}),
   });
 }

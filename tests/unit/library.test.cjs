@@ -199,7 +199,7 @@ test('draft store recovers edits to deleted notes and clears unrecoverable failu
   drafts.enqueue(sender, {
     id: note.id,
     patch: { title: 'Drafted', body: 'unsaved work' },
-    version: note.updatedAt,
+    version: note.version,
     token: 1,
   });
   lib.command('note.trash', { id: note.id, trashed: true });
@@ -217,7 +217,7 @@ test('draft store recovers edits to deleted notes and clears unrecoverable failu
   drafts.enqueue(sender, {
     id: note2.id,
     patch: { status: 'invalid-status-value' },
-    version: note2.updatedAt,
+    version: note2.version,
     token: 2,
   });
   assert.doesNotThrow(() => drafts.flush());
@@ -227,7 +227,7 @@ test('draft store recovers edits to deleted notes and clears unrecoverable failu
   drafts.enqueue(sender, {
     id: note2.id,
     patch: { body: 'later' },
-    version: note2.updatedAt,
+    version: note2.version,
     token: 3,
   });
   assert.equal(drafts.hasPending(note2.id), true);
@@ -346,4 +346,13 @@ test('search limits apply after scope and field predicates, including short toke
  assert.deepEqual(lib.command('note.search',{query:'unique 接口'}).map(h=>h.id),[b.id]);
  assert.equal(lib.command('note.search',{query:'%'}).length,0);
  assert.equal(lib.command('note.search',{query:'unique',limit:300,offset:300}).length,3);
+});
+
+test('editing display dates cannot bypass generation checks', t=>{
+ const {lib}=fixture(t);
+ const a=lib.command('note.create',{body:'a'});
+ const b=lib.command('note.update',{id:a.id,body:'b',updatedAt:a.updatedAt});
+ assert.ok(b.version>a.version);
+ assert.throws(()=>lib.command('note.update',{id:a.id,expectedVersion:a.version,body:'stale'}),/modified/);
+ assert.equal(lib.loadCatalog().notes[0].version,b.version);
 });

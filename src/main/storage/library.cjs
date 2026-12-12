@@ -80,6 +80,20 @@ function openLibrary(directory, profileName = 'T-Note') {
   if (!noteCols.has('taskCount')) db.exec('ALTER TABLE notes ADD COLUMN taskCount INTEGER');
   if (!noteCols.has('checkedTaskCount')) db.exec('ALTER TABLE notes ADD COLUMN checkedTaskCount INTEGER');
 
+  if (!noteCols.has('version')) db.exec('ALTER TABLE notes ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
+  // The local generation is independent of user-editable dates and sync wire data.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS generations(singleton INTEGER PRIMARY KEY, seq INTEGER NOT NULL);
+    INSERT OR IGNORE INTO generations VALUES(1,1);
+    CREATE TRIGGER IF NOT EXISTS note_insert_seq AFTER INSERT ON notes BEGIN
+      UPDATE generations SET seq=seq+1 WHERE singleton=1;
+      UPDATE notes SET version=(SELECT seq FROM generations WHERE singleton=1) WHERE rowid=new.rowid;
+    END;
+    CREATE TRIGGER IF NOT EXISTS note_update_seq AFTER UPDATE OF title,body,createdAt,updatedAt,bookId,pinned,status,trashed ON notes BEGIN
+      UPDATE generations SET seq=seq+1 WHERE singleton=1;
+      UPDATE notes SET version=(SELECT seq FROM generations WHERE singleton=1) WHERE rowid=new.rowid;
+    END;
+  `);
   let hasFts = false;
   try {
     db.exec(`
@@ -303,6 +317,7 @@ function openLibrary(directory, profileName = 'T-Note') {
     return translateNoteLinks(
       {
         id: row.id,
+        version: row.version,
         title: row.title,
         body: row.body,
         bookId: row.bookId,
@@ -404,6 +419,8 @@ function openLibrary(directory, profileName = 'T-Note') {
   }
   function updateNote(p) {
     const previous = note(p.id);
+    if (p.expectedVersion != null && previous.version !== p.expectedVersion)
+      throw new Error('This note was modified in another window. Reload it before saving.');
     if (p.expectedUpdatedAt != null && previous.updatedAt !== p.expectedUpdatedAt)
       throw new Error('This note was modified in another window. Reload it before saving.');
     const next = { ...previous };
@@ -717,12 +734,13 @@ function openLibrary(directory, profileName = 'T-Note') {
       else grouped.set(noteId, [tagId]);
     }
     const notes = sql(
-      'SELECT id, title, excerpt, taskCount, checkedTaskCount, bookId, status, pinned, trashed, createdAt, updatedAt FROM notes ORDER BY updatedAt DESC, rowid DESC',
+      'SELECT id, version, title, excerpt, taskCount, checkedTaskCount, bookId, status, pinned, trashed, createdAt, updatedAt FROM notes ORDER BY updatedAt DESC, rowid DESC',
     )
       .all()
       .map((n) => ({
         id: n.id,
         title: n.title,
+        version: n.version,
         excerpt: n.excerpt || '',
         numOfTasks: n.taskCount || 0,
         numOfCheckedTasks: n.checkedTaskCount || 0,
@@ -843,7 +861,10 @@ function openLibrary(directory, profileName = 'T-Note') {
         byId('tags', p.id);
         const affected = sql('SELECT noteId FROM note_tags WHERE tagId=?').all(p.id).map((r) => r.noteId);
         sql('DELETE FROM tags WHERE id=?').run(p.id);
-        for (const noteId of affected) syncNoteIndexes(note(noteId));
+        for (const noteId of affected) {
+          sql('UPDATE notes SET status=status WHERE id=?').run(noteId);
+          syncNoteIndexes(note(noteId));
+        }
         return p.id;
       }
       case 'prefs.get':
@@ -966,6 +987,7 @@ function openLibrary(directory, profileName = 'T-Note') {
   }
   function dumpLight() {
     const data = load();
+    for (const n of data.notes) delete n.version;
     return {
       format: backupFormat,
       version: 1,

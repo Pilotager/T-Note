@@ -228,7 +228,7 @@ export default function WorkspaceApp() {
   function cacheNoteBody(n) {
     if (n?.id && typeof n.body === 'string') {
       bodyCache.current.delete(n.id);
-      bodyCache.current.set(n.id, { updatedAt: n.updatedAt, body: n.body });
+      bodyCache.current.set(n.id, { version: n.version, body: n.body });
       while (bodyCache.current.size > 80) {
         bodyCache.current.delete(bodyCache.current.keys().next().value);
       }
@@ -254,7 +254,7 @@ export default function WorkspaceApp() {
     if (targetId) {
       const targetMeta = state.notes.find((n) => n.id === targetId);
       const cached = bodyCache.current.get(targetId);
-      if (!cached || cached.updatedAt !== targetMeta?.updatedAt) {
+      if (!cached || cached.version !== targetMeta?.version) {
         try {
           activeFull = await fold.command('note.get', { id: targetId });
           cacheNoteBody(activeFull);
@@ -268,7 +268,7 @@ export default function WorkspaceApp() {
       const bodyPatch =
         activeFull?.id === n.id
           ? { body: activeFull.body }
-          : cached && cached.updatedAt === n.updatedAt
+          : cached && cached.version === n.version
             ? { body: cached.body }
             : {};
       return { ...n, ...bodyPatch, ...pendingPatch };
@@ -382,7 +382,7 @@ export default function WorkspaceApp() {
       fold.onSaved((data) => {
         const p = pending.current.get(data.id);
         if (p && p.token <= data.token) pending.current.delete(data.id);
-        else if (p && data.note) p.version = data.note.updatedAt;
+        else if (p && data.note) p.version = data.note.version;
         if (data.note) {
           cacheNoteBody(data.note);
           if (!pending.current.has(data.id)) {
@@ -561,7 +561,7 @@ export default function WorkspaceApp() {
     return () => {
       cancelled = true;
     };
-  }, [id, draft, persistedNote?.body, persistedNote?.updatedAt]);
+  }, [id, draft, persistedNote?.body, persistedNote?.version]);
 
   async function command(name, payload) {
     const result = await fold.command(name, payload);
@@ -766,7 +766,7 @@ export default function WorkspaceApp() {
     if (!targetNote || targetNote.trashed) return;
     const old = pending.current.get(targetId);
     const token = ++seq.current;
-    const version = old?.version ?? targetNote.updatedAt;
+    const version = old?.version ?? targetNote.version;
     pending.current.set(targetId, { patch: { ...old?.patch, ...patch }, token, version });
     fold.edit(targetId, patch, version, token);
     const bodyOnly = Object.keys(patch).length === 1 && Object.hasOwn(patch, 'body');
