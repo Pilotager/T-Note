@@ -5,6 +5,7 @@ import { useReducedWorkspaceMotion } from '../../components/MotionSurfaces';
 export const initDB = { notes: [], books: [], tags: [], prefs: {} };
 
 export const commandCatalog = [
+  ['livePreview', 'Live Preview'],
   ['captureClipboard', 'Toggle Auto-Paste in Quick Capture'],
   ['clearSearchHistory', 'Clear Search History'],
   ['recent', 'Recent Notes'],

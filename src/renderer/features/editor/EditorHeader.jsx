@@ -14,6 +14,7 @@ import {
   Maximize2,
   Minimize2,
   PanelRight,
+  TextCursorInput,
   Pencil,
   Pin,
 } from 'lucide-react';
@@ -147,7 +148,7 @@ export function EditorHeader({
   canBack = true,
   canForward = true,
   inspectorOpen = false,
-  onToggleInspector,
+  onToggleInspector,onToggleLive,prefs={},
 }) {
   const [composingTitle, setComposingTitle] = useState(null);
   const titleComposingRef = useRef(false);
@@ -193,6 +194,7 @@ export function EditorHeader({
           ))}
         </div>
         <div className="ed-top-end">
+          <Button label={tr('Live Preview')} active={!!prefs.livePreview} aria-pressed={!!prefs.livePreview} onClick={()=>{if(mode==='preview')onMode('edit');onToggleLive()}}><TextCursorInput/></Button>
           <button
             type="button"
             className="ed-button ed-menu-trigger"

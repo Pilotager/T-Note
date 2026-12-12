@@ -1422,6 +1422,7 @@ const Editor = React.memo(function Editor({
     sessionKey,
     dark,
     vimMod,
+    prefs.livePreview,
     prefs.wrapLines,
     prefs.unwrapAtCursor,
     prefs.showLineNumbers,
@@ -1686,6 +1687,7 @@ const Editor = React.memo(function Editor({
   const attrs = {
     'data-editor-theme': themeName,
     'data-mode': mode,
+    'data-live':prefs.livePreview||undefined,
     'data-readable': prefs.readableLineLength === true ? 'true' : undefined,
     style: {
       '--ed-font-size': fontSize(prefs.editorFontSize, 13),
@@ -1730,6 +1732,7 @@ const Editor = React.memo(function Editor({
       onContextMenu={showContext}
     >
       <EditorHeader
+        prefs={prefs}
         note={note}
         books={books}
         book={book}
@@ -1758,6 +1761,7 @@ const Editor = React.memo(function Editor({
         canForward={canForward}
         inspectorOpen={inspectorOpen}
         onToggleInspector={toggleInspector}
+        onToggleLive={()=>onPrefs({livePreview:!prefs.livePreview})}
       />
       <EditorMenus
         note={note}

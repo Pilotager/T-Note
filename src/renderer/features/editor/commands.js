@@ -1,3 +1,4 @@
+import {liveMode} from './live-mode';
 import { fold } from '../../lib/bridge';
 import { tr, getLocale } from '../../lib/locale';
 import { parseNote } from '../../lib/markdown';
@@ -346,6 +347,7 @@ export function displayExtensions(prefs = {}, api, vimMod = null) {
     prefs.showInvisibleChars === true ? highlightWhitespace() : [],
     prefs.highlightTrailingWhitespace === true ? highlightTrailingWhitespace() : [],
     activeVim ? activeVim.vimExtensions() : [],
+    prefs.livePreview?liveMode:[],
     prefs.wrapLines !== false ? EditorView.lineWrapping : [],
     prefs.wrapLines !== false && prefs.unwrapAtCursor === true ? unwrapAtCursorPlugin : [],
     prefs.showLineNumbers === true

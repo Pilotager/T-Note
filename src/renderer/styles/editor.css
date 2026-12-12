@@ -2250,3 +2250,8 @@ a.ed-fence-filename {
 
 .preview-chunk{content-visibility:auto;contain-intrinsic-block-size:auto 1500px}
 .ed-preview-body[aria-busy=true] .preview-task{pointer-events:none}
+
+.live-quote{border-left:3px solid var(--ed-heading);background:var(--ed-surface);font-style:italic}
+.live-image-source{font-size:0;opacity:0}
+.fold-editor[data-live] .cm-line:not(.cm-activeLine) .tok-strong{font-weight:700}
+@container editor (width < 500px){.ed-top-end .ed-button:first-child{display:none}}
