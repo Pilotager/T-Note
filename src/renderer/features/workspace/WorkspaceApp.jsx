@@ -1542,6 +1542,7 @@ export default function WorkspaceApp() {
                         ['erase', 'Delete Permanently…'],
                       ]
                     : [
+                        ['referencePack','Prepare AI References'],
                         ['move', 'Move to Notebook…'],
                         ['setTags', 'Add Tags…'],
                         ['setStatus', 'Set Status…'],

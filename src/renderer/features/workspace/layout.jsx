@@ -5,6 +5,7 @@ import { useReducedWorkspaceMotion } from '../../components/MotionSurfaces';
 export const initDB = { notes: [], books: [], tags: [], prefs: {} };
 
 export const commandCatalog = [
+  ['referencePack', 'Prepare AI References'],
   ['toolbar', 'Customize Formatting Toolbar'],
   ['writing', 'Writing Preferences'],
   ['pasteTable', 'Paste CSV or TSV as Table'],

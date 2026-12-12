@@ -68,6 +68,27 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'referencePack': {
+  if(!ids.length)return;
+  const docs=(await fold.command('note.getMany',{ids})).filter(n=>!n.trashed);
+  if(!docs.length)return;
+  const include=(kind,attachments)=>docs.map(n=>{
+    const heading=noteMarkdownLink(n)+' · v'+n.version;
+    const body=kind==='title'?'':kind==='outline'?n.body.split(/\r?\n/).filter(l=>/^#{1,6}\s/.test(l)).join('\n'):kind==='excerpt'?n.body.slice(0,500):n.body;
+    const assets=attachments?[...new Set([...n.body.matchAll(/t-note-asset:\/\/file\/([A-Za-z0-9_-]+)/g)].map(m=>m[1]))].map(id=>'get_attachment · '+id).join('\n'):'';
+    return [heading,body,assets].filter(Boolean).join('\n\n');
+  }).join('\n\n---\n\n');
+  return form('Prepare AI References',[
+    {key:'kind',label:'Content',value:'full',options:['full','excerpt','outline','title'].map(value=>{
+       const text=include(value,false),han=(text.match(/\p{Script=Han}/gu)||[]).length;
+       const estimate=Math.ceil(han+(text.length-han)/4);
+       return {value,label:tr({full:'Full note',excerpt:'First 500 characters',outline:'Outline',title:'Title'}[value])+' · ≈ '+estimate+' tokens'};
+     })},
+    {key:'files',type:'checkbox',label:'Include image and attachment IDs for MCP'}
+  ],async v=>{
+    await fold.copyText(include(v.kind,!!v.files));notify('AI reference copied');
+  },'Copy',tr('{n} notes selected',{n:docs.length}));
+}
     case 'toolbar': return form('Customize Formatting Toolbar',formatting.map(([key,label])=>({key,label,type:'checkbox',value:!db.prefs.hiddenTools?.includes(key)})),v=>prefs({hiddenTools:Object.keys(v).filter(key=>!v[key])}));
     case 'writing': return form('Writing Preferences',[
  ...['typewriter','paragraphFocus','smoothCursor','chapterBar'].map((key,i)=>({key,label:['Typewriter mode','Focus current paragraph','Smooth caret','Chapter and progress'][i],type:'checkbox',value:!!db.prefs[key]})),
