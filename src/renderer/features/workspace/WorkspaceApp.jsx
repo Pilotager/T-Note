@@ -805,6 +805,7 @@ export default function WorkspaceApp() {
   }
 
   function select(target, e = {}) {
+    if (!e.metaKey && !e.shiftKey) setDrawer(false);
     if (target === '__draft__') {
       dispatchEditorEvent('focus-title');
       return;
@@ -832,6 +833,7 @@ export default function WorkspaceApp() {
   }
 
   function reveal(target, anchor, remember = true) {
+    setDrawer(false);
     if (activeIdRef.current && activeIdRef.current !== target) discardEmptyNote(activeIdRef.current);
     discardDraft();
     const n = current.current.db.notes.find((entry) => entry.id === target);
@@ -863,6 +865,7 @@ export default function WorkspaceApp() {
   }
 
   function search(all) {
+    setDrawer(true);
     discardDraft();
     setFocus(false);
     setGlobal(all);
@@ -1022,6 +1025,8 @@ export default function WorkspaceApp() {
   const keyRows = useMemo(() => bindingCatalog(db.prefs), [shortcutSignature]);
 
   function act(name, p = {}) {
+    if (name==='sidebar' && narrow && !focus) return setRailOverride(!showRail);
+    if (name==='newNote') setDrawer(false);
     return runWorkspaceAction(name, p, {
       db,
       note,
@@ -1110,8 +1115,20 @@ export default function WorkspaceApp() {
 
   useEffect(() => installKeyRouter(() => shortcutState.current), []);
 
-  const showRail = sidebar && !focus;
-  const showList = !focus;
+  const [compact,setCompact]=useState(()=>window.innerWidth<800);
+  const [drawer,setDrawer]=useState(false);
+  const [railOverride,setRailOverride]=useState(null);
+  const [narrow,setNarrow]=useState(()=>window.innerWidth<1100);
+  useEffect(()=>{
+    function size(){
+      setCompact(innerWidth<800);
+      setNarrow(innerWidth<1100);
+    }
+    window.addEventListener('resize',size);
+    return ()=>window.removeEventListener('resize',size);
+  },[]);
+  const showRail = !focus && (narrow ? railOverride ?? false : sidebar);
+  const showList = !focus && (!compact || drawer);
   const listRows = useMemo(() => {
     const decorated = rows.map((n) =>
       sessionKeys.current.has(n.id) ? { ...n, sessionKey: sessionKeys.current.get(n.id) } : n,
@@ -1215,12 +1232,16 @@ export default function WorkspaceApp() {
   return (
     <div
       ref={desktopRef}
-      className={'desktop theme-' + actualTheme + (focus ? ' focus-mode' : '')}
+      className={'desktop theme-' + actualTheme + (compact?' compact':'') + (focus ? ' focus-mode' : '')}
       style={{ '--rail-width': sizes[0] + 'px', '--list-width': sizes[1] + 'px' }}
       onMouseDown={() => {
         if (menu) setMenu(null);
       }}
     >
+      {compact && !focus && <>
+        <button className="drawer-toggle" aria-expanded={drawer} aria-label={tr('Note list')} onClick={()=>setDrawer(!drawer)}>☰</button>
+        {drawer && <button className="drawer-shade" aria-label={tr('Close')} onClick={()=>setDrawer(false)}/>}
+      </>}
       {plugins
         .filter((p) => p.enabled && p.css)
         .map((p) => (
@@ -1228,7 +1249,7 @@ export default function WorkspaceApp() {
         ))}
       <MotionConfig transition={reduceMotion ? { duration: 0 } : workspaceSpring}>
         <AnimatePresence initial={false}>
-          {showRail && (
+          {showRail && showList && (
             <PaneSlot key="sidebar" width={sizes[0] + 1}>
               <Rail
                 db={db}

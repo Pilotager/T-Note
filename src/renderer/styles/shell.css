@@ -1458,3 +1458,24 @@ html:has(.print-note) {
 
 .qc-discard { -webkit-app-region: no-drag; color: var(--muted); font-size: 11px; }
 .qc-discard:hover { color: var(--dropped); }
+
+.editor-shell { container: editor / inline-size; }
+.drawer-toggle { position:absolute; left:78px; top:6px; width:26px; height:26px; z-index:61; -webkit-app-region:no-drag; }
+.drawer-shade { position:absolute; inset:0; z-index:57; background:#0004; }
+.compact .pane-slot { position:absolute; left:0; top:0; z-index:60; background:var(--list); box-shadow:var(--shadow); }
+.compact .pane-slot:has(.rail) + .pane-slot { left:min(26vw, var(--rail-width)); }
+.compact .pane-slot:has(.rail) {background:var(--rail)}
+.compact:has(.pane-slot:not([inert])) .drawer-toggle {display:none}
+.compact:not(.focus-mode) .ed-top, .compact:not(.focus-mode) .editor-tabs {padding-left:110px}
+@container editor (width < 880px) {
+  .ed-body.mode-split .ed-inspector { position:absolute; inset:0 0 0 auto; z-index:12; box-shadow: -6px 0 24px #0002; }
+}
+@container editor (width < 590px) {
+  .ed-body .ed-inspector { position:absolute; inset:0 0 0 auto; z-index:12; box-shadow:-6px 0 24px #0002; }
+  .ed-body .ed-preview {padding-inline:10px}
+  .ed-body .cm-content {padding-inline:8px}
+}
+@media(max-width:1099px) {
+  .desktop:not(.compact) .pane-slot:has(.rail) {position:absolute; z-index:60; background:var(--rail); box-shadow:var(--shadow)}
+  .desktop:not(.compact):has(.rail) .notepane {margin-left:min(26vw,var(--rail-width))}
+}
