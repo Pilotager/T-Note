@@ -675,7 +675,8 @@ export default function WorkspaceApp() {
   }
 
   function discardEmptyNote(targetId) {
-    if (!targetId) return;
+    if (!targetId || !sessionKeys.current.has(targetId)) return;
+    // A blank document that once had body text still owns recoverable history.
     const base = current.current?.db?.notes.find((n) => n.id === targetId);
     const pendingPatch = pending.current.get(targetId)?.patch;
     const candidate = base && pendingPatch ? { ...base, ...pendingPatch } : base;
@@ -687,7 +688,7 @@ export default function WorkspaceApp() {
       return next;
     });
     fold
-      .command('note.discardEmpty', { id: targetId })
+      .command('note.discardEmpty', { id: targetId, draft: true })
       .then((discarded) => {
         if (!discarded) return reload();
         bodyCache.current.delete(targetId);

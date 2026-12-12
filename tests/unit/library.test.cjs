@@ -328,3 +328,11 @@ test('attachment manager reports references accurately and prunes only true orph
   assert.ok(lib.attachment(revOnlyAtt.id));
   assert.equal(lib.attachment(orphanAtt.id), null);
 });
+
+test('clearing a saved note never removes its old body or its revisions', (t) => {
+  const {lib} = fixture(t);
+  const n = lib.command('note.create',{body:'important'});
+  lib.command('note.update',{id:n.id,body:''});
+  assert.equal(lib.command('note.discardEmpty',{id:n.id,draft:true}),false);
+  assert.equal(lib.command('revision.list',{id:n.id})[0].snapshot.body,'important');
+});

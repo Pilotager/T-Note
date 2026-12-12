@@ -783,6 +783,8 @@ function openLibrary(directory, profileName = 'T-Note') {
         const existing = sql('SELECT * FROM notes WHERE id=?').get(p.id);
         if (!existing || existing.trashed || existing.pinned) return false;
         if (String(existing.title || '').trim() || String(existing.body || '').trim()) return false;
+        const history = sql('SELECT snapshot FROM revisions WHERE noteId=?').all(p.id);
+        if (history.length && (!p.draft || history.some((r) => JSON.parse(r.snapshot).body?.trim()))) return false;
         if (sql('SELECT COUNT(*) AS n FROM note_tags WHERE noteId=?').get(p.id).n > 0) return false;
         removeNoteIndexes(p.id);
         sql('DELETE FROM notes WHERE id=?').run(p.id);
