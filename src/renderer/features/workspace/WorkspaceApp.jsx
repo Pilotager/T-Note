@@ -44,7 +44,19 @@ export default function WorkspaceApp() {
   const [selected, setSelected] = useState([]);
   const [sidebar, setSidebar] = useState(initial.sidebar !== false);
   const [focus, setFocus] = useState(false);
-  const [mode, setMode] = useState(initial.mode || 'edit');
+  const [mode,changeMode]=useState(initial.mode || 'edit');
+  const modes=useRef(initial.modes||{});
+  const setMode=useCallback(value=>{
+    const key=activeIdRef.current;
+    changeMode(previous=>{
+      const next=typeof value==='function'?value(previous):value;
+      if(key)modes.current[key]=next;
+      return next;
+    });
+  },[]);
+  React.useLayoutEffect(()=>{
+    if(id&&Object.hasOwn(modes.current,id))changeMode(modes.current[id]);
+  },[id]);
   const [collapsed, setCollapsed] = useState(initial.collapsed || {});
   const [sizes, setSizes] = useState(initial.sizes || [200, 260]);
   const [query, setQuery] = useState('');
@@ -468,7 +480,7 @@ export default function WorkspaceApp() {
       try {
         localStorage.setItem(
           't-note-layout',
-          JSON.stringify({ scope, workspace, id, sidebar, mode, collapsed, sizes, sort, tabs:openTabs }),
+          JSON.stringify({ scope, workspace, id, sidebar, mode, collapsed, sizes, sort, tabs:openTabs,modes:modes.current }),
         );
       } catch {}
   }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort, openTabs]);
@@ -835,6 +847,10 @@ export default function WorkspaceApp() {
   }
 
   function track(target) {
+    try{
+      const recent=JSON.parse(localStorage.getItem('t-note-recent')||'[]');
+      localStorage.setItem('t-note-recent',JSON.stringify([target,...recent.filter(x=>x!==target)].slice(0,50)));
+    }catch{}
     const h = history.current;
     if (!h.ids.length && id) {
       h.ids.push(id);

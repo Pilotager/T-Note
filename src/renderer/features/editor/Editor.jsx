@@ -66,6 +66,19 @@ function loadVimMode() {
 }
 
 const savedEditors = new Map();
+const locationKey='t-note-positions-v1';
+function positions(){
+ try{return JSON.parse(localStorage.getItem(locationKey))||{}}catch{return {}}
+}
+function remember(id,view,preview,mode){
+ if(!id||id==='__draft__')return;
+ try{
+   const entries=positions();
+   delete entries[id];
+   entries[id]={head:view.state.selection.main.head,scroll:view.scrollDOM.scrollTop,preview:preview?.scrollTop||0,mode};
+   localStorage.setItem(locationKey,JSON.stringify(Object.fromEntries(Object.entries(entries).slice(-160))));
+ }catch{}
+}
 
 function sameTool(a, b) {
   if (a === b) return true;
@@ -129,6 +142,7 @@ const Editor = React.memo(function Editor({
       return false;
     }
   });
+  const lastView=useRef();
   const [activeLine, setActiveLine] = useState(1);
   const inspectorOpenRef = useRef(inspectorOpen);
   inspectorOpenRef.current = inspectorOpen;
@@ -1268,6 +1282,7 @@ const Editor = React.memo(function Editor({
     const key = sessionKey + (readonly ? ':readonly' : '');
     const saved = savedEditors.get(key);
     savedEditors.delete(key);
+    const stored=positions()[note.id];
     const body = note.body;
     const reused = saved?.state?.doc.toString() === body;
     const state = reused
@@ -1292,16 +1307,33 @@ const Editor = React.memo(function Editor({
     } else {
       initialLangViewRef.current = v;
       initialDisplayViewRef.current = v;
-      if (saved) {
-        const p = Math.min(saved.state.selection.main.head, body.length);
+      if (saved || stored) {
+        const p = Math.min(saved?.state.selection.main.head??stored.head, body.length);
         v.dispatch({ selection: { anchor: p } });
       }
     }
+    let timer;
+    const persist=()=>remember(api.current.note?.id,v,preview.current,api.current.mode);
+    const schedule=()=>{clearTimeout(timer);timer=setTimeout(persist,350)};
+    const reading=preview.current;
+    const events=['scroll','keyup','pointerup'];
+    for(const event of events){
+      v.scrollDOM.addEventListener(event,schedule,true);
+      reading?.addEventListener(event,schedule,true);
+    }
+    window.addEventListener('pagehide',persist);
     const frame = requestAnimationFrame(() => {
-      if (saved) v.scrollDOM.scrollTop = saved.scroll;
-      if (preview.current) preview.current.scrollTop = saved?.preview || 0;
+      if (saved||stored) v.scrollDOM.scrollTop = saved?.scroll ?? stored.scroll;
+      if (preview.current) preview.current.scrollTop = saved?.preview ?? stored?.preview ?? 0;
     });
     return () => {
+      clearTimeout(timer);
+      for(const event of events){
+        v.scrollDOM.removeEventListener(event,schedule,true);
+        reading?.removeEventListener(event,schedule,true);
+      }
+      window.removeEventListener('pagehide',persist);
+      remember(note.id,v,reading,mode);
       cancelAnimationFrame(frame);
       cancelAnimationFrame(selectionTick.current);
       cachedVimMod?.closeTransientVimPanel?.(v);
@@ -1420,6 +1452,28 @@ const Editor = React.memo(function Editor({
     return () => clearTimeout(idleNesTimer.current);
   }, [note?.body, currentId, readonly, mode, prefs.nesTriggerOnIdle]);
 
+  useLayoutEffect(()=>{
+    const v=viewRef.current,p=preview.current;
+    if(!v||!p)return;
+    const last=lastView.current;
+    if(last?.key===sessionKey&&last.mode!==mode){
+      const line=last.mode==='preview'?last.line:getEditorTopLine(v);
+      const frame=requestAnimationFrame(()=>{
+        if(mode!=='edit')scrollPreviewToLine(p,line);
+        if(mode!=='preview')scrollEditorToLine(v,line);
+      });
+      lastView.current={key:sessionKey,mode,line};
+      return ()=>cancelAnimationFrame(frame);
+    }
+    lastView.current={key:sessionKey,mode,line:1};
+  },[sessionKey,bodyLoaded,mode]);
+  useEffect(()=>{
+    const p=preview.current;
+    if(mode!=='preview'||!p)return;
+    const update=()=>{if(lastView.current)lastView.current.line=getPreviewTopLine(p)};
+    p.addEventListener('scroll',update);
+    return ()=>p.removeEventListener('scroll',update);
+  },[sessionKey,mode,bodyLoaded]);
   useEffect(() => {
     viewRef.current?.requestMeasure();
     setSelectionTools(null);

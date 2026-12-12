@@ -67,6 +67,11 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'recent': {
+ const byId=new Map(db.notes.filter(n=>!n.trashed).map(n=>[n.id,n]));
+ const items=JSON.parse(localStorage.getItem('t-note-recent')||'[]').map(key=>byId.get(key)).filter(Boolean);
+ return chooseItem('Recent Notes',items.map(n=>({key:n.id,label:n.title||tr('Untitled'),detail:notebookPath(db.books,n.bookId)})),r=>reveal(r.key));
+}
     case 'removeView': return chooseItem('Remove Saved Search',(db.prefs.savedSearches||[]).map(v=>({key:v.name,label:v.name})),item=>prefs({savedSearches:db.prefs.savedSearches.filter(t=>t.name!==item.key)}));
     case 'views': {
  const builtins={'is:recent':'Last 7 days','has:tasks':'Unfinished','is:untagged':'No tags','is:inbox':'Inbox','is:ai':'Review AI Changes','has:broken':'Broken links','has:attachment':'Attachments','is:orphan':'Unlinked notes'};
