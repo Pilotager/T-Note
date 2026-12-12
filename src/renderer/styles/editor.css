@@ -2278,3 +2278,15 @@ a.ed-fence-filename {
   .fold-editor[data-smooth-cursor] .cm-cursor{transition:left 65ms ease-out,top 65ms ease-out}
   .fold-editor[data-focus-text] .cm-line{transition:opacity 115ms ease}
 }
+
+@media(prefers-reduced-motion:no-preference){
+ @keyframes show-inspector{from{opacity:0;translate:16px 0}}
+ @keyframes reveal-page{from{opacity:.65}}
+ @keyframes task-check{50%{scale:1.13}}
+ .ed-inspector{animation:show-inspector 180ms cubic-bezier(.18,.76,.24,1)}
+ .ed-body.mode-preview .ed-preview-scroll,.ed-body.mode-edit .ed-source-pane,.ed-body.mode-split .ed-preview-scroll{animation:reveal-page 125ms ease-out}
+ .preview-task:checked{animation:task-check 165ms ease-out}
+ .ed-task-progress-bar .progress,.ed-task-progress-bar .progress-remaining{transition:width 180ms ease-out}
+ .ed-preview li.task-item{transition:color 160ms ease}
+ .ed-preview li.task-item:has(>input:checked){color:var(--ed-muted)}
+}

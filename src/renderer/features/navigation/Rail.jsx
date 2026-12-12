@@ -101,6 +101,12 @@ export const Rail = React.memo(function Rail({
           isBook
             ? (e) => {
                 e.preventDefault();
+                const scroller=e.currentTarget.closest('.rail-scroll');
+                if(scroller){
+                  const edge=scroller.getBoundingClientRect();
+                  const dy=Math.max(0,40-(edge.bottom-e.clientY))-Math.max(0,40-(e.clientY-edge.top));
+                  if(dy)scroller.scrollBy(0,dy);
+                }
                 const isBookDrag = Array.from(e.dataTransfer?.types || []).includes(
                   'application/x-t-note-book',
                 );

@@ -1507,3 +1507,9 @@ html:has(.print-note) {
 .qc-options{display:flex;gap:10px;padding:0 16px 6px}
 .qc-options :is(select,input){flex:1;min-width:0;background:var(--input);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:4px;font-size:12px}
 .qc-tags{max-height:58px;overflow:auto}
+
+@media(prefers-reduced-motion:no-preference){
+ .note-scroll .note-row{transition:background-color .12s,color .12s}
+ .note-row .progress{transition:width 180ms ease-out}
+}
+.modal .fieldform{overflow-y:auto;max-height:72vh}

@@ -70,6 +70,20 @@ export function MediaViewer({ item, onClose, onError, onNotice }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const zoomOrigin = (reverse=false)=>{
+    const img=imgRef.current,origin=item.origin;
+    if(!img||!origin||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const rect=img.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const dx=origin.left+origin.width/2-rect.left-rect.width/2,dy=origin.top+origin.height/2-rect.top-rect.height/2;
+    const animation=img.animate([{transform:'translate('+dx+'px,'+dy+'px) scale('+(origin.width/rect.width)+')',opacity:.6},{transform:'none',opacity:1}],
+      {duration:reverse?130:180,direction:reverse?'reverse':'normal',easing:'cubic-bezier(.2,.75,.2,1)',fill:reverse?'forwards':'none'});
+    return animation;
+  };
+  function dismiss(){
+    const anim=zoomOrigin(true);
+    if(anim)anim.finished.then(onClose,onClose);else onClose();
+  }
   function begin(e) {
     if (e.target.closest('button')) return;
     drag.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
@@ -176,13 +190,14 @@ export function MediaViewer({ item, onClose, onError, onNotice }) {
             <Expand />
           </Button>
         </div>
-        <Button label={tr('Close viewer')} onClick={onClose}>
+        <Button label={tr('Close viewer')} onClick={dismiss}>
           <X />
         </Button>
         <div className="ed-image-pan" style={panStyle}>
           {item.src ? (
             <img
               ref={imgRef}
+              onLoad={()=>zoomOrigin()}
               draggable={false}
               className={preset === 'fit' ? 'is-fit' : 'is-free'}
               style={style}

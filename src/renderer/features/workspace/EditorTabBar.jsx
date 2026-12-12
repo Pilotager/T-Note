@@ -14,6 +14,11 @@ export const EditorTabBar = React.memo(function EditorTabBar({
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
 
   React.useLayoutEffect(()=>{document.querySelector('.editor-tab.active')?.scrollIntoView({block:'nearest',inline:'nearest'})},[tabs,activeId]);
+  function close(e,id){
+    const tab=e.currentTarget.closest('.editor-tab');
+    if(!tab||matchMedia('(prefers-reduced-motion: reduce)').matches)return onClose(id);
+    tab.animate([{maxWidth:tab.offsetWidth+'px',minWidth:0},{maxWidth:'0px',minWidth:0,opacity:0,paddingInline:0}],{duration:110,easing:'ease-out'}).finished.then(()=>onClose(id),()=>{});
+  }
   if (!tabs.length) return null;
 
   return (
@@ -43,7 +48,7 @@ export const EditorTabBar = React.memo(function EditorTabBar({
               onAuxClick={(e) => {
                 if (e.button === 1) {
                   e.preventDefault();
-                  onClose(tab.id);
+                  close(e,tab.id);
                 }
               }}
               onContextMenu={(e) => {
@@ -72,7 +77,7 @@ export const EditorTabBar = React.memo(function EditorTabBar({
                 aria-label={tr('Close tab')}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onClose(tab.id);
+                  close(e,tab.id);
                 }}
               >
                 <X size={12} />
