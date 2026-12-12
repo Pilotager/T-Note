@@ -122,6 +122,8 @@ const Editor = React.memo(function Editor({
   canBack = true,
   canForward = true,
 }) {
+  const [peek,setPeek]=useState(null);
+  const peekLink=useRef(null);
   const [panel, setPanel] = useState('');
   const [tagInput, setTagInput] = useState('');
   const [outlineInput, setOutlineInput] = useState('');
@@ -983,6 +985,41 @@ const Editor = React.memo(function Editor({
     if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
   }
 
+  useEffect(()=>{
+    let ticket=0,timer;
+    const root=pane.current;
+    if(!root)return;
+    function reset(){
+      clearTimeout(timer);ticket++;peekLink.current=null;setPeek(null);
+    }
+    function show(anchor){
+      if(!anchor||anchor===peekLink.current)return;
+      reset();
+      const link=parseNoteLink(anchor.getAttribute('href'));
+      if(!link)return;
+      peekLink.current=anchor;
+      const seq=ticket;
+      timer=setTimeout(async()=>{
+        try{
+          const n=await fold.command('note.get',{id:link.id});
+          if(ticket!==seq||n.trashed||!anchor.isConnected)return;
+          const rect=anchor.getBoundingClientRect(),base=root.getBoundingClientRect();
+          const start=Number(link.anchor?.match(/^L(\d+)/)?.[1]||1)-1;
+          const body=n.body.split(/\r?\n/).slice(start).join('\n').trim().split(/\n\s*\n/);
+          const text=(body[0]?.startsWith('#')?body[1]||body[0]:body[0])||'';
+          setPeek({title:n.title,text:text.slice(0,1200),left:Math.max(4,Math.min(rect.left-base.left,base.width-346)),top:Math.max(0,Math.min(rect.bottom-base.top+6,base.height-220))});
+        }catch{}
+      },180);
+    }
+    const selector='.ed-preview a[href^="t-note://note/"]';
+    const move=e=>{const a=e.target.closest(selector);if(a)show(a);else if(peekLink.current)reset()};
+    const key=e=>{if(e.key==='Alt')show(root.querySelector(selector+':hover'))};
+    root.addEventListener('pointerover',move);
+    root.addEventListener('pointerleave',reset);
+    root.addEventListener('scroll',reset,true);
+    window.addEventListener('keydown',key);
+    return ()=>{reset();root.removeEventListener('pointerover',move);root.removeEventListener('pointerleave',reset);root.removeEventListener('scroll',reset,true);window.removeEventListener('keydown',key)};
+  },[sessionKey,mode]);
   function followLink(href, linkText = '') {
     const link = parseNoteLink(href);
     if (link) {
@@ -1719,6 +1756,8 @@ const Editor = React.memo(function Editor({
     const a = target.closest('a');
     if (!a) return;
     e.preventDefault();
+    const internal=parseNoteLink(a.getAttribute('href')||'');
+    if(internal&&(e.metaKey||e.ctrlKey)){act('openInTab',{id:internal.id,anchor:internal.anchor});return;}
     followLink(a.getAttribute('href') || '', a.textContent || '');
   };
 
@@ -1812,6 +1851,7 @@ const Editor = React.memo(function Editor({
       aria-label={tr('Note editor')}
       onContextMenu={showContext}
     >
+      {peek&&<div className="link-peek" style={{position:'absolute',left:peek.left,top:peek.top,right:'auto'}}><strong>{peek.title}</strong><p>{peek.text}</p></div>}
       <EditorHeader
         prefs={prefs}
         note={note}

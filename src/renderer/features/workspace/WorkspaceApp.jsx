@@ -535,7 +535,7 @@ export default function WorkspaceApp() {
     });
   }, [ready,db.notes]);
 
-  const openNoteInTab = useCallback((targetId, originId=activeIdRef.current) => {
+  const openNoteInTab = useCallback((targetId, originId=activeIdRef.current, anchor) => {
     if (!targetId) return;
     const target = current.current?.db?.notes.find((n) => n.id === targetId && !n.trashed);
     if (!target) return;
@@ -552,7 +552,7 @@ export default function WorkspaceApp() {
       const oldest=added.findIndex(t=>!t.pinned);
       return added.filter((_,i)=>i!==oldest);
     });
-    handlersRef.current.reveal(targetId);
+    handlersRef.current.reveal(targetId,anchor);
   }, []);
 
   const togglePinTab = useCallback((targetId) => {
