@@ -25,6 +25,28 @@ function syncLineAttrs(target, source) {
 
 export function morphPreviewBody(container, html) {
   if (!container) return;
+  if (Array.isArray(html)) {
+    if (!container.previewSections) container.replaceChildren();
+    const prior = container.previewSections || [];
+    for (let i = 0; i < html.length; i++) {
+      if (prior[i] === html[i]) continue;
+      let el = container.children[i];
+      if (!el) {
+        el = document.createElement('section');
+        el.className = 'preview-chunk';
+        container.appendChild(el);
+      }
+      if (prior[i]) morphPreviewBody(el, html[i]);
+      else el.innerHTML = html[i];
+    }
+    while (container.children.length > html.length) container.lastChild.remove();
+    container.previewSections = html;
+    return;
+  }
+  if (container.previewSections) {
+    container.replaceChildren();
+    delete container.previewSections;
+  }
   if (!html) {
     if (container.childNodes.length) container.textContent = '';
     return;

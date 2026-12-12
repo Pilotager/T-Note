@@ -5,7 +5,7 @@ let current = messages.resolveLanguage(fold.initialLanguage, navigator.languages
 const subscribers = new Set();
 function apply(locale) {
   if (locale !== 'en' && locale !== 'zh-CN') return;
-  document.documentElement.lang = locale;
+  if(typeof document!=='undefined')document.documentElement.lang = locale;
   if (current === locale) return;
   current = locale;
   for (const fn of subscribers) fn();
@@ -39,3 +39,5 @@ export function commandLabel(id) {
 }
 
 export const feedback = (message) => messages.diagnostic(current, message);
+
+export { apply as setWorkerLocale };

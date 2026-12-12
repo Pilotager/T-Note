@@ -34,6 +34,7 @@ import { EditorDialogs, EditorMenus } from './EditorOverlays';
 import { Button } from './EditorPrimitives';
 import { runEditorKeyCommand } from './keymap';
 import { collectPreviewHighlights, selectPreviewHighlight } from './preview-highlights';
+import {usePreview} from './use-preview';
 import { morphPreviewBody } from './preview-morph';
 import { previewSelectionReference } from './preview-selection';
 import { PreviewMetadata } from './PreviewMetadata';
@@ -179,13 +180,7 @@ const Editor = React.memo(function Editor({
   const needsParsed = mode !== 'edit' || panel === 'outline';
   const deferredBody = useDeferredValue(note?.body || '');
   const previewBody = mode === 'split' ? deferredBody : note?.body || '';
-  const parsed = useMemo(
-    () =>
-      needsParsed
-        ? parseNote(previewBody, assetUrl, { notes, tags })
-        : { html: '', outline: [], tasks: { total: 0, checked: 0 } },
-    [needsParsed, previewBody, assetUrl, notes, tags, locale, mdRevision],
-  );
+  const parsed=usePreview(needsParsed,sessionKey,previewBody,notes,tags,assetUrl,locale,mdRevision);
   const getOutline = () =>
     needsParsed ? parsed.outline : parseNote(note?.body || '', assetUrl, { notes, tags }).outline;
   const [statusId, statusName, StatusIcon] = statuses.find(([s]) => s === note?.status) || statuses[0];
@@ -1543,7 +1538,7 @@ const Editor = React.memo(function Editor({
     const target = e.target;
     const task = target.closest('[data-task-line]');
     if (task) {
-      if (readonly) {
+      if (readonly || parsed.pending || previewBody!==note.body) {
         e.preventDefault();
         return;
       }
@@ -1784,7 +1779,7 @@ const Editor = React.memo(function Editor({
               onEdit={onEdit}
               openNote={openNote}
             />
-            <div className="ed-preview-body" ref={previewBodyRef} />
+            <div className="ed-preview-body" aria-busy={!!parsed.pending} ref={previewBodyRef} />
             {prefs.scrollPastEnd !== false && <div className="ed-preview-scroll-past-end" aria-hidden="true" />}
           </div>
         </div>

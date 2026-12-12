@@ -1,5 +1,5 @@
 // Centralized access to the Electron preload bridge (`window.fold`).
-export const getBridge = () => window.fold;
+export const getBridge = () => globalThis.fold;
 
 export const fold = {
   get initialLanguage() {

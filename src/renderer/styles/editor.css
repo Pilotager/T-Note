@@ -2247,3 +2247,6 @@ a.ed-fence-filename {
     display: none !important;
   }
 }
+
+.preview-chunk{content-visibility:auto;contain-intrinsic-block-size:auto 1500px}
+.ed-preview-body[aria-busy=true] .preview-task{pointer-events:none}

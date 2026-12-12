@@ -122,3 +122,5 @@ export function syncPluginRuntime(plugins, host = {}) {
 export function disposeAllPlugins() {
   for (const id of [...activePlugins.keys()]) disposePlugin(id);
 }
+
+export const hasMarkdownTransforms=()=>[...markdownTransforms.values()].some(f=>f.length);

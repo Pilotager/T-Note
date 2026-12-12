@@ -79,6 +79,7 @@ async function build() {
       esbuild.build({
         entryPoints: {
           index: 'src/renderer/main.jsx',
+          'preview-worker':'src/renderer/features/editor/preview-worker.js',
         },
         bundle: true,
         platform: 'browser',
