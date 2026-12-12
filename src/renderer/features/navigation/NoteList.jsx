@@ -325,7 +325,7 @@ export const NoteList = React.memo(function NoteList({
             e.preventDefault();
             return;
           }
-          if (!selectedSet.has(n.id)) chooseNote(n.id, {});
+          // Keep the active note as the origin for Open in New Tab.
           context(e, { type: 'note', id: n.id });
         }}
       >
