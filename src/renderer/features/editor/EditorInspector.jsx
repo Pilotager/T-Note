@@ -1,13 +1,9 @@
 import React, { useMemo } from 'react';
 import { ArrowUpRight, CornerDownLeft, Hash, Link2, X } from 'lucide-react';
 import { tr } from '../../lib/locale';
-import { scanNoteOutline } from '../workspace/telescope';
-import {
-  activeHeadingLine,
-  computeDocumentStats,
-  extractBacklinkContext,
-  extractOutgoingNoteIds,
-} from './inspector-helpers';
+import { createPortal } from 'react-dom';
+import { fold } from '../../lib/bridge';
+import { activeHeadingLine, inspectMarkdown, extractBacklinkContext } from './inspector-helpers';
 
 export const EditorInspector = React.memo(function EditorInspector({
   note,
@@ -19,12 +15,13 @@ export const EditorInspector = React.memo(function EditorInspector({
   goTo,
   onClose,
 }) {
-  const stats = useMemo(() => computeDocumentStats(body), [body]);
-  const headings = useMemo(() => scanNoteOutline(body).filter((item) => !item.task), [body]);
-  const currentHeadingLine = useMemo(
-    () => activeHeadingLine(headings, activeLine),
-    [headings, activeLine],
-  );
+  const [stable, setStable] = React.useState(body);
+  React.useEffect(() => {
+    const t = setTimeout(() => setStable(body), body.length > 50000 ? 200 : 65);
+    return () => clearTimeout(t);
+  }, [body]);
+  const { stats, headings, ids } = useMemo(() => inspectMarkdown(stable, note?.id), [stable, note?.id]);
+  const currentHeadingLine = useMemo(() => activeHeadingLine(headings, activeLine), [headings, activeLine]);
   const minLevel = useMemo(
     () => (headings.length ? Math.min(...headings.map((h) => h.level)) : 1),
     [headings],
@@ -32,7 +29,6 @@ export const EditorInspector = React.memo(function EditorInspector({
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   const outgoing = useMemo(() => {
-    const ids = extractOutgoingNoteIds(body, note?.id);
     return ids.map((id) => {
       const target = notesById.get(id);
       return {
@@ -41,18 +37,52 @@ export const EditorInspector = React.memo(function EditorInspector({
         broken: !target || target.trashed,
       };
     });
-  }, [body, note?.id, notesById]);
+  }, [ids, notesById]);
 
   const backlinkItems = useMemo(
     () =>
       (backlinks || []).map((b) => ({
         id: b.id,
         title: b.title || tr('Untitled'),
-        context: extractBacklinkContext(b.context||b.body,note?.id),line:b.line,
+        context: extractBacklinkContext(b.context || b.body, note?.id),
+        line: b.line,
       })),
     [backlinks, note?.id],
   );
 
+  const [hover, show] = React.useState(null);
+  const [snippet, setSnippet] = React.useState('');
+  React.useEffect(() => {
+    setSnippet('');
+    if (!hover) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      fold
+        .command('note.get', { id: hover.id })
+        .then((n) => {
+          if (!active) return;
+          const lines = n.body.split(/\r?\n/);
+          const source = hover.line
+            ? lines[hover.line - 1]
+            : lines.find((s) => s.trim() && !s.startsWith('#'));
+          setSnippet((source || n.body).slice(0, 1200));
+        })
+        .catch(() => {});
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [hover]);
+  const hoverProps = (item) => ({
+    onPointerEnter: (e) => {
+      if (!item.broken) show({ ...item, top: e.currentTarget.getBoundingClientRect().top });
+    },
+    onPointerLeave: () => show(null),
+    onClick: (e) => {
+      if (!item.broken) openNote(item.id, item.line ? 'L' + item.line : undefined);
+    },
+  });
   return (
     <aside className="ed-inspector" aria-label={tr('Inspector')}>
       <header className="ed-inspector-header">
@@ -79,9 +109,7 @@ export const EditorInspector = React.memo(function EditorInspector({
             <span>{tr('Characters')}</span>
           </div>
           <div className="ed-stat-tile">
-            <strong>
-              {stats.readMinutes > 0 ? tr('{min} min', { min: stats.readMinutes }) : '—'}
-            </strong>
+            <strong>{stats.readMinutes > 0 ? tr('{min} min', { min: stats.readMinutes }) : '—'}</strong>
             <span>{tr('Read time')}</span>
           </div>
           <div className="ed-stat-tile">
@@ -106,9 +134,7 @@ export const EditorInspector = React.memo(function EditorInspector({
                 <button
                   key={h.line + ':' + h.label}
                   type="button"
-                  className={
-                    'ed-inspector-heading' + (currentHeadingLine === h.line ? ' active' : '')
-                  }
+                  className={'ed-inspector-heading' + (currentHeadingLine === h.line ? ' active' : '')}
                   style={{ '--depth': Math.max(0, h.level - minLevel) }}
                   aria-current={currentHeadingLine === h.line ? 'location' : undefined}
                   title={h.label}
@@ -132,12 +158,7 @@ export const EditorInspector = React.memo(function EditorInspector({
           {backlinkItems.length ? (
             <div className="ed-inspector-links">
               {backlinkItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="ed-inspector-link"
-                  onClick={() => openNote(item.id,item.line?'L'+item.line:null)}
-                >
+                <button key={item.id} type="button" className="ed-inspector-link" {...hoverProps(item)}>
                   <strong>{item.title}</strong>
                   {item.context && <span className="ed-inspector-context">{item.context}</span>}
                 </button>
@@ -162,7 +183,7 @@ export const EditorInspector = React.memo(function EditorInspector({
                   type="button"
                   className={'ed-inspector-link compact' + (item.broken ? ' broken' : '')}
                   disabled={item.broken}
-                  onClick={() => !item.broken && openNote(item.id)}
+                  {...hoverProps(item)}
                 >
                   <strong>{item.title}</strong>
                   {!item.broken && <ArrowUpRight size={12} />}
@@ -174,6 +195,15 @@ export const EditorInspector = React.memo(function EditorInspector({
           )}
         </section>
       </div>
+      {hover &&
+        snippet &&
+        createPortal(
+          <div className="link-peek" style={{ top: Math.max(50, Math.min(innerHeight - 240, hover.top)) }}>
+            <strong>{hover.title}</strong>
+            <p>{snippet}</p>
+          </div>,
+          document.querySelector('.desktop'),
+        )}
     </aside>
   );
 });

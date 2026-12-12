@@ -179,3 +179,9 @@ test('table paste respects CSV quotes, pipes and CRLF',async()=>{
  assert.equal(delimitedTable('A,B\r\n"x,y","a|b"'),'| A | B |\n| --- | --- |\n| x,y | a\\|b |');
  assert.equal(delimitedTable('one,two\nbad'),null);
 });
+
+test('inspector shares one scan and excludes fenced examples',async()=>{
+ const {inspectMarkdown}=await import('../../src/renderer/features/editor/inspector-helpers.js');
+ const r=inspectMarkdown('## Go\n- [x] done\n~~~\n# ignore\n- [ ] skip\n~~~\n[go](t-note://note/other)');
+ assert.equal(r.headings.length,1);assert.deepEqual(r.ids,['other']);assert.equal(r.stats.tasks.total,1);
+});

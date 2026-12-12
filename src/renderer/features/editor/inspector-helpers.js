@@ -50,5 +50,42 @@ export function activeHeadingLine(headings = [], cursorLine = 1) {
     if (h.line <= cursorLine) active = h.line;
     else break;
   }
-  return active ?? (headings[0]?.line ?? null);
+  return active ?? headings[0]?.line ?? null;
+}
+
+// Traverse headings, task markers and bare links together so the inspector
+// does not split the document once for each of its sections.
+export function inspectMarkdown(text = '', selfId = '') {
+  const headings = [],
+    ids = new Set(),
+    tasks = { total: 0, checked: 0 };
+  const lines = text ? text.split(/\r?\n/) : [];
+  let fence = null,
+    words = 0,
+    chars = 0;
+  for (const [index, line] of lines.entries()) {
+    words += line.match(WORD_RE)?.length || 0;
+    chars += line.replace(/\s/g, '').length;
+    const marker = line.match(/^\s*([\x60]{3,}|~{3,})(.*)$/);
+    if (marker) {
+      if (!fence) fence = marker[1];
+      else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    const heading = line.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (heading) headings.push({ level: heading[1].length, label: heading[2], line: index + 1 });
+    const task = line.match(/^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\]\s+/);
+    if (task) {
+      tasks.total++;
+      if (task[1] !== ' ') tasks.checked++;
+    }
+    if (line.includes('t-note://'))
+      for (const m of line.matchAll(NOTE_LINK_RE)) if (m[1] !== selfId) ids.add(m[1]);
+  }
+  return {
+    stats: { words, chars, lines: lines.length, tasks, readMinutes: Math.ceil(words / 240) },
+    headings,
+    ids: [...ids],
+  };
 }
