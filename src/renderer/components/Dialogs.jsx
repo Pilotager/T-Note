@@ -20,6 +20,7 @@ export function Dialog({ title, onClose, children, wide = false, animated = true
       el.querySelector('button');
     first?.focus();
     function trap(e) {
+      if (e.isComposing || e.keyCode===229) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current?.();
@@ -40,9 +41,14 @@ export function Dialog({ title, onClose, children, wide = false, animated = true
         first.focus();
       }
     }
+    function fallback(e){
+      if(!e.isComposing && !el.closest('[inert]') && e.target===document.body && e.key==='Escape') trap(e);
+    }
+    document.addEventListener('keydown',fallback);
     el.addEventListener('keydown', trap);
     return () => {
       el.removeEventListener('keydown', trap);
+      document.removeEventListener('keydown',fallback);
       if (
         last?.isConnected &&
         (el.contains(document.activeElement) || document.activeElement === document.body)
