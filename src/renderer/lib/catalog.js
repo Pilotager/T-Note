@@ -78,7 +78,7 @@ export function filterNotes(notes, query = '', books = [], tags = [], ftsMatchId
         case 'is':
         case 'has':
           // Complex predicates are evaluated against the SQLite snapshot.
-          matches=ftsHit;
+          matches = ftsHit;
           break;
         case 'book':
           matches = matchBook(value, paths.get(note.bookId) || [], note.bookId);

@@ -15,7 +15,8 @@ contextBridge.exposeInMainWorld('fold', {
   readClipboard: () => ipcRenderer.sendSync(CHANNELS.clipboardText),
   load: () => ipcRenderer.invoke(CHANNELS.load),
   command: (name, payload = {}) => ipcRenderer.invoke(CHANNELS.command, name, payload),
-  edit: (id, patch, version, token, generation = false) => ipcRenderer.send(CHANNELS.edit, { id, patch, version, token, generation }),
+  edit: (id, patch, version, token, generation = false) =>
+    ipcRenderer.send(CHANNELS.edit, { id, patch, version, token, generation }),
   service: (name, payload = {}) => ipcRenderer.invoke(CHANNELS.service, name, payload),
   file: (name, payload = {}) => ipcRenderer.invoke(CHANNELS.file, name, payload),
   system: (name, payload = {}) => ipcRenderer.invoke(CHANNELS.system, name, payload),

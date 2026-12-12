@@ -31,7 +31,7 @@ async function couch(t) {
     const value = JSON.parse(Buffer.concat(chunks));
     if (req.method === 'POST' && key === '_find') {
       const pattern = new RegExp(value.selector._id.$regex);
-      return send(200, { docs: [...docs.keys()].filter(id => pattern.test(id)).map(_id => ({ _id })) });
+      return send(200, { docs: [...docs.keys()].filter((id) => pattern.test(id)).map((_id) => ({ _id })) });
     }
     if (prev && prev._rev !== value._rev) return send(409, { error: 'conflict' });
     const version = String(++rev);
@@ -112,7 +112,9 @@ test('two devices reuse an existing encrypted index across a protocol rename', a
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const bytes = Buffer.concat([cipher.update(JSON.stringify(dataOf({}))), cipher.final()]);
   remote.docs.set('samplenote-sync-v1', {
-    type: 'samplenote-v2', _rev: 'original', salt: salt.toString('base64'),
+    type: 'samplenote-v2',
+    _rev: 'original',
+    salt: salt.toString('base64'),
     index: Buffer.concat([iv, cipher.getAuthTag(), bytes]).toString('base64'),
   });
   const body = '[next](t-note://note/other)';
@@ -121,10 +123,15 @@ test('two devices reuse an existing encrypted index across a protocol rename', a
     const library = openLibrary(directory);
     t.after(() => library.close());
     if (writer) library.command('note.create', { title: 'Shared', body });
-    await syncLibrary({ library, directory, settings: { couchURL: remote.url }, secrets: { syncKey: 'secret' } });
+    await syncLibrary({
+      library,
+      directory,
+      settings: { couchURL: remote.url },
+      secrets: { syncKey: 'secret' },
+    });
     assert.equal(library.load().notes[0].body, body);
   }
-  assert.ok([...remote.docs.keys()].some(id => id.startsWith('samplenote-blob-')));
+  assert.ok([...remote.docs.keys()].some((id) => id.startsWith('samplenote-blob-')));
   assert.ok(!remote.docs.has('t-note-sync-v1'));
 });
 
@@ -276,9 +283,7 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.equal(page2.notes.length, 1);
 
   // search_notes via SQLite FTS5 with filters and empty-query fallback
-  const ftsHits = JSON.parse(
-    (await callTool('search_notes', { query: 'quantum', status: 'onHold' })).raw,
-  );
+  const ftsHits = JSON.parse((await callTool('search_notes', { query: 'quantum', status: 'onHold' })).raw);
   assert.equal(ftsHits.length, 1);
   assert.equal(ftsHits[0].id, n2.id);
   assert.ok(typeof ftsHits[0].snippet === 'string' && ftsHits[0].snippet.includes('quantum'));
@@ -317,7 +322,10 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.equal(noteRes.contents[0].mimeType, 'text/markdown');
   assert.match(noteRes.contents[0].text, /^# Alpha Architecture\n\n/);
   const noteUri = 't-note://note/' + n1.id;
-  for (const [fragment, expected] of [['#L2', 'Section: token token'], ['#L2-L3', 'Section: token token\nEnd.']]) {
+  for (const [fragment, expected] of [
+    ['#L2', 'Section: token token'],
+    ['#L2-L3', 'Section: token token\nEnd.'],
+  ]) {
     const uri = noteUri + fragment;
     const response = await (await rpc('resources/read', { uri })).json();
     assert.deepEqual(response.result.contents, [{ uri, mimeType: 'text/markdown', text: expected }]);
@@ -342,31 +350,38 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.ok(rwTools.includes('patch_note'));
   assert.ok(rwTools.includes('trash_note'));
 
-  const day=library.command('daily.open',{date:'2026-12-11'});
-  library.command('note.update',{id:day.id,body:'- [ ] Test'});
-  const [todo]=JSON.parse((await callTool('list_tasks')).raw);
-  assert.ok(!(await callTool('toggle_task',{id:todo.id,line:todo.line,expectedVersion:todo.version})).isError);
-  assert.match(JSON.parse((await callTool('get_daily_note',{date:'2026-12-11'})).raw).body,/\[x\]/);
-  const sectionNote=library.command('note.create',{body:'# A\nold\n## A1\nkeep?\n# B\nsafe'});
-  const sectionArgs={id:sectionNote.id,heading:'A'};
-  const part=JSON.parse((await callTool('get_section',sectionArgs)).raw);
-  assert.equal(part.content,'old\n## A1\nkeep?');
-  const request={...sectionArgs,expectedVersion:part.version,content:'new'};
-  assert.ok(!(await callTool('update_section',request)).isError);
-  assert.ok((await callTool('update_section',request)).isError);
-  assert.equal(library.command('note.get',{id:sectionNote.id}).body,'# A\nnew\n# B\nsafe');
-  const revision=library.command('revision.list',{id:sectionNote.id})[0];
-  assert.ok(JSON.parse((await callTool('get_note_diff',{id:sectionNote.id,revisionId:revision.id})).raw).changes.length);
-  assert.ok(JSON.parse((await callTool('get_related_notes',{id:n1.id})).raw).some(n=>n.id===n2.id));
-  assert.ok(JSON.parse((await callTool('search_by_date',{from:0})).raw).length);
-  assert.ok(!(await callTool('batch_update_notes',{ids:[sectionNote.id,day.id],status:'completed'})).isError);
-  assert.equal(library.command('note.get',{id:day.id}).status,'completed');
-  const review=library.command('agent.list').find(r=>r.noteId===sectionNote.id);
-  assert.equal(review.action,'batch_update_notes');
-  library.command('agent.resolve',{id:review.id,reject:true});
-  assert.equal(library.command('note.get',{id:sectionNote.id}).status,'none');
-  const older=library.command('agent.list').find(r=>r.noteId===sectionNote.id);
-  assert.throws(()=>library.command('agent.resolve',{id:older.id,reject:true}),/changed/);
+  const day = library.command('daily.open', { date: '2026-12-11' });
+  library.command('note.update', { id: day.id, body: '- [ ] Test' });
+  const [todo] = JSON.parse((await callTool('list_tasks')).raw);
+  assert.ok(
+    !(await callTool('toggle_task', { id: todo.id, line: todo.line, expectedVersion: todo.version })).isError,
+  );
+  assert.match(JSON.parse((await callTool('get_daily_note', { date: '2026-12-11' })).raw).body, /\[x\]/);
+  const sectionNote = library.command('note.create', { body: '# A\nold\n## A1\nkeep?\n# B\nsafe' });
+  const sectionArgs = { id: sectionNote.id, heading: 'A' };
+  const part = JSON.parse((await callTool('get_section', sectionArgs)).raw);
+  assert.equal(part.content, 'old\n## A1\nkeep?');
+  const request = { ...sectionArgs, expectedVersion: part.version, content: 'new' };
+  assert.ok(!(await callTool('update_section', request)).isError);
+  assert.ok((await callTool('update_section', request)).isError);
+  assert.equal(library.command('note.get', { id: sectionNote.id }).body, '# A\nnew\n# B\nsafe');
+  const revision = library.command('revision.list', { id: sectionNote.id })[0];
+  assert.ok(
+    JSON.parse((await callTool('get_note_diff', { id: sectionNote.id, revisionId: revision.id })).raw).changes
+      .length,
+  );
+  assert.ok(JSON.parse((await callTool('get_related_notes', { id: n1.id })).raw).some((n) => n.id === n2.id));
+  assert.ok(JSON.parse((await callTool('search_by_date', { from: 0 })).raw).length);
+  assert.ok(
+    !(await callTool('batch_update_notes', { ids: [sectionNote.id, day.id], status: 'completed' })).isError,
+  );
+  assert.equal(library.command('note.get', { id: day.id }).status, 'completed');
+  const review = library.command('agent.list').find((r) => r.noteId === sectionNote.id);
+  assert.equal(review.action, 'batch_update_notes');
+  library.command('agent.resolve', { id: review.id, reject: true });
+  assert.equal(library.command('note.get', { id: sectionNote.id }).status, 'none');
+  const older = library.command('agent.list').find((r) => r.noteId === sectionNote.id);
+  assert.throws(() => library.command('agent.resolve', { id: older.id, reject: true }), /changed/);
   // Ambiguous replace fails without replaceAll
   const ambiguous = await callTool('patch_note', { id: n1.id, find: 'token', replace: 'item' });
   assert.equal(ambiguous.isError, true);
@@ -546,22 +561,31 @@ test('MCP token persists in a 0600 local file without touching macOS safeStorage
   assert.ok(probe.resourceCount >= 2);
   // Self-test must clean up its temporary MCP session
   const afterProbe = await s2.call('settings:get');
-  assert.equal((afterProbe.sessions || []).some((s) => s.client === 't-note-self-test'), false);
+  assert.equal(
+    (afterProbe.sessions || []).some((s) => s.client === 't-note-self-test'),
+    false,
+  );
 });
 
-test('incremental backups verify all referenced blocks and restore journal history', async t=>{
- const {library, services}=service(t), dir=temp(t);
- const n=library.command('note.create',{title:'a',body:'first'});
- library.command('note.update',{id:n.id,body:'next'});
- await services.call('settings:set',{backupDirectory:dir});
- await services.call('backup:run');
- const root=path.join(dir,'T-Note-history');
- const file=path.join(root,require('node:fs').readdirSync(root).find(f=>f.endsWith('.json')));
- const {readSnapshot}=require('../../src/main/services/snapshots.cjs');
- const result=readSnapshot(file);
- assert.equal(result.notes[0].body,'next');
- assert.equal(result.revisions[0].snapshot.body,'first');
- const id=JSON.parse(readFileSync(file)).notes[0];
- writeFileSync(path.join(root,'objects',id),'corrupt');
- assert.throws(()=>readSnapshot(file),/checksum/);
+test('incremental backups verify all referenced blocks and restore journal history', async (t) => {
+  const { library, services } = service(t),
+    dir = temp(t);
+  const n = library.command('note.create', { title: 'a', body: 'first' });
+  library.command('note.update', { id: n.id, body: 'next' });
+  await services.call('settings:set', { backupDirectory: dir });
+  await services.call('backup:run');
+  const root = path.join(dir, 'T-Note-history');
+  const file = path.join(
+    root,
+    require('node:fs')
+      .readdirSync(root)
+      .find((f) => f.endsWith('.json')),
+  );
+  const { readSnapshot } = require('../../src/main/services/snapshots.cjs');
+  const result = readSnapshot(file);
+  assert.equal(result.notes[0].body, 'next');
+  assert.equal(result.revisions[0].snapshot.body, 'first');
+  const id = JSON.parse(readFileSync(file)).notes[0];
+  writeFileSync(path.join(root, 'objects', id), 'corrupt');
+  assert.throws(() => readSnapshot(file), /checksum/);
 });

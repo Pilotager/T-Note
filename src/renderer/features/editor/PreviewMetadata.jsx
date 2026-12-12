@@ -152,10 +152,11 @@ export const PreviewMetadata = memo(function PreviewMetadata({
           <div className={'ed-metadata-backlinks-body' + (open ? ' open' : '')} inert={!open || undefined}>
             <div className="ed-metadata-backlinks-list">
               {backlinks.map((n) => {
-                const counts=n.taskCount!=null?{total:n.taskCount,checked:n.checkedTaskCount}:countMarkdownTasks(n.body);
-                const noteTags = (n.tagIds || [])
-                  .map((id) => tags.find((t) => t.id === id))
-                  .filter(Boolean);
+                const counts =
+                  n.taskCount != null
+                    ? { total: n.taskCount, checked: n.checkedTaskCount }
+                    : countMarkdownTasks(n.body);
+                const noteTags = (n.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
                 return (
                   <div className="ed-metadata-backlink-item" key={n.id}>
                     <div className="ed-metadata-icon" aria-hidden="true">
@@ -165,7 +166,7 @@ export const PreviewMetadata = memo(function PreviewMetadata({
                       <button
                         type="button"
                         className="ed-metadata-backlink-link"
-                        onClick={() => openNote?.(n.id,n.line?'L'+n.line:null)}
+                        onClick={() => openNote?.(n.id, n.line ? 'L' + n.line : null)}
                       >
                         {n.status && n.status !== 'none' && (
                           <span className={'note-link-status status-' + n.status} aria-hidden="true" />

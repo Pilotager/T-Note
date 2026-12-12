@@ -69,31 +69,42 @@ module.exports = { scan, toggle, digest, section, changeSection, dateKey };
 
 // The link contains no original text. A digest identifies the selected lines
 // even after their line numbers shift. Ambiguous matches must never be guessed.
-function makeReference(n,range){
- const m=/^L(\d+)(?:-L?(\d+))?$/.exec(range);
- if(!m)throw Error('Select a passage first.');
- const a=Number(m[1])-1,b=Number(m[2]||m[1]),lines=n.body.split(/\r?\n/);
- if(a<0||b<=a||b>lines.length)throw Error('Invalid selection.');
- const first=digest(lines[a]),hash=digest(lines.slice(a,b).join('\n'));
- return 'P'+first+'-'+hash+'-'+(a+1)+'-'+(b-a)+'-v'+n.version;
+function makeReference(n, range) {
+  const m = /^L(\d+)(?:-L?(\d+))?$/.exec(range);
+  if (!m) throw Error('Select a passage first.');
+  const a = Number(m[1]) - 1,
+    b = Number(m[2] || m[1]),
+    lines = n.body.split(/\r?\n/);
+  if (a < 0 || b <= a || b > lines.length) throw Error('Invalid selection.');
+  const first = digest(lines[a]),
+    hash = digest(lines.slice(a, b).join('\n'));
+  return 'P' + first + '-' + hash + '-' + (a + 1) + '-' + (b - a) + '-v' + n.version;
 }
-function resolveReference(n,anchor){
- const m=/^P([0-9a-f]{20})-([0-9a-f]{20})-(\d+)-(\d+)-v(\d+)$/.exec(anchor);
- if(!m)throw Error('Invalid reference.');
- const lines=n.body.split(/\r?\n/),count=Number(m[4]),old=Number(m[3])-1;
- if(!count||count>lines.length)throw Error('Referenced text changed.');
- const valid=i=>i>=0&&i+count<=lines.length&&digest(lines.slice(i,i+count).join('\n'))===m[2];
- let index=old;
- if(!valid(old)||n.version!==Number(m[5])){
-   const matches=[];
-   for(let i=0;i<=lines.length-count;i++){
-     if(digest(lines[i])===m[1]&&valid(i))matches.push(i);
-     if(matches.length>1)break;
-   }
-   if(matches.length!==1)throw Error('Referenced text changed or is ambiguous.');
-   index=matches[0];
- }
- return {anchor:'L'+(index+1)+'-L'+(index+count),text:lines.slice(index,index+count).join('\n'),moved:index!==old,changed:n.version!==Number(m[5])};
+function resolveReference(n, anchor) {
+  const m = /^P([0-9a-f]{20})-([0-9a-f]{20})-(\d+)-(\d+)-v(\d+)$/.exec(anchor);
+  if (!m) throw Error('Invalid reference.');
+  const lines = n.body.split(/\r?\n/),
+    count = Number(m[4]),
+    old = Number(m[3]) - 1;
+  if (!count || count > lines.length) throw Error('Referenced text changed.');
+  const valid = (i) =>
+    i >= 0 && i + count <= lines.length && digest(lines.slice(i, i + count).join('\n')) === m[2];
+  let index = old;
+  if (!valid(old) || n.version !== Number(m[5])) {
+    const matches = [];
+    for (let i = 0; i <= lines.length - count; i++) {
+      if (digest(lines[i]) === m[1] && valid(i)) matches.push(i);
+      if (matches.length > 1) break;
+    }
+    if (matches.length !== 1) throw Error('Referenced text changed or is ambiguous.');
+    index = matches[0];
+  }
+  return {
+    anchor: 'L' + (index + 1) + '-L' + (index + count),
+    text: lines.slice(index, index + count).join('\n'),
+    moved: index !== old,
+    changed: n.version !== Number(m[5]),
+  };
 }
-module.exports.makeReference=makeReference;
-module.exports.resolveReference=resolveReference;
+module.exports.makeReference = makeReference;
+module.exports.resolveReference = resolveReference;

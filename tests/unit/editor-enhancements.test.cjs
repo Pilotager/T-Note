@@ -108,7 +108,10 @@ test('fetchGithubSnippet emits rich fenced codeblock metadata', async () => {
     }),
   });
   assert.equal(snippet.language, 'typescript');
-  assert.match(snippet.markdown, /^```typescript filename="src\/app\.ts" url="https:\/\/github\.com\/acme\/repo\/blob\/main\/src\/app\.ts#L2-L3" line="2-3" branch="main"\nconst a = 1;\nconst b = 2;\n```$/);
+  assert.match(
+    snippet.markdown,
+    /^```typescript filename="src\/app\.ts" url="https:\/\/github\.com\/acme\/repo\/blob\/main\/src\/app\.ts#L2-L3" line="2-3" branch="main"\nconst a = 1;\nconst b = 2;\n```$/,
+  );
 });
 
 test('codeblock helpers detect balanced fences, strip fences on copy, and expose full language catalog', async () => {
@@ -137,12 +140,8 @@ test('codeblock helpers detect balanced fences, strip fences on copy, and expose
 });
 
 test('inspector helpers compute CJK-aware stats, outgoing links, backlink context, and active heading', async () => {
-  const {
-    computeDocumentStats,
-    extractOutgoingNoteIds,
-    extractBacklinkContext,
-    activeHeadingLine,
-  } = await loadEsm('../../src/renderer/features/editor/inspector-helpers.js');
+  const { computeDocumentStats, extractOutgoingNoteIds, extractBacklinkContext, activeHeadingLine } =
+    await loadEsm('../../src/renderer/features/editor/inspector-helpers.js');
 
   const body = [
     '# Intro 介绍',
@@ -160,7 +159,10 @@ test('inspector helpers compute CJK-aware stats, outgoing links, backlink contex
 
   assert.deepEqual(extractOutgoingNoteIds(body, 'self0'), ['alpha1', 'beta2']);
   assert.equal(
-    extractBacklinkContext('- Referencing [Target Note](t-note://note/target9) for rollout details', 'target9'),
+    extractBacklinkContext(
+      '- Referencing [Target Note](t-note://note/target9) for rollout details',
+      'target9',
+    ),
     'Referencing Target Note for rollout details',
   );
 
@@ -174,14 +176,16 @@ test('inspector helpers compute CJK-aware stats, outgoing links, backlink contex
   assert.equal(activeHeadingLine(headings, 45), 30);
 });
 
-test('table paste respects CSV quotes, pipes and CRLF',async()=>{
- const {delimitedTable}=await import('../../src/renderer/features/editor/delimited.js');
- assert.equal(delimitedTable('A,B\r\n"x,y","a|b"'),'| A | B |\n| --- | --- |\n| x,y | a\\|b |');
- assert.equal(delimitedTable('one,two\nbad'),null);
+test('table paste respects CSV quotes, pipes and CRLF', async () => {
+  const { delimitedTable } = await import('../../src/renderer/features/editor/delimited.js');
+  assert.equal(delimitedTable('A,B\r\n"x,y","a|b"'), '| A | B |\n| --- | --- |\n| x,y | a\\|b |');
+  assert.equal(delimitedTable('one,two\nbad'), null);
 });
 
-test('inspector shares one scan and excludes fenced examples',async()=>{
- const {inspectMarkdown}=await import('../../src/renderer/features/editor/inspector-helpers.js');
- const r=inspectMarkdown('## Go\n- [x] done\n~~~\n# ignore\n- [ ] skip\n~~~\n[go](t-note://note/other)');
- assert.equal(r.headings.length,1);assert.deepEqual(r.ids,['other']);assert.equal(r.stats.tasks.total,1);
+test('inspector shares one scan and excludes fenced examples', async () => {
+  const { inspectMarkdown } = await import('../../src/renderer/features/editor/inspector-helpers.js');
+  const r = inspectMarkdown('## Go\n- [x] done\n~~~\n# ignore\n- [ ] skip\n~~~\n[go](t-note://note/other)');
+  assert.equal(r.headings.length, 1);
+  assert.deepEqual(r.ids, ['other']);
+  assert.equal(r.stats.tasks.total, 1);
 });

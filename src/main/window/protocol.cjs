@@ -36,12 +36,16 @@ function installProtocols({ protocol, net, bundleDir, getLibrary }) {
       const u = new URL(req.url);
       if (u.hostname !== 'file') throw Error();
       const item = getLibrary().attachment(decodeURIComponent(u.pathname.slice(1)));
-      const max=Number(u.searchParams.get('thumb'));
-      if([480,960,1600].includes(max)&&item.data.byteLength>128000&&/^image\/(png|jpeg)$/.test(item.mime)){
-        const image=require('electron').nativeImage.createFromBuffer(item.data);
-        if(!image.isEmpty()&&image.getSize().width>max){
-          const thumb=image.resize({width:max,quality:'good'});
-          item.data=item.mime==='image/png'?thumb.toPNG():thumb.toJPEG(85);
+      const max = Number(u.searchParams.get('thumb'));
+      if (
+        [480, 960, 1600].includes(max) &&
+        item.data.byteLength > 128000 &&
+        /^image\/(png|jpeg)$/.test(item.mime)
+      ) {
+        const image = require('electron').nativeImage.createFromBuffer(item.data);
+        if (!image.isEmpty() && image.getSize().width > max) {
+          const thumb = image.resize({ width: max, quality: 'good' });
+          item.data = item.mime === 'image/png' ? thumb.toPNG() : thumb.toJPEG(85);
         }
       }
       return new Response(item.data, {

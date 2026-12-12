@@ -70,19 +70,35 @@ export function MediaViewer({ item, onClose, onError, onNotice }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const zoomOrigin = (reverse=false)=>{
-    const img=imgRef.current,origin=item.origin;
-    if(!img||!origin||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    const rect=img.getBoundingClientRect();
-    if(!rect.width||!rect.height)return;
-    const dx=origin.left+origin.width/2-rect.left-rect.width/2,dy=origin.top+origin.height/2-rect.top-rect.height/2;
-    const animation=img.animate([{transform:'translate('+dx+'px,'+dy+'px) scale('+(origin.width/rect.width)+')',opacity:.6},{transform:'none',opacity:1}],
-      {duration:reverse?130:180,direction:reverse?'reverse':'normal',easing:'cubic-bezier(.2,.75,.2,1)',fill:reverse?'forwards':'none'});
+  const zoomOrigin = (reverse = false) => {
+    const img = imgRef.current,
+      origin = item.origin;
+    if (!img || !origin || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dx = origin.left + origin.width / 2 - rect.left - rect.width / 2,
+      dy = origin.top + origin.height / 2 - rect.top - rect.height / 2;
+    const animation = img.animate(
+      [
+        {
+          transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + origin.width / rect.width + ')',
+          opacity: 0.6,
+        },
+        { transform: 'none', opacity: 1 },
+      ],
+      {
+        duration: reverse ? 130 : 180,
+        direction: reverse ? 'reverse' : 'normal',
+        easing: 'cubic-bezier(.2,.75,.2,1)',
+        fill: reverse ? 'forwards' : 'none',
+      },
+    );
     return animation;
   };
-  function dismiss(){
-    const anim=zoomOrigin(true);
-    if(anim)anim.finished.then(onClose,onClose);else onClose();
+  function dismiss() {
+    const anim = zoomOrigin(true);
+    if (anim) anim.finished.then(onClose, onClose);
+    else onClose();
   }
   function begin(e) {
     if (e.target.closest('button')) return;
@@ -167,10 +183,7 @@ export function MediaViewer({ item, onClose, onError, onNotice }) {
               {id === 'fit' ? tr('Fit') : label}
             </button>
           ))}
-          <button
-            aria-label={tr('Reset zoom')}
-            onClick={() => applyPreset('fit', 1)}
-          >
+          <button aria-label={tr('Reset zoom')} onClick={() => applyPreset('fit', 1)}>
             {Math.round(scale * 100)}%
           </button>
           <button aria-label={tr('Zoom in')} onClick={() => zoom(0.25)}>
@@ -197,7 +210,7 @@ export function MediaViewer({ item, onClose, onError, onNotice }) {
           {item.src ? (
             <img
               ref={imgRef}
-              onLoad={()=>zoomOrigin()}
+              onLoad={() => zoomOrigin()}
               draggable={false}
               className={preset === 'fit' ? 'is-fit' : 'is-free'}
               style={style}

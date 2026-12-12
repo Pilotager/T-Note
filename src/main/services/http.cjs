@@ -21,20 +21,52 @@ function tool(name, description, properties, required = [], writes = false) {
     writes,
   };
 }
-const linespec = {type:'integer',minimum:1,maximum:100000000};
-const expected = {type:'integer',minimum:1};
-const selector = {id:str,heading:str,line:linespec};
+const linespec = { type: 'integer', minimum: 1, maximum: 100000000 };
+const expected = { type: 'integer', minimum: 1 };
+const selector = { id: str, heading: str, line: linespec };
 const apiTools = [
-  tool('get_related_notes','Find incoming and outgoing note links with direction.',{id:str},['id']),
-  tool('get_note_diff','Compare a revision with the current note.',{id:str,revisionId:str},['id','revisionId']),
-  tool('search_by_date','Find notes between inclusive epoch-millisecond timestamps.',{from:{type:'number'},to:{type:'number'},field:{enum:['updatedAt','createdAt']},limit:{type:'integer',minimum:1,maximum:500}}),
-  tool('batch_update_notes','Apply the same metadata to up to 100 active notes atomically.',{ids:tags,status:statusEnum,pinned:bool,bookId:str,addTagIds:tags,removeTagIds:tags},['ids'],true),
-  tool('list_tasks','List Markdown checkboxes across active notes. Optionally filter by book, checked or YYYY-MM-DD due date.',{bookId:str,checked:bool,due:str,limit:{type:'integer',minimum:1,maximum:500}}),
-  tool('toggle_task','Update one task using the line and version from list_tasks.',{id:str,line:linespec,expectedVersion:expected,hash:str,checked:bool},['id','line','expectedVersion'],true),
-  tool('get_daily_note','Read the existing daily note for a local date (YYYY-MM-DD). Defaults to today.',{date:str}),
-  tool('get_outline','Read note heading ranges and current version.',{id:str},['id']),
-  tool('get_section','Read one section by heading or one-based heading line.',selector,['id']),
-  tool('update_section','Replace section contents including nested sections, keeping the heading. Supply the version from get_section.',{...selector,content:str,expectedVersion:expected},['id','content','expectedVersion'],true),
+  tool('get_related_notes', 'Find incoming and outgoing note links with direction.', { id: str }, ['id']),
+  tool('get_note_diff', 'Compare a revision with the current note.', { id: str, revisionId: str }, [
+    'id',
+    'revisionId',
+  ]),
+  tool('search_by_date', 'Find notes between inclusive epoch-millisecond timestamps.', {
+    from: { type: 'number' },
+    to: { type: 'number' },
+    field: { enum: ['updatedAt', 'createdAt'] },
+    limit: { type: 'integer', minimum: 1, maximum: 500 },
+  }),
+  tool(
+    'batch_update_notes',
+    'Apply the same metadata to up to 100 active notes atomically.',
+    { ids: tags, status: statusEnum, pinned: bool, bookId: str, addTagIds: tags, removeTagIds: tags },
+    ['ids'],
+    true,
+  ),
+  tool(
+    'list_tasks',
+    'List Markdown checkboxes across active notes. Optionally filter by book, checked or YYYY-MM-DD due date.',
+    { bookId: str, checked: bool, due: str, limit: { type: 'integer', minimum: 1, maximum: 500 } },
+  ),
+  tool(
+    'toggle_task',
+    'Update one task using the line and version from list_tasks.',
+    { id: str, line: linespec, expectedVersion: expected, hash: str, checked: bool },
+    ['id', 'line', 'expectedVersion'],
+    true,
+  ),
+  tool('get_daily_note', 'Read the existing daily note for a local date (YYYY-MM-DD). Defaults to today.', {
+    date: str,
+  }),
+  tool('get_outline', 'Read note heading ranges and current version.', { id: str }, ['id']),
+  tool('get_section', 'Read one section by heading or one-based heading line.', selector, ['id']),
+  tool(
+    'update_section',
+    'Replace section contents including nested sections, keeping the heading. Supply the version from get_section.',
+    { ...selector, content: str, expectedVersion: expected },
+    ['id', 'content', 'expectedVersion'],
+    true,
+  ),
   tool('list_notes', 'List notes with filtering, sorting, and pagination without loading full bodies.', {
     bookId: str,
     tagId: str,
@@ -67,7 +99,12 @@ const apiTools = [
   tool(
     'update_note',
     'Update specified fields on a note.',
-    { id: str, ...baseFields, expectedVersion: { type: 'integer', minimum: 1 }, expectedUpdatedAt: { type: 'number' } },
+    {
+      id: str,
+      ...baseFields,
+      expectedVersion: { type: 'integer', minimum: 1 },
+      expectedUpdatedAt: { type: 'number' },
+    },
     ['id'],
     true,
   ),
@@ -81,7 +118,8 @@ const apiTools = [
       replaceAll: bool,
       append: str,
       prepend: str,
-      expectedVersion: { type: 'integer', minimum: 1 }, expectedUpdatedAt: { type: 'number' },
+      expectedVersion: { type: 'integer', minimum: 1 },
+      expectedUpdatedAt: { type: 'number' },
     },
     ['id'],
     true,
@@ -157,15 +195,23 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     for (const [id, entry] of sessions) if (entry.lastSeen < earliest) sessions.delete(id);
     return [...sessions.values()].map(({ client, lastSeen }) => ({ client, lastSeen }));
   }
-  function dispatch(name,params,client='HTTP client'){
-    const record=['update_note','patch_note','create_note','trash_note','update_section','toggle_task','batch_update_notes'].includes(name);
-    if(!record||!writable())return execute(name,params,client);
-    return library.transaction(()=>{
-      const ids=Array.isArray(params?.ids)?params.ids.slice(0,100):params?.id?[params.id]:[];
-      const before=new Map(ids.map(id=>[id,readActiveNote(library,id)]));
-      const value=execute(name,params,client);
-      for(const {id} of Array.isArray(value)?value:[value]){
-        library.command('agent.record',{id,before:before.get(id),action:name,client});
+  function dispatch(name, params, client = 'HTTP client') {
+    const record = [
+      'update_note',
+      'patch_note',
+      'create_note',
+      'trash_note',
+      'update_section',
+      'toggle_task',
+      'batch_update_notes',
+    ].includes(name);
+    if (!record || !writable()) return execute(name, params, client);
+    return library.transaction(() => {
+      const ids = Array.isArray(params?.ids) ? params.ids.slice(0, 100) : params?.id ? [params.id] : [];
+      const before = new Map(ids.map((id) => [id, readActiveNote(library, id)]));
+      const value = execute(name, params, client);
+      for (const { id } of Array.isArray(value) ? value : [value]) {
+        library.command('agent.record', { id, before: before.get(id), action: name, client });
       }
       return value;
     });
@@ -176,7 +222,11 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     if (!params || typeof params !== 'object' || Array.isArray(params))
       throw Error('Expected an arguments object.');
     for (const k of t.inputSchema.required)
-      if (!Object.hasOwn(params,k) || (k!=='content' && typeof params[k]==='string' && !params[k].trim())) throw Error('Missing ' + k);
+      if (
+        !Object.hasOwn(params, k) ||
+        (k !== 'content' && typeof params[k] === 'string' && !params[k].trim())
+      )
+        throw Error('Missing ' + k);
     for (const k of Object.keys(params)) {
       const spec = t.inputSchema.properties[k];
       if (!spec) throw Error('Unsupported field: ' + k);
@@ -191,45 +241,60 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       )
         throw Error('Invalid ' + k);
     }
-    if(name==='search_by_date'){
-      const field=params.field||'updatedAt';
-      return library.loadCatalog().notes.filter(n=>!n.trashed && n[field]>=(params.from??0) && n[field]<=(params.to??Infinity))
-        .sort((a,b)=>b[field]-a[field]).slice(0,params.limit||50);
+    if (name === 'search_by_date') {
+      const field = params.field || 'updatedAt';
+      return library
+        .loadCatalog()
+        .notes.filter(
+          (n) => !n.trashed && n[field] >= (params.from ?? 0) && n[field] <= (params.to ?? Infinity),
+        )
+        .sort((a, b) => b[field] - a[field])
+        .slice(0, params.limit || 50);
     }
-    if(name==='get_note_diff'){
-      const n=readActiveNote(library,params.id);
-      const previous=library.command('revision.get',params);
-      return {title:[previous.title,n.title],version:n.version,changes:require('diff').diffLines(previous.body,n.body,{timeout:500})||null};
+    if (name === 'get_note_diff') {
+      const n = readActiveNote(library, params.id);
+      const previous = library.command('revision.get', params);
+      return {
+        title: [previous.title, n.title],
+        version: n.version,
+        changes: require('diff').diffLines(previous.body, n.body, { timeout: 500 }) || null,
+      };
     }
-    if(name==='get_related_notes'){
-      readActiveNote(library,params.id);
-      return library.command('note.related',params);
+    if (name === 'get_related_notes') {
+      readActiveNote(library, params.id);
+      return library.command('note.related', params);
     }
-    if(name==='batch_update_notes'){
-      if(!params.ids.length || params.ids.length>100)throw Error('Select 1 to 100 notes.');
-      for(const id of params.ids)readActiveNote(library,id);
-      const out=library.command('note.bulk',params);
-      for(const n of out)onActivity(name,n.id,client);
-      return out.map(n=>({id:n.id,version:n.version}));
+    if (name === 'batch_update_notes') {
+      if (!params.ids.length || params.ids.length > 100) throw Error('Select 1 to 100 notes.');
+      for (const id of params.ids) readActiveNote(library, id);
+      const out = library.command('note.bulk', params);
+      for (const n of out) onActivity(name, n.id, client);
+      return out.map((n) => ({ id: n.id, version: n.version }));
     }
-    if(name==='list_tasks')return library.command('task.list',{limit:100,...params});
-    if(name==='toggle_task'){
-      const n=library.command('task.toggle',params);
-      onActivity(name,n.id,client);return summarizeNote(n);
+    if (name === 'list_tasks') return library.command('task.list', { limit: 100, ...params });
+    if (name === 'toggle_task') {
+      const n = library.command('task.toggle', params);
+      onActivity(name, n.id, client);
+      return summarizeNote(n);
     }
-    if(name==='get_daily_note')return library.command('daily.get',params)||{found:false};
-    if(['get_outline','get_section','update_section'].includes(name)){
-      const md=require('../../shared/markdown-tools.cjs');
-      const n=readActiveNote(library,params.id);
-      if(name==='update_section'){
-        const body=md.changeSection(n.body,params);
-        const saved=library.command('note.update',{id:n.id,body,expectedVersion:params.expectedVersion});
-        onActivity(name,n.id,client);
-        return {id:saved.id,version:saved.version};
+    if (name === 'get_daily_note') return library.command('daily.get', params) || { found: false };
+    if (['get_outline', 'get_section', 'update_section'].includes(name)) {
+      const md = require('../../shared/markdown-tools.cjs');
+      const n = readActiveNote(library, params.id);
+      if (name === 'update_section') {
+        const body = md.changeSection(n.body, params);
+        const saved = library.command('note.update', {
+          id: n.id,
+          body,
+          expectedVersion: params.expectedVersion,
+        });
+        onActivity(name, n.id, client);
+        return { id: saved.id, version: saved.version };
       }
-      onActivity('read_note',n.id,client);
-      const data=name==='get_outline'?{headings:md.scan(n.body).headings}:md.section(n.body,params);
-      return {id:n.id,version:n.version,...data};
+      onActivity('read_note', n.id, client);
+      const data =
+        name === 'get_outline' ? { headings: md.scan(n.body).headings } : md.section(n.body, params);
+      return { id: n.id, version: n.version, ...data };
     }
     if (name === 'patch_note') {
       const value = applyPatch(library, params);
@@ -359,12 +424,21 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(library.command('tag.list')) }],
       };
     }
-    const passage=/^t-note:\/\/note\/([^#]+)#(P[0-9a-f-]+v\d+)$/.exec(uri);
-    if(passage){
-      const n=readActiveNote(library,decodeURIComponent(passage[1]));
-      const result=require('../../shared/markdown-tools.cjs').resolveReference(n,passage[2]);
-      onActivity('read_note',n.id,client);
-      return {contents:[{uri,mimeType:'text/markdown',text:result.text,_meta:{version:n.version,moved:result.moved,changed:result.changed}}]};
+    const passage = /^t-note:\/\/note\/([^#]+)#(P[0-9a-f-]+v\d+)$/.exec(uri);
+    if (passage) {
+      const n = readActiveNote(library, decodeURIComponent(passage[1]));
+      const result = require('../../shared/markdown-tools.cjs').resolveReference(n, passage[2]);
+      onActivity('read_note', n.id, client);
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: 'text/markdown',
+            text: result.text,
+            _meta: { version: n.version, moved: result.moved, changed: result.changed },
+          },
+        ],
+      };
     }
     const noteUri = /^t-note:\/\/note\/([^#]+)(?:#L([1-9]\d*)(?:-L([1-9]\d*))?)?$/.exec(uri);
     if (noteUri) {
@@ -412,7 +486,9 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
   }
   function wantsSseOnly(req) {
     const accept = String(req.headers.accept || '').toLowerCase();
-    return accept.includes('text/event-stream') && !accept.includes('application/json') && !accept.includes('*/*');
+    return (
+      accept.includes('text/event-stream') && !accept.includes('application/json') && !accept.includes('*/*')
+    );
   }
   function send(res, status, value, { sse = false } = {}) {
     if (sse && status === 200 && value !== undefined) {
@@ -552,7 +628,8 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
               {
                 uriTemplate: 't-note://note/{id}',
                 name: 'T-Note Markdown Note',
-                description: 'Read a note by its stable ID as Markdown. Append #L2 or #L2-L5 to read specific body lines.',
+                description:
+                  'Read a note by its stable ID as Markdown. Append #L2 or #L2-L5 to read specific body lines.',
                 mimeType: 'text/markdown',
               },
             ],

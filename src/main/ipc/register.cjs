@@ -27,14 +27,14 @@ function registerIpcHandlers({
   rebuildMenu,
   onChanged,
 }) {
-  const search=require('./search.cjs').createSearch(userDir,lib);
-  const undoByWindow=new WeakMap();
-  function rememberUndo(sender,change){
-    const old=undoByWindow.get(sender);
-    if(old)clearTimeout(old.timer);
-    change.timer=setTimeout(()=>undoByWindow.delete(sender),12000);
+  const search = require('./search.cjs').createSearch(userDir, lib);
+  const undoByWindow = new WeakMap();
+  function rememberUndo(sender, change) {
+    const old = undoByWindow.get(sender);
+    if (old) clearTimeout(old.timer);
+    change.timer = setTimeout(() => undoByWindow.delete(sender), 12000);
     change.timer.unref();
-    undoByWindow.set(sender,change);
+    undoByWindow.set(sender, change);
   }
   function handle(channel, fn) {
     ipcMain.handle(channel, async (e, ...args) => {
@@ -62,8 +62,16 @@ function registerIpcHandlers({
     if (name === 'prefs.set' && p.key === 'language' && !languageChoices.includes(p.value))
       throw Error('Unsupported language.');
     const readOnlyCommands = new Set([
-      'replace.preview','agent.list','agent.detail',
-      'revision.get','library.health','links.inspect','links.plan','reference.make','reference.resolve','note.related',
+      'replace.preview',
+      'agent.list',
+      'agent.detail',
+      'revision.get',
+      'library.health',
+      'links.inspect',
+      'links.plan',
+      'reference.make',
+      'reference.resolve',
+      'note.related',
       'task.list',
       'revision.list',
       'note.get',
@@ -95,39 +103,59 @@ function registerIpcHandlers({
         drafts.flush();
       }
     }
-    if(name==='note.search' && p.interactive)return search(e.sender.id,p);
-    if(name==='edit.undo'){
-      const undo=undoByWindow.get(e.sender);
-      if(!undo||p.key!==undo.key)throw Error('Undo expired.');
-      lib.transaction(()=>{
-        if(undo.books){
-          if(JSON.stringify(lib.books())!==undo.after)throw Error('The notebook list has changed.');
-          for(const b of undo.books)lib.command('book.update',b);
-        }else lib.command('note.apply',{notes:undo.before});
+    if (name === 'note.search' && p.interactive) return search(e.sender.id, p);
+    if (name === 'edit.undo') {
+      const undo = undoByWindow.get(e.sender);
+      if (!undo || p.key !== undo.key) throw Error('Undo expired.');
+      lib.transaction(() => {
+        if (undo.books) {
+          if (JSON.stringify(lib.books()) !== undo.after) throw Error('The notebook list has changed.');
+          for (const b of undo.books) lib.command('book.update', b);
+        } else lib.command('note.apply', { notes: undo.before });
       });
       clearTimeout(undo.timer);
       undoByWindow.delete(e.sender);
       onChanged();
       return true;
     }
-    if(name==='capture.save'){
-      const original=p.destination==='today'?lib.command('daily.get'):p.destination?lib.command('note.get',{id:p.destination.slice(5)}):null;
-      const n=lib.command(name,p);
-      const main=windowManager.firstWindow()?.webContents;
-      windowManager.broadcast(CHANNELS.changed,{type:'note',note:n},e.sender.id);
-      if(main&&!main.isDestroyed()){
-        const key=require('node:crypto').randomUUID();
-        rememberUndo(main,{key,before:[{...(original||{id:n.id,trashed:true}),expectedVersion:n.version}]});
-        main.send(CHANNELS.changed,{type:'undo',key,count:1});
+    if (name === 'capture.save') {
+      const original =
+        p.destination === 'today'
+          ? lib.command('daily.get')
+          : p.destination
+            ? lib.command('note.get', { id: p.destination.slice(5) })
+            : null;
+      const n = lib.command(name, p);
+      const main = windowManager.firstWindow()?.webContents;
+      windowManager.broadcast(CHANNELS.changed, { type: 'note', note: n }, e.sender.id);
+      if (main && !main.isDestroyed()) {
+        const key = require('node:crypto').randomUUID();
+        rememberUndo(main, {
+          key,
+          before: [{ ...(original || { id: n.id, trashed: true }), expectedVersion: n.version }],
+        });
+        main.send(CHANNELS.changed, { type: 'undo', key, count: 1 });
       }
       return n;
     }
-    const isBook=['book.update','book.reorder'].includes(name);
-    const undoable=['note.trash','note.restore','note.bulk','note.apply','revision.restore','note.update','task.toggle'].includes(name);
-    const ids=undoable?(p.notes?.map(n=>n.id)||p.ids||[p.id]):[];
-    const books=isBook?lib.books():null;
-    const metadataOnly=['note.trash','note.restore','note.bulk'].includes(name);
-    const before=undoable?(metadataOnly?lib.noteMetadata(ids):lib.command('note.getMany',{ids})):[];
+    const isBook = ['book.update', 'book.reorder'].includes(name);
+    const undoable = [
+      'note.trash',
+      'note.restore',
+      'note.bulk',
+      'note.apply',
+      'revision.restore',
+      'note.update',
+      'task.toggle',
+    ].includes(name);
+    const ids = undoable ? p.notes?.map((n) => n.id) || p.ids || [p.id] : [];
+    const books = isBook ? lib.books() : null;
+    const metadataOnly = ['note.trash', 'note.restore', 'note.bulk'].includes(name);
+    const before = undoable
+      ? metadataOnly
+        ? lib.noteMetadata(ids)
+        : lib.command('note.getMany', { ids })
+      : [];
     let r;
     if (name === 'library.catalog') {
       const db = lib.loadCatalog();
@@ -141,7 +169,8 @@ function registerIpcHandlers({
     } else if (name === 'book.createTree') {
       r = lib.transaction(() => {
         const parent = lib.command('book.create', p);
-        for (const childName of p.children) lib.command('book.create', { name: childName, parentId: parent.id });
+        for (const childName of p.children)
+          lib.command('book.create', { name: childName, parentId: parent.id });
         for (const n of p.pages) lib.command('note.create', { ...n, bookId: parent.id });
         return parent;
       });
@@ -185,18 +214,25 @@ function registerIpcHandlers({
         }
       }
     }
-    if(books||before.length){
-      const key=require('node:crypto').randomUUID();
-      const versions=new Map((Array.isArray(r)?r:[r]).map(n=>[n.id,n.version]));
-      if(books||before.some(n=>versions.get(n.id)!==n.version)){
-        rememberUndo(e.sender,{key,books,after:books?JSON.stringify(lib.books()):null,
-          before:before.map(n=>({...n,expectedVersion:versions.get(n.id)}))});
-        e.sender.send(CHANNELS.changed,{type:'undo',key,count:books?1:before.length});
+    if (books || before.length) {
+      const key = require('node:crypto').randomUUID();
+      const versions = new Map((Array.isArray(r) ? r : [r]).map((n) => [n.id, n.version]));
+      if (books || before.some((n) => versions.get(n.id) !== n.version)) {
+        rememberUndo(e.sender, {
+          key,
+          books,
+          after: books ? JSON.stringify(lib.books()) : null,
+          before: before.map((n) => ({ ...n, expectedVersion: versions.get(n.id) })),
+        });
+        e.sender.send(CHANNELS.changed, { type: 'undo', key, count: books ? 1 : before.length });
       }
     }
     if (!readOnlyCommands.has(name)) {
       let detail = {};
-      if (['task.toggle','note.update', 'note.create', 'note.duplicate', 'revision.restore'].includes(name) && r?.id) {
+      if (
+        ['task.toggle', 'note.update', 'note.create', 'note.duplicate', 'revision.restore'].includes(name) &&
+        r?.id
+      ) {
         detail = { type: 'note', note: r };
       } else if (['note.trash', 'note.restore', 'note.bulk'].includes(name) && Array.isArray(r)) {
         detail = { type: 'notes', notes: r };
@@ -252,7 +288,8 @@ function registerIpcHandlers({
       onChanged({ type: 'keymap', ...keymapManager.getState() });
       return true;
     }
-    if (name === 'keyCommand') return runNativeKey(p.command, e.sender, windowManager.createWindow, drafts.flush);
+    if (name === 'keyCommand')
+      return runNativeKey(p.command, e.sender, windowManager.createWindow, drafts.flush);
     if (name === 'recordShortcut') {
       e.sender.setIgnoreMenuShortcuts(
         !!p.enabled || windowManager.hasWindow(BrowserWindow.fromWebContents(e.sender)),

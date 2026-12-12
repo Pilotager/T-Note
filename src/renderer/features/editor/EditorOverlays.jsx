@@ -42,7 +42,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
       ['Copy Note Link', 'copyLink'],
       ...(!note.isDraft && !note.trashed ? [['Copy Note Reference for AI', 'copyAIReference']] : []),
       ['Linked to This Note', 'backlinks'],
-      ['Note Connections','connections'],
+      ['Note Connections', 'connections'],
     ],
     [['Revision History…', 'history']],
     [[readonly ? 'Restore to Notebook' : 'Move to Trash', readonly ? 'restore' : 'trash']],
@@ -74,9 +74,12 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
   function navigate(event) {
     if (event.defaultPrevented || event.isComposing) return;
     const stroke = keys.keyEvent(event);
-    const action = groups.flat().find(([, , commandId, scope]) =>
-      commandId && keys.commandBinding(bindings, commandId, scope)?.sequence === stroke,
-    );
+    const action = groups
+      .flat()
+      .find(
+        ([, , commandId, scope]) =>
+          commandId && keys.commandBinding(bindings, commandId, scope)?.sequence === stroke,
+      );
     if (action) {
       event.preventDefault();
       event.stopPropagation();
@@ -123,13 +126,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
           {group.map(([label, name, commandId, scope]) => {
             const sequence = commandId && keys.commandBinding(bindings, commandId, scope)?.sequence;
             return (
-              <button
-                key={name}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => activate(name)}
-              >
+              <button key={name} type="button" role="menuitem" tabIndex={-1} onClick={() => activate(name)}>
                 <span>{tr(label)}</span>
                 {sequence && <kbd aria-hidden="true">{keys.keySymbol(sequence)}</kbd>}
               </button>
@@ -270,7 +267,11 @@ export function EditorMenus({
           className="ed-menu ed-context"
           style={{ left: context.left, top: context.top }}
         >
-          {context.reference&&<button onClick={()=>act('stableReference',context.reference)}>{tr('Copy Stable Passage Link')}</button>}
+          {context.reference && (
+            <button onClick={() => act('stableReference', context.reference)}>
+              {tr('Copy Stable Passage Link')}
+            </button>
+          )}
           {context.reference && (
             <button onClick={() => act('copyAIReference', context.reference)}>
               {tr('Copy Selection Reference for AI')}
@@ -351,9 +352,7 @@ export function EditorMenus({
                   <button onClick={() => speakText?.(context.selection)}>{tr('Speak Selection')}</button>
                 </>
               )}
-              {context.speaking && (
-                <button onClick={() => stopSpeaking?.()}>{tr('Stop Speaking')}</button>
-              )}
+              {context.speaking && <button onClick={() => stopSpeaking?.()}>{tr('Stop Speaking')}</button>}
               {context.type === 'editor' && !readonly && (
                 <button
                   onClick={() => {
@@ -464,11 +463,13 @@ export function EditorDialogs({
     <>
       {selectionTools && mode !== 'preview' && (
         <div className="ed-format" style={selectionTools} onMouseDown={(e) => e.preventDefault()}>
-          {formatting.filter(([key])=>!prefs.hiddenTools?.includes(key)).map(([name, label, Icon]) => (
-            <Button label={tr(label)} key={name} onClick={() => onFormat(name)}>
-              <Icon />
-            </Button>
-          ))}
+          {formatting
+            .filter(([key]) => !prefs.hiddenTools?.includes(key))
+            .map(([name, label, Icon]) => (
+              <Button label={tr(label)} key={name} onClick={() => onFormat(name)}>
+                <Icon />
+              </Button>
+            ))}
           {onExtractSelection && (
             <>
               <i className="ed-bar-sep" aria-hidden="true" />
@@ -500,7 +501,9 @@ export function EditorDialogs({
           style={{ top: imageTool.top, left: imageTool.left }}
           onMouseDown={(e) => e.preventDefault()}
         >
-          <button type="button" onClick={onEditImage}>{tr('Edit Image')}</button>
+          <button type="button" onClick={onEditImage}>
+            {tr('Edit Image')}
+          </button>
           {[
             ['auto', tr('Auto'), 'auto'],
             ['small', '30%', '30%'],
@@ -526,7 +529,9 @@ export function EditorDialogs({
           style={{ top: tableTool.top, left: tableTool.left }}
           onMouseDown={(e) => e.preventDefault()}
         >
-          <Button label={tr('Edit Table')} onClick={()=>onTableAction('grid')}>▦</Button>
+          <Button label={tr('Edit Table')} onClick={() => onTableAction('grid')}>
+            ▦
+          </Button>
           <Button label={tr('Add row')} onClick={() => onTableAction?.('row-add')}>
             <Rows2 />
             <Plus className="ed-sub-icon" />

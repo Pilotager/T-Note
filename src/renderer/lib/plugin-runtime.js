@@ -75,7 +75,12 @@ export function syncPluginRuntime(plugins, host = {}) {
         }
       },
       registerCommand(def) {
-        if (def && typeof def.id === 'string' && typeof def.title === 'string' && typeof def.run === 'function') {
+        if (
+          def &&
+          typeof def.id === 'string' &&
+          typeof def.title === 'string' &&
+          typeof def.run === 'function'
+        ) {
           pluginCmds.push({
             id: plugin.id + ':' + def.id,
             title: def.title,
@@ -123,4 +128,4 @@ export function disposeAllPlugins() {
   for (const id of [...activePlugins.keys()]) disposePlugin(id);
 }
 
-export const hasMarkdownTransforms=()=>[...markdownTransforms.values()].some(f=>f.length);
+export const hasMarkdownTransforms = () => [...markdownTransforms.values()].some((f) => f.length);

@@ -5,7 +5,7 @@ let current = messages.resolveLanguage(fold.initialLanguage, navigator.languages
 const subscribers = new Set();
 function apply(locale) {
   if (locale !== 'en' && locale !== 'zh-CN') return;
-  if(typeof document!=='undefined')document.documentElement.lang = locale;
+  if (typeof document !== 'undefined') document.documentElement.lang = locale;
   if (current === locale) return;
   current = locale;
   for (const fn of subscribers) fn();

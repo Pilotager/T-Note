@@ -9,15 +9,31 @@ export const EditorTabBar = React.memo(function EditorTabBar({
   onSelect,
   onClose,
   onTogglePin,
-  onNewTab,onMenu,onMove,onRename,
+  onNewTab,
+  onMenu,
+  onMove,
+  onRename,
 }) {
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
 
-  React.useLayoutEffect(()=>{document.querySelector('.editor-tab.active')?.scrollIntoView({block:'nearest',inline:'nearest'})},[tabs,activeId]);
-  function close(e,id){
-    const tab=e.currentTarget.closest('.editor-tab');
-    if(!tab||matchMedia('(prefers-reduced-motion: reduce)').matches)return onClose(id);
-    tab.animate([{maxWidth:tab.offsetWidth+'px',minWidth:0},{maxWidth:'0px',minWidth:0,opacity:0,paddingInline:0}],{duration:110,easing:'ease-out'}).finished.then(()=>onClose(id),()=>{});
+  React.useLayoutEffect(() => {
+    document.querySelector('.editor-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tabs, activeId]);
+  function close(e, id) {
+    const tab = e.currentTarget.closest('.editor-tab');
+    if (!tab || matchMedia('(prefers-reduced-motion: reduce)').matches) return onClose(id);
+    tab
+      .animate(
+        [
+          { maxWidth: tab.offsetWidth + 'px', minWidth: 0 },
+          { maxWidth: '0px', minWidth: 0, opacity: 0, paddingInline: 0 },
+        ],
+        { duration: 110, easing: 'ease-out' },
+      )
+      .finished.then(
+        () => onClose(id),
+        () => {},
+      );
   }
   if (!tabs.length) return null;
 
@@ -34,27 +50,31 @@ export const EditorTabBar = React.memo(function EditorTabBar({
               key={tab.id}
               role="tab"
               aria-selected={active}
-              className={
-                'editor-tab' + (active ? ' active' : '') + (tab.pinned ? ' pinned' : '')
-              }
-              title={[label,n.excerpt||n.body?.slice(0,180)].filter(Boolean).join('\n')}
-              draggable tabIndex={active?0:-1}
-              onKeyDown={e=>{if(e.target===e.currentTarget && e.key==='Enter')onSelect(tab.id)}}
-              onDoubleClick={()=>onRename(tab.id)}
-              onDragStart={e=>e.dataTransfer.setData('application/x-tnote-tab',tab.id)}
-              onDragOver={e=>e.preventDefault()}
-              onDrop={e=>{e.preventDefault();onMove(e.dataTransfer.getData('application/x-tnote-tab'),tab.id)}}
+              className={'editor-tab' + (active ? ' active' : '') + (tab.pinned ? ' pinned' : '')}
+              title={[label, n.excerpt || n.body?.slice(0, 180)].filter(Boolean).join('\n')}
+              draggable
+              tabIndex={active ? 0 : -1}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && e.key === 'Enter') onSelect(tab.id);
+              }}
+              onDoubleClick={() => onRename(tab.id)}
+              onDragStart={(e) => e.dataTransfer.setData('application/x-tnote-tab', tab.id)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                onMove(e.dataTransfer.getData('application/x-tnote-tab'), tab.id);
+              }}
               onClick={() => onSelect(tab.id)}
               onAuxClick={(e) => {
                 if (e.button === 1) {
                   e.preventDefault();
-                  close(e,tab.id);
+                  close(e, tab.id);
                 }
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                onMenu(e,tab);
+                onMenu(e, tab);
               }}
             >
               <button
@@ -77,7 +97,7 @@ export const EditorTabBar = React.memo(function EditorTabBar({
                 aria-label={tr('Close tab')}
                 onClick={(e) => {
                   e.stopPropagation();
-                  close(e,tab.id);
+                  close(e, tab.id);
                 }}
               >
                 <X size={12} />

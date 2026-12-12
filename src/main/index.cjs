@@ -107,7 +107,18 @@ function rebuildMenu() {
 }
 
 function changed(detail = {}) {
-  if (detail?.type === 'agent' && ['create_note', 'update_note', 'patch_note','update_section','toggle_task','batch_update_notes'].includes(detail.action) && detail.id) {
+  if (
+    detail?.type === 'agent' &&
+    [
+      'create_note',
+      'update_note',
+      'patch_note',
+      'update_section',
+      'toggle_task',
+      'batch_update_notes',
+    ].includes(detail.action) &&
+    detail.id
+  ) {
     const list = lib.pref('agentUnread', []);
     if (!list.includes(detail.id))
       lib.command('prefs.set', { key: 'agentUnread', value: [...list, detail.id] });
@@ -171,18 +182,21 @@ function setup() {
   });
   windowManager.createWindow();
   if (!headless) {
-    const remind=()=>{
-      const day=require('../shared/markdown-tools.cjs').dateKey();
-      if(!lib?.pref('taskReminders',false)||lib.pref('taskReminderDay','')===day)return;
-      const count=lib.command('task.list',{checked:false}).filter(t=>t.due&&t.due<=day).length;
-      const {Notification}=require('electron');
-      if(!count||!Notification.isSupported())return;
-      const notice=new Notification({title:tr('Task Center'),body:tr('{n} tasks due',{n:count})});
-      notice.on('click',()=>{windowManager.showOrCreateWindow();windowManager.sendAction('tasks')});
+    const remind = () => {
+      const day = require('../shared/markdown-tools.cjs').dateKey();
+      if (!lib?.pref('taskReminders', false) || lib.pref('taskReminderDay', '') === day) return;
+      const count = lib.command('task.list', { checked: false }).filter((t) => t.due && t.due <= day).length;
+      const { Notification } = require('electron');
+      if (!count || !Notification.isSupported()) return;
+      const notice = new Notification({ title: tr('Task Center'), body: tr('{n} tasks due', { n: count }) });
+      notice.on('click', () => {
+        windowManager.showOrCreateWindow();
+        windowManager.sendAction('tasks');
+      });
       notice.show();
-      lib.command('prefs.set',{key:'taskReminderDay',value:day});
+      lib.command('prefs.set', { key: 'taskReminderDay', value: day });
     };
-    setInterval(remind,60000).unref();
+    setInterval(remind, 60000).unref();
   }
   try {
     keymapManager.reload();
@@ -192,7 +206,9 @@ function setup() {
   rebuildMenu();
   trayManager.sync(Boolean(prefs.runInBackground));
   setImmediate(() => {
-    Promise.resolve(services.start()).catch((error) => windowManager.broadcast(CHANNELS.error, error.message));
+    Promise.resolve(services.start()).catch((error) =>
+      windowManager.broadcast(CHANNELS.error, error.message),
+    );
   });
 }
 

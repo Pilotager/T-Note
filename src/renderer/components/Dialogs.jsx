@@ -20,7 +20,7 @@ export function Dialog({ title, onClose, children, wide = false, animated = true
       el.querySelector('button');
     first?.focus();
     function trap(e) {
-      if (e.isComposing || e.keyCode===229) return;
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current?.();
@@ -41,14 +41,15 @@ export function Dialog({ title, onClose, children, wide = false, animated = true
         first.focus();
       }
     }
-    function fallback(e){
-      if(!e.isComposing && !el.closest('[inert]') && e.target===document.body && e.key==='Escape') trap(e);
+    function fallback(e) {
+      if (!e.isComposing && !el.closest('[inert]') && e.target === document.body && e.key === 'Escape')
+        trap(e);
     }
-    document.addEventListener('keydown',fallback);
+    document.addEventListener('keydown', fallback);
     el.addEventListener('keydown', trap);
     return () => {
       el.removeEventListener('keydown', trap);
-      document.removeEventListener('keydown',fallback);
+      document.removeEventListener('keydown', fallback);
       if (
         last?.isConnected &&
         (el.contains(document.activeElement) || document.activeElement === document.body)
@@ -72,12 +73,7 @@ export function Dialog({ title, onClose, children, wide = false, animated = true
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <MotionSurface
-        effect="backdrop"
-        enabled={animated}
-        className="modal-backdrop"
-        aria-hidden="true"
-      />
+      <MotionSurface effect="backdrop" enabled={animated} className="modal-backdrop" aria-hidden="true" />
       <MotionSurface
         as="section"
         effect="dialog"
@@ -132,13 +128,31 @@ function renderHighlighted(text, indices) {
   for (let i = 0; i < text.length; i++) {
     const hit = set.has(i);
     if (hit !== marking) {
-      if (buf) out.push(marking ? <mark className="picker-match" key={i}>{buf}</mark> : buf);
+      if (buf)
+        out.push(
+          marking ? (
+            <mark className="picker-match" key={i}>
+              {buf}
+            </mark>
+          ) : (
+            buf
+          ),
+        );
       buf = '';
       marking = hit;
     }
     buf += text[i];
   }
-  if (buf) out.push(marking ? <mark className="picker-match" key="end">{buf}</mark> : buf);
+  if (buf)
+    out.push(
+      marking ? (
+        <mark className="picker-match" key="end">
+          {buf}
+        </mark>
+      ) : (
+        buf
+      ),
+    );
   return out;
 }
 
@@ -272,7 +286,10 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
       <footer className="picker-footer">
         {tr('↑ ↓ to select')} <span>{tr('↵ to open')}</span>
         {totalMatched > visible.length && (
-          <span> · {visible.length}/{totalMatched}</span>
+          <span>
+            {' '}
+            · {visible.length}/{totalMatched}
+          </span>
         )}
       </footer>
     </Dialog>

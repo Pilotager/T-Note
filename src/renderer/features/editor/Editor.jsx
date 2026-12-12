@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {foldedRanges,foldEffect,toggleFold,unfoldAll} from '@codemirror/language';
+import { foldedRanges, foldEffect, toggleFold, unfoldAll } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { closeSearchPanel, openSearchPanel } from '@codemirror/search';
@@ -35,7 +35,7 @@ import { EditorDialogs, EditorMenus } from './EditorOverlays';
 import { Button } from './EditorPrimitives';
 import { runEditorKeyCommand } from './keymap';
 import { collectPreviewHighlights, selectPreviewHighlight } from './preview-highlights';
-import {usePreview} from './use-preview';
+import { usePreview } from './use-preview';
 import { morphPreviewBody } from './preview-morph';
 import { previewSelectionReference } from './preview-selection';
 import { PreviewMetadata } from './PreviewMetadata';
@@ -48,8 +48,8 @@ import {
 } from './scroll-sync';
 import { scrollVimPreview } from '../../lib/vim-mappings';
 
-const ImageEdit=React.lazy(()=>import('./ImageEdit'));
-const TableEditor=React.lazy(()=>import('./TableEditor'));
+const ImageEdit = React.lazy(() => import('./ImageEdit'));
+const TableEditor = React.lazy(() => import('./TableEditor'));
 let cachedVimMod = null;
 let vimModPromise = null;
 function loadVimMode() {
@@ -69,22 +69,36 @@ function loadVimMode() {
 }
 
 const savedEditors = new Map();
-const locationKey='t-note-positions-v1';
-function positions(){
- try{return JSON.parse(localStorage.getItem(locationKey))||{}}catch{return {}}
+const locationKey = 't-note-positions-v1';
+function positions() {
+  try {
+    return JSON.parse(localStorage.getItem(locationKey)) || {};
+  } catch {
+    return {};
+  }
 }
-function remember(id,view,preview,mode){
- if(!id||id==='__draft__')return;
- try{
-   const entries=positions();
-   delete entries[id];
-   const folds=[];
-   foldedRanges(view.state).between(0,view.state.doc.length,(from,to)=>{
-     folds.push([from,to,view.state.doc.lineAt(from).text.slice(0,100)]);
-   });
-   entries[id]={folds,length:view.state.doc.length,head:view.state.selection.main.head,scroll:view.scrollDOM.scrollTop,preview:preview?.scrollTop||0,mode};
-   localStorage.setItem(locationKey,JSON.stringify(Object.fromEntries(Object.entries(entries).slice(-160))));
- }catch{}
+function remember(id, view, preview, mode) {
+  if (!id || id === '__draft__') return;
+  try {
+    const entries = positions();
+    delete entries[id];
+    const folds = [];
+    foldedRanges(view.state).between(0, view.state.doc.length, (from, to) => {
+      folds.push([from, to, view.state.doc.lineAt(from).text.slice(0, 100)]);
+    });
+    entries[id] = {
+      folds,
+      length: view.state.doc.length,
+      head: view.state.selection.main.head,
+      scroll: view.scrollDOM.scrollTop,
+      preview: preview?.scrollTop || 0,
+      mode,
+    };
+    localStorage.setItem(
+      locationKey,
+      JSON.stringify(Object.fromEntries(Object.entries(entries).slice(-160))),
+    );
+  } catch {}
 }
 
 function sameTool(a, b) {
@@ -122,16 +136,16 @@ const Editor = React.memo(function Editor({
   canBack = true,
   canForward = true,
 }) {
-  const [peek,setPeek]=useState(null);
-  const peekLink=useRef(null);
+  const [peek, setPeek] = useState(null);
+  const peekLink = useRef(null);
   const [panel, setPanel] = useState('');
   const [tagInput, setTagInput] = useState('');
   const [outlineInput, setOutlineInput] = useState('');
   const [selectionTools, setSelectionTools] = useState(null);
   const [linkTool, setLinkTool] = useState(null);
   const [imageTool, setImageTool] = useState(null);
-  const [imageDialog,editImage]=useState(null);
-  const [tableDialog,editTable]=useState(null);
+  const [imageDialog, editImage] = useState(null);
+  const [tableDialog, editTable] = useState(null);
   const [tableTool, setTableTool] = useState(null);
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
@@ -153,7 +167,7 @@ const Editor = React.memo(function Editor({
       return false;
     }
   });
-  const lastView=useRef();
+  const lastView = useRef();
   const [activeLine, setActiveLine] = useState(1);
   const inspectorOpenRef = useRef(inspectorOpen);
   inspectorOpenRef.current = inspectorOpen;
@@ -175,7 +189,7 @@ const Editor = React.memo(function Editor({
   const viewRef = useRef(null);
   const api = useRef({});
   const fileInput = useRef(null);
-  const chapter=useRef();
+  const chapter = useRef();
   const titleInput = useRef(null);
   const selectionTick = useRef(0);
   const idleNesTimer = useRef(null);
@@ -204,25 +218,25 @@ const Editor = React.memo(function Editor({
   const dark = theme === 'dark' || theme === 'kanagawa' || (theme === 'system' && systemDark);
   const locale = getLocale();
   const needsParsed = mode !== 'edit' || panel === 'outline';
-  const input=useMemo(()=>({sessionKey,body:note?.body||''}),[sessionKey,note?.body]);
-  const deferred=useDeferredValue(input);
-  const deferredBody=deferred.sessionKey===sessionKey?deferred.body:input.body;
+  const input = useMemo(() => ({ sessionKey, body: note?.body || '' }), [sessionKey, note?.body]);
+  const deferred = useDeferredValue(input);
+  const deferredBody = deferred.sessionKey === sessionKey ? deferred.body : input.body;
   const previewBody = mode === 'split' ? deferredBody : note?.body || '';
-  const parsed=usePreview(needsParsed,sessionKey,previewBody,notes,tags,assetUrl,locale,mdRevision);
-  const pendingScroll=useRef(null);
+  const parsed = usePreview(needsParsed, sessionKey, previewBody, notes, tags, assetUrl, locale, mdRevision);
+  const pendingScroll = useRef(null);
   const getOutline = () =>
     needsParsed ? parsed.outline : parseNote(note?.body || '', assetUrl, { notes, tags }).outline;
   const [statusId, statusName, StatusIcon] = statuses.find(([s]) => s === note?.status) || statuses[0];
   const book = books.find((b) => b.id === note?.bookId);
   const [backlinks, setBacklinks] = useState([]);
   useEffect(() => {
-    if (!currentId || note?.isDraft || (mode==='edit' && !inspectorOpen && panel!=='backlinks')) {
+    if (!currentId || note?.isDraft || (mode === 'edit' && !inspectorOpen && panel !== 'backlinks')) {
       setBacklinks([]);
       return;
     }
     let cancelled = false;
     fold
-      .command('note.backlinks', { id: currentId,summary:true })
+      .command('note.backlinks', { id: currentId, summary: true })
       .then((list) => {
         if (!cancelled) setBacklinks(Array.isArray(list) ? list : []);
       })
@@ -232,7 +246,7 @@ const Editor = React.memo(function Editor({
     return () => {
       cancelled = true;
     };
-  }, [currentId, note?.isDraft, backlinkVersion, mode, inspectorOpen, panel==='backlinks']);
+  }, [currentId, note?.isDraft, backlinkVersion, mode, inspectorOpen, panel === 'backlinks']);
   const chosenTags = (note?.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
   const matchingTags = tags.filter((t) => t.name.toLocaleLowerCase().includes(tagInput.toLocaleLowerCase()));
 
@@ -281,22 +295,25 @@ const Editor = React.memo(function Editor({
   function goTo(anchor) {
     const id = decoded(String(anchor || '').replace(/^#/, ''));
     if (!id || !note) return;
-    if(id.startsWith('P') && id.includes('-v')){
-      fold.command('reference.resolve',{id:note.id,anchor:id}).then(r=>{
-        if(api.current.note?.id!==note.id)return;
-        if(r.changed)toast(tr('Reference verified against a newer version'));
-        goTo(r.anchor);
-      }).catch(()=>toast(tr('This passage has changed or is ambiguous')));
+    if (id.startsWith('P') && id.includes('-v')) {
+      fold
+        .command('reference.resolve', { id: note.id, anchor: id })
+        .then((r) => {
+          if (api.current.note?.id !== note.id) return;
+          if (r.changed) toast(tr('Reference verified against a newer version'));
+          goTo(r.anchor);
+        })
+        .catch(() => toast(tr('This passage has changed or is ambiguous')));
       return;
     }
     const range = id.match(/^L(\d+)(?:-L?(\d+))?$/i);
-    const entry = !range && getOutline().find(
-      (h) => !h.task && (h.slug === id || headingSlug(h.label) === headingSlug(id)),
-    );
+    const entry =
+      !range &&
+      getOutline().find((h) => !h.task && (h.slug === id || headingSlug(h.label) === headingSlug(id)));
     const line = range ? Math.max(1, Number(range[1])) : entry?.line;
     if (!line) return;
     const v = viewRef.current;
-    if(parsed.pending)pendingScroll.current={sessionKey,anchor};
+    if (parsed.pending) pendingScroll.current = { sessionKey, anchor };
     if (v) {
       const doc = v.state.doc;
       const from = doc.line(Math.min(doc.lines, line)).from;
@@ -343,7 +360,12 @@ const Editor = React.memo(function Editor({
               ')',
           );
       }
-      if ((api.current.note?.sessionKey || api.current.note?.id) !== session || v !== viewRef.current || !links.length) return;
+      if (
+        (api.current.note?.sessionKey || api.current.note?.id) !== session ||
+        v !== viewRef.current ||
+        !links.length
+      )
+        return;
       const text = links.join('\n');
       if (originalDoc === v.state.doc)
         v.dispatch({
@@ -673,11 +695,11 @@ const Editor = React.memo(function Editor({
       const sel = view.state.selection.main;
       const start = view.state.doc.lineAt(sel.from).number;
       const end = view.state.doc.lineAt(sel.empty ? sel.to : sel.to - 1).number;
-      const heading = getOutline().filter((h) => !h.task && h.line <= start).at(-1);
+      const heading = getOutline()
+        .filter((h) => !h.task && h.line <= start)
+        .at(-1);
       if (id === 'editor:copy-section-link' && !heading) return false;
-      copyAnchor(
-        id === 'editor:copy-section-link' ? heading.slug : lineAnchor(start, end),
-      );
+      copyAnchor(id === 'editor:copy-section-link' ? heading.slug : lineAnchor(start, end));
       return true;
     }
     if (
@@ -791,24 +813,25 @@ const Editor = React.memo(function Editor({
         toggleInspector();
         break;
       case 'codeLanguage': {
-        const v=viewRef.current;
-        if(!v||readonly||!/^[a-zA-Z0-9_+#.-]+$/.test(detail.lang))return;
-        let open=null;
-        for(let i=1;i<=v.state.doc.lineAt(v.state.selection.main.head).number;i++){
-          const line=v.state.doc.line(i),m=line.text.match(/^(\s*(?:\x60{3,}|~{3,}))([^\s]*)/);
-          if(!m)continue;
-          if(!open)open={line,m};
-          else if(m[1].trim().startsWith(open.m[1].trim())&&!m[2])open=null;
+        const v = viewRef.current;
+        if (!v || readonly || !/^[a-zA-Z0-9_+#.-]+$/.test(detail.lang)) return;
+        let open = null;
+        for (let i = 1; i <= v.state.doc.lineAt(v.state.selection.main.head).number; i++) {
+          const line = v.state.doc.line(i),
+            m = line.text.match(/^(\s*(?:\x60{3,}|~{3,}))([^\s]*)/);
+          if (!m) continue;
+          if (!open) open = { line, m };
+          else if (m[1].trim().startsWith(open.m[1].trim()) && !m[2]) open = null;
         }
-        if(open){
-          const from=open.line.from+open.m[1].length;
-          v.dispatch({changes:{from,to:from+open.m[2].length,insert:detail.lang}});
-        }else toast(tr('Place the cursor in a code block'));
+        if (open) {
+          const from = open.line.from + open.m[1].length;
+          v.dispatch({ changes: { from, to: from + open.m[2].length, insert: detail.lang } });
+        } else toast(tr('Place the cursor in a code block'));
         break;
       }
       case 'toggleFold':
       case 'unfoldAll':
-        if(viewRef.current)(name==='toggleFold'?toggleFold:unfoldAll)(viewRef.current);
+        if (viewRef.current) (name === 'toggleFold' ? toggleFold : unfoldAll)(viewRef.current);
         break;
       case 'focus-title':
         titleInput.current?.focus();
@@ -833,11 +856,14 @@ const Editor = React.memo(function Editor({
         extractSelectionToNote();
         break;
       case 'pasteTable':
-        import('./delimited').then(async({delimitedTable})=>{
-          const text=delimitedTable(await fold.system('readClipboardText'));
-          if(sessionKey!==(api.current.note?.sessionKey||api.current.note?.id))return;
-          if(text)writeSelection(text);else toast(tr('No CSV or TSV table on the clipboard'));
-        }).catch(e=>toast(e.message));
+        import('./delimited')
+          .then(async ({ delimitedTable }) => {
+            const text = delimitedTable(await fold.system('readClipboardText'));
+            if (sessionKey !== (api.current.note?.sessionKey || api.current.note?.id)) return;
+            if (text) writeSelection(text);
+            else toast(tr('No CSV or TSV table on the clipboard'));
+          })
+          .catch((e) => toast(e.message));
         break;
       case 'paste-plain':
         pastePlainText();
@@ -910,7 +936,10 @@ const Editor = React.memo(function Editor({
         .slice(0, 80) || tr('Untitled');
     const body =
       firstNonEmpty >= 0 && /^#{1,6}\s+/.test(lines[firstNonEmpty].trim())
-        ? lines.slice(firstNonEmpty + 1).join('\n').replace(/^\n+/, '')
+        ? lines
+            .slice(firstNonEmpty + 1)
+            .join('\n')
+            .replace(/^\n+/, '')
         : raw;
     const id = currentId;
     const original = v.state.doc;
@@ -989,41 +1018,68 @@ const Editor = React.memo(function Editor({
     if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
   }
 
-  useEffect(()=>{
-    let ticket=0,timer;
-    const root=pane.current;
-    if(!root)return;
-    function reset(){
-      clearTimeout(timer);ticket++;peekLink.current=null;setPeek(null);
+  useEffect(() => {
+    let ticket = 0,
+      timer;
+    const root = pane.current;
+    if (!root) return;
+    function reset() {
+      clearTimeout(timer);
+      ticket++;
+      peekLink.current = null;
+      setPeek(null);
     }
-    function show(anchor){
-      if(!anchor||anchor===peekLink.current)return;
+    function show(anchor) {
+      if (!anchor || anchor === peekLink.current) return;
       reset();
-      const link=parseNoteLink(anchor.getAttribute('href'));
-      if(!link)return;
-      peekLink.current=anchor;
-      const seq=ticket;
-      timer=setTimeout(async()=>{
-        try{
-          const n=await fold.command('note.get',{id:link.id});
-          if(ticket!==seq||n.trashed||!anchor.isConnected)return;
-          const rect=anchor.getBoundingClientRect(),base=root.getBoundingClientRect();
-          const start=Number(link.anchor?.match(/^L(\d+)/)?.[1]||1)-1;
-          const body=n.body.split(/\r?\n/).slice(start).join('\n').trim().split(/\n\s*\n/);
-          const text=(body[0]?.startsWith('#')?body[1]||body[0]:body[0])||'';
-          setPeek({title:n.title,text:text.slice(0,1200),left:Math.max(4,Math.min(rect.left-base.left,base.width-346)),top:Math.max(0,Math.min(rect.bottom-base.top+6,base.height-220))});
-        }catch{}
-      },180);
+      const link = parseNoteLink(anchor.getAttribute('href'));
+      if (!link) return;
+      peekLink.current = anchor;
+      const seq = ticket;
+      timer = setTimeout(async () => {
+        try {
+          const n = await fold.command('note.get', { id: link.id });
+          if (ticket !== seq || n.trashed || !anchor.isConnected) return;
+          const rect = anchor.getBoundingClientRect(),
+            base = root.getBoundingClientRect();
+          const start = Number(link.anchor?.match(/^L(\d+)/)?.[1] || 1) - 1;
+          const body = n.body
+            .split(/\r?\n/)
+            .slice(start)
+            .join('\n')
+            .trim()
+            .split(/\n\s*\n/);
+          const text = (body[0]?.startsWith('#') ? body[1] || body[0] : body[0]) || '';
+          setPeek({
+            title: n.title,
+            text: text.slice(0, 1200),
+            left: Math.max(4, Math.min(rect.left - base.left, base.width - 346)),
+            top: Math.max(0, Math.min(rect.bottom - base.top + 6, base.height - 220)),
+          });
+        } catch {}
+      }, 180);
     }
-    const selector='.ed-preview a[href^="t-note://note/"]';
-    const move=e=>{const a=e.target.closest(selector);if(a)show(a);else if(peekLink.current)reset()};
-    const key=e=>{if(e.key==='Alt')show(root.querySelector(selector+':hover'))};
-    root.addEventListener('pointerover',move);
-    root.addEventListener('pointerleave',reset);
-    root.addEventListener('scroll',reset,true);
-    window.addEventListener('keydown',key);
-    return ()=>{reset();root.removeEventListener('pointerover',move);root.removeEventListener('pointerleave',reset);root.removeEventListener('scroll',reset,true);window.removeEventListener('keydown',key)};
-  },[sessionKey,mode]);
+    const selector = '.ed-preview a[href^="t-note://note/"]';
+    const move = (e) => {
+      const a = e.target.closest(selector);
+      if (a) show(a);
+      else if (peekLink.current) reset();
+    };
+    const key = (e) => {
+      if (e.key === 'Alt') show(root.querySelector(selector + ':hover'));
+    };
+    root.addEventListener('pointerover', move);
+    root.addEventListener('pointerleave', reset);
+    root.addEventListener('scroll', reset, true);
+    window.addEventListener('keydown', key);
+    return () => {
+      reset();
+      root.removeEventListener('pointerover', move);
+      root.removeEventListener('pointerleave', reset);
+      root.removeEventListener('scroll', reset, true);
+      window.removeEventListener('keydown', key);
+    };
+  }, [sessionKey, mode]);
   function followLink(href, linkText = '') {
     const link = parseNoteLink(href);
     if (link) {
@@ -1107,9 +1163,7 @@ const Editor = React.memo(function Editor({
       e.preventDefault();
       const href = anchorEl.getAttribute('href') || '';
       const parsedLink = parseNoteLink(href);
-      const isBroken = Boolean(
-        parsedLink && !notes.some((n) => n.id === parsedLink.id && !n.trashed),
-      );
+      const isBroken = Boolean(parsedLink && !notes.some((n) => n.id === parsedLink.id && !n.trashed));
       setContext({
         ...position,
         type: 'link',
@@ -1263,11 +1317,11 @@ const Editor = React.memo(function Editor({
     tags,
     prefs,
     assetUrl,
-    onEdit: (patch,update) => {
+    onEdit: (patch, update) => {
       if (Object.hasOwn(patch, 'body')) {
         lastEmittedBodyRef.current = { key: sessionKey, body: patch.body };
       }
-      onEdit(patch,update);
+      onEdit(patch, update);
     },
     onAction,
     openMedia: setMedia,
@@ -1365,7 +1419,7 @@ const Editor = React.memo(function Editor({
     const key = sessionKey + (readonly ? ':readonly' : '');
     const saved = savedEditors.get(key);
     savedEditors.delete(key);
-    const stored=positions()[note.id];
+    const stored = positions()[note.id];
     const body = note.body;
     const reused = saved?.state?.doc.toString() === body;
     const state = reused
@@ -1379,9 +1433,12 @@ const Editor = React.memo(function Editor({
           ],
         });
     const warm = reused && saved?.view;
-    if(!warm)saved?.view?.destroy();
+    if (!warm) saved?.view?.destroy();
     const v = warm || new EditorView({ state, parent: host.current });
-    if(warm){host.current.appendChild(v.dom);v.requestMeasure()}
+    if (warm) {
+      host.current.appendChild(v.dom);
+      v.requestMeasure();
+    }
     viewRef.current = v;
     if (reused) {
       initialLangViewRef.current = null;
@@ -1390,71 +1447,86 @@ const Editor = React.memo(function Editor({
     } else {
       initialLangViewRef.current = v;
       initialDisplayViewRef.current = v;
-      if(stored?.length===v.state.doc.length&&stored.folds?.length){
-        const effects=stored.folds.filter(([from,to,line])=>from>=0&&to>from&&to<=v.state.doc.length&&v.state.doc.lineAt(from).text.slice(0,100)===line)
-          .map(([from,to])=>foldEffect.of({from,to}));
-        if(effects.length)v.dispatch({effects});
+      if (stored?.length === v.state.doc.length && stored.folds?.length) {
+        const effects = stored.folds
+          .filter(
+            ([from, to, line]) =>
+              from >= 0 &&
+              to > from &&
+              to <= v.state.doc.length &&
+              v.state.doc.lineAt(from).text.slice(0, 100) === line,
+          )
+          .map(([from, to]) => foldEffect.of({ from, to }));
+        if (effects.length) v.dispatch({ effects });
       }
       if (saved || stored) {
-        const p = Math.min(saved?.state.selection.main.head??stored.head, body.length);
+        const p = Math.min(saved?.state.selection.main.head ?? stored.head, body.length);
         v.dispatch({ selection: { anchor: p } });
       }
     }
     let timer;
-    const persist=()=>remember(api.current.note?.id,v,preview.current,api.current.mode);
-    const schedule=()=>{clearTimeout(timer);timer=setTimeout(persist,350)};
-    const reading=preview.current;
-    const events=['scroll','keyup','pointerup'];
-    for(const event of events){
-      v.scrollDOM.addEventListener(event,schedule,true);
-      reading?.addEventListener(event,schedule,true);
+    const persist = () => remember(api.current.note?.id, v, preview.current, api.current.mode);
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(persist, 350);
+    };
+    const reading = preview.current;
+    const events = ['scroll', 'keyup', 'pointerup'];
+    for (const event of events) {
+      v.scrollDOM.addEventListener(event, schedule, true);
+      reading?.addEventListener(event, schedule, true);
     }
-    window.addEventListener('pagehide',persist);
+    window.addEventListener('pagehide', persist);
     const frame = requestAnimationFrame(() => {
-      if (saved||stored) v.scrollDOM.scrollTop = saved?.scroll ?? stored.scroll;
+      if (saved || stored) v.scrollDOM.scrollTop = saved?.scroll ?? stored.scroll;
       if (preview.current) preview.current.scrollTop = saved?.preview ?? stored?.preview ?? 0;
     });
     return () => {
       clearTimeout(timer);
-      for(const event of events){
-        v.scrollDOM.removeEventListener(event,schedule,true);
-        reading?.removeEventListener(event,schedule,true);
+      for (const event of events) {
+        v.scrollDOM.removeEventListener(event, schedule, true);
+        reading?.removeEventListener(event, schedule, true);
       }
-      window.removeEventListener('pagehide',persist);
-      remember(note.id,v,reading,mode);
+      window.removeEventListener('pagehide', persist);
+      remember(note.id, v, reading, mode);
       cancelAnimationFrame(frame);
       cancelAnimationFrame(selectionTick.current);
       // Finish composition against the owning note even if selection switched
       // before the deferred compositionend handler ran.
-      if(api.current.dirtyDuringComposition && note.id!=='__draft__' && !readonly){
-        api.current.dirtyDuringComposition=false;
-        const current=api.current.note;
-        if(current?.id===note.id)api.current.onEdit({body:v.state.doc.toString()});
-        else onAction('finishComposition',{id:note.id,body:v.state.doc.toString()});
+      if (api.current.dirtyDuringComposition && note.id !== '__draft__' && !readonly) {
+        api.current.dirtyDuringComposition = false;
+        const current = api.current.note;
+        if (current?.id === note.id) api.current.onEdit({ body: v.state.doc.toString() });
+        else onAction('finishComposition', { id: note.id, body: v.state.doc.toString() });
       }
       cachedVimMod?.closeTransientVimPanel?.(v);
-      const park=!api.current.prefs.vimMode && !v.composing && v.state.doc.length<200000;
-      const scroll=v.scrollDOM.scrollTop;
-      if(park){
-        v.dispatch({effects:hostCompartment.reconfigure(hostFacet.of({current:null}))});
+      const park = !api.current.prefs.vimMode && !v.composing && v.state.doc.length < 200000;
+      const scroll = v.scrollDOM.scrollTop;
+      if (park) {
+        v.dispatch({ effects: hostCompartment.reconfigure(hostFacet.of({ current: null })) });
         v.dom.remove();
       }
       savedEditors.delete(key);
       savedEditors.set(key, {
-        view:park?v:null,
+        view: park ? v : null,
         noteId: note.id,
         state: v.state,
         scroll,
         preview: preview.current?.scrollTop || 0,
       });
-      let bytes=0,warmCount=0;
-      for(const [id,entry] of [...savedEditors].reverse()){
-        bytes+=entry.state.doc.length*2;
-        if(entry.view && (++warmCount>3 || bytes>8000000)){entry.view.destroy();entry.view=null}
-        if(bytes>8000000||savedEditors.size>24&&id===savedEditors.keys().next().value)savedEditors.delete(id);
+      let bytes = 0,
+        warmCount = 0;
+      for (const [id, entry] of [...savedEditors].reverse()) {
+        bytes += entry.state.doc.length * 2;
+        if (entry.view && (++warmCount > 3 || bytes > 8000000)) {
+          entry.view.destroy();
+          entry.view = null;
+        }
+        if (bytes > 8000000 || (savedEditors.size > 24 && id === savedEditors.keys().next().value))
+          savedEditors.delete(id);
       }
       viewRef.current = null;
-      if(!park)v.destroy();
+      if (!park) v.destroy();
     };
   }, [sessionKey, readonly, bodyLoaded]);
 
@@ -1463,7 +1535,10 @@ const Editor = React.memo(function Editor({
     const liveIds = new Set(notes.map((n) => n.id));
     if (currentId) liveIds.add(currentId);
     for (const [k, entry] of savedEditors.entries()) {
-      if (entry.noteId && !liveIds.has(entry.noteId)) {entry.view?.destroy();savedEditors.delete(k);}
+      if (entry.noteId && !liveIds.has(entry.noteId)) {
+        entry.view?.destroy();
+        savedEditors.delete(k);
+      }
     }
   }, [notes.length]);
 
@@ -1549,28 +1624,31 @@ const Editor = React.memo(function Editor({
     return () => clearTimeout(idleNesTimer.current);
   }, [note?.body, currentId, readonly, mode, prefs.nesTriggerOnIdle]);
 
-  useLayoutEffect(()=>{
-    const v=viewRef.current,p=preview.current;
-    if(!v||!p)return;
-    const last=lastView.current;
-    if(last?.key===sessionKey&&last.mode!==mode){
-      const line=last.mode==='preview'?last.line:getEditorTopLine(v);
-      const frame=requestAnimationFrame(()=>{
-        if(mode!=='edit')scrollPreviewToLine(p,line);
-        if(mode!=='preview')scrollEditorToLine(v,line);
+  useLayoutEffect(() => {
+    const v = viewRef.current,
+      p = preview.current;
+    if (!v || !p) return;
+    const last = lastView.current;
+    if (last?.key === sessionKey && last.mode !== mode) {
+      const line = last.mode === 'preview' ? last.line : getEditorTopLine(v);
+      const frame = requestAnimationFrame(() => {
+        if (mode !== 'edit') scrollPreviewToLine(p, line);
+        if (mode !== 'preview') scrollEditorToLine(v, line);
       });
-      lastView.current={key:sessionKey,mode,line};
-      return ()=>cancelAnimationFrame(frame);
+      lastView.current = { key: sessionKey, mode, line };
+      return () => cancelAnimationFrame(frame);
     }
-    lastView.current={key:sessionKey,mode,line:1};
-  },[sessionKey,bodyLoaded,mode]);
-  useEffect(()=>{
-    const p=preview.current;
-    if(mode!=='preview'||!p)return;
-    const update=()=>{if(lastView.current)lastView.current.line=getPreviewTopLine(p)};
-    p.addEventListener('scroll',update);
-    return ()=>p.removeEventListener('scroll',update);
-  },[sessionKey,mode,bodyLoaded]);
+    lastView.current = { key: sessionKey, mode, line: 1 };
+  }, [sessionKey, bodyLoaded, mode]);
+  useEffect(() => {
+    const p = preview.current;
+    if (mode !== 'preview' || !p) return;
+    const update = () => {
+      if (lastView.current) lastView.current.line = getPreviewTopLine(p);
+    };
+    p.addEventListener('scroll', update);
+    return () => p.removeEventListener('scroll', update);
+  }, [sessionKey, mode, bodyLoaded]);
   useEffect(() => {
     viewRef.current?.requestMeasure();
     setSelectionTools(null);
@@ -1584,9 +1662,9 @@ const Editor = React.memo(function Editor({
     morphPreviewBody(previewBodyRef.current, parsed.html);
     hydrateCachedDiagrams(previewBodyRef.current, dark);
     invalidatePreviewAnchors(preview.current);
-    if(!parsed.pending && pendingScroll.current?.sessionKey===sessionKey){
-      const {anchor}=pendingScroll.current;
-      pendingScroll.current=null;
+    if (!parsed.pending && pendingScroll.current?.sessionKey === sessionKey) {
+      const { anchor } = pendingScroll.current;
+      pendingScroll.current = null;
       goTo(anchor);
     }
   }, [parsed.html, mode, dark, parsed.pending]);
@@ -1675,9 +1753,7 @@ const Editor = React.memo(function Editor({
       if (e.target?.tagName === 'IMG') reflow();
     };
     const bodyObserver =
-      typeof ResizeObserver === 'function' && previewBodyRef.current
-        ? new ResizeObserver(reflow)
-        : null;
+      typeof ResizeObserver === 'function' && previewBodyRef.current ? new ResizeObserver(reflow) : null;
     if (bodyObserver && previewBodyRef.current) bodyObserver.observe(previewBodyRef.current);
     s.addEventListener('pointerdown', sourceIntent, { passive: true });
     s.addEventListener('focusin', sourceIntent);
@@ -1699,7 +1775,7 @@ const Editor = React.memo(function Editor({
       s.removeEventListener('wheel', sourceIntent);
       p.removeEventListener('pointerdown', previewIntent);
       p.removeEventListener('keydown', previewIntent);
-    p.removeEventListener('wheel', previewIntent);
+      p.removeEventListener('wheel', previewIntent);
       p.removeEventListener('load', onPreviewMediaLoad, true);
       s.removeEventListener('scroll', onSourceScroll);
       p.removeEventListener('scroll', onPreviewScroll);
@@ -1710,7 +1786,7 @@ const Editor = React.memo(function Editor({
     const target = e.target;
     const task = target.closest('[data-task-line]');
     if (task) {
-      if (readonly || parsed.pending || previewBody!==note.body) {
+      if (readonly || parsed.pending || previewBody !== note.body) {
         e.preventDefault();
         return;
       }
@@ -1733,12 +1809,13 @@ const Editor = React.memo(function Editor({
       onEdit({ body: lines.join('\n') });
       return;
     }
-    const foldButton=target.closest('[data-code-fold]');
-    if(foldButton){
-      const collapsed=foldButton.closest('.ed-fence').classList.toggle('collapsed');
-      foldButton.textContent=collapsed?'›':'⌄';
-      foldButton.setAttribute('aria-expanded',String(!collapsed));
-      invalidatePreviewAnchors(preview.current);return;
+    const foldButton = target.closest('[data-code-fold]');
+    if (foldButton) {
+      const collapsed = foldButton.closest('.ed-fence').classList.toggle('collapsed');
+      foldButton.textContent = collapsed ? '›' : '⌄';
+      foldButton.setAttribute('aria-expanded', String(!collapsed));
+      invalidatePreviewAnchors(preview.current);
+      return;
     }
     const copyButton = target.closest('[data-copy-code]');
     if (copyButton) {
@@ -1773,8 +1850,11 @@ const Editor = React.memo(function Editor({
     const a = target.closest('a');
     if (!a) return;
     e.preventDefault();
-    const internal=parseNoteLink(a.getAttribute('href')||'');
-    if(internal&&(e.metaKey||e.ctrlKey)){act('openInTab',{id:internal.id,anchor:internal.anchor});return;}
+    const internal = parseNoteLink(a.getAttribute('href') || '');
+    if (internal && (e.metaKey || e.ctrlKey)) {
+      act('openInTab', { id: internal.id, anchor: internal.anchor });
+      return;
+    }
     followLink(a.getAttribute('href') || '', a.textContent || '');
   };
 
@@ -1792,39 +1872,51 @@ const Editor = React.memo(function Editor({
     }
   }
 
-  useEffect(()=>{
-    const v=viewRef.current,bar=chapter.current,p=preview.current;
-    if(!v||!bar||!p)return;
+  useEffect(() => {
+    const v = viewRef.current,
+      bar = chapter.current,
+      p = preview.current;
+    if (!v || !bar || !p) return;
     let frame;
-    const refresh=()=>{
+    const refresh = () => {
       cancelAnimationFrame(frame);
-      frame=requestAnimationFrame(()=>{
-        const target=mode==='preview'?p:v.scrollDOM;
-        const pct=Math.round(target.scrollTop*100/Math.max(1,target.scrollHeight-target.clientHeight));
-        const line=Math.max(1,Math.floor(mode==='preview'?getPreviewTopLine(p):getEditorTopLine(v)));
-        let heading='';
-        for(let i=Math.min(v.state.doc.lines,line);i>=1;i--){
-          const m=v.state.doc.line(i).text.match(/^#{1,6}\s+(.*)$/);
-          if(m){heading=m[1];break}
+      frame = requestAnimationFrame(() => {
+        const target = mode === 'preview' ? p : v.scrollDOM;
+        const pct = Math.round(
+          (target.scrollTop * 100) / Math.max(1, target.scrollHeight - target.clientHeight),
+        );
+        const line = Math.max(1, Math.floor(mode === 'preview' ? getPreviewTopLine(p) : getEditorTopLine(v)));
+        let heading = '';
+        for (let i = Math.min(v.state.doc.lines, line); i >= 1; i--) {
+          const m = v.state.doc.line(i).text.match(/^#{1,6}\s+(.*)$/);
+          if (m) {
+            heading = m[1];
+            break;
+          }
         }
-        bar.textContent=(heading||note.title||tr('Untitled'))+' · '+pct+'%';
-        bar.style.setProperty('--read',pct+'%');
+        bar.textContent = (heading || note.title || tr('Untitled')) + ' · ' + pct + '%';
+        bar.style.setProperty('--read', pct + '%');
       });
     };
     refresh();
-    v.scrollDOM.addEventListener('scroll',refresh);p.addEventListener('scroll',refresh);
-    return ()=>{cancelAnimationFrame(frame);v.scrollDOM.removeEventListener('scroll',refresh);p.removeEventListener('scroll',refresh)};
-  },[sessionKey,prefs.chapterBar,bodyLoaded,mode,parsed.html]);
+    v.scrollDOM.addEventListener('scroll', refresh);
+    p.addEventListener('scroll', refresh);
+    return () => {
+      cancelAnimationFrame(frame);
+      v.scrollDOM.removeEventListener('scroll', refresh);
+      p.removeEventListener('scroll', refresh);
+    };
+  }, [sessionKey, prefs.chapterBar, bodyLoaded, mode, parsed.html]);
   const themeName = theme === 'kanagawa' ? 'kanagawa' : dark ? 'dark' : 'light';
   const fontSize = (value, fallback) => Math.min(36, Math.max(9, Number(value) || fallback)) + 'px';
   const attrs = {
     'data-editor-theme': themeName,
     'data-mode': mode,
-    'data-focus-text':prefs.paragraphFocus||undefined,
-    'data-smooth-cursor':prefs.smoothCursor||undefined,
-    'data-code-wrap':prefs.wrapCode||undefined,
-    'data-code-lines':prefs.hideCodeNumbers?'off':undefined,
-    'data-live':prefs.livePreview||undefined,
+    'data-focus-text': prefs.paragraphFocus || undefined,
+    'data-smooth-cursor': prefs.smoothCursor || undefined,
+    'data-code-wrap': prefs.wrapCode || undefined,
+    'data-code-lines': prefs.hideCodeNumbers ? 'off' : undefined,
+    'data-live': prefs.livePreview || undefined,
     'data-readable': prefs.readableLineLength === true ? 'true' : undefined,
     style: {
       '--ed-font-size': fontSize(prefs.editorFontSize, 13),
@@ -1868,7 +1960,15 @@ const Editor = React.memo(function Editor({
       aria-label={tr('Note editor')}
       onContextMenu={showContext}
     >
-      {peek&&<div className="link-peek" style={{position:'absolute',left:peek.left,top:peek.top,right:'auto'}}><strong>{peek.title}</strong><p>{peek.text}</p></div>}
+      {peek && (
+        <div
+          className="link-peek"
+          style={{ position: 'absolute', left: peek.left, top: peek.top, right: 'auto' }}
+        >
+          <strong>{peek.title}</strong>
+          <p>{peek.text}</p>
+        </div>
+      )}
       <EditorHeader
         prefs={prefs}
         note={note}
@@ -1899,7 +1999,7 @@ const Editor = React.memo(function Editor({
         canForward={canForward}
         inspectorOpen={inspectorOpen}
         onToggleInspector={toggleInspector}
-        onToggleLive={()=>onPrefs({livePreview:!prefs.livePreview})}
+        onToggleLive={() => onPrefs({ livePreview: !prefs.livePreview })}
       />
       <EditorMenus
         note={note}
@@ -1951,10 +2051,12 @@ const Editor = React.memo(function Editor({
           onAction('createBrokenLink', { oldId, title, bookId: note.bookId, sourceId: currentId });
         }}
       />
-      {prefs.chapterBar&&<button ref={chapter} className="chapter-progress" onClick={()=>command('outline')}/>}
+      {prefs.chapterBar && (
+        <button ref={chapter} className="chapter-progress" onClick={() => command('outline')} />
+      )}
       <div className={'ed-body mode-' + mode}>
         <div className="ed-source-pane" hidden={mode === 'preview'}>
-          {!bodyLoaded&&<div className="note-loading">{note.excerpt||tr('Loading…')}</div>}
+          {!bodyLoaded && <div className="note-loading">{note.excerpt || tr('Loading…')}</div>}
           <div className="ed-cm" ref={host} />
         </div>
         <div
@@ -1978,7 +2080,11 @@ const Editor = React.memo(function Editor({
           }}
           onDoubleClick={(e) => {
             if (e.target.tagName === 'IMG')
-              setMedia({ src:e.target.dataset.originalSrc||e.target.currentSrc||e.target.src,alt:e.target.alt,origin:e.target.getBoundingClientRect().toJSON() });
+              setMedia({
+                src: e.target.dataset.originalSrc || e.target.currentSrc || e.target.src,
+                alt: e.target.alt,
+                origin: e.target.getBoundingClientRect().toJSON(),
+              });
           }}
         >
           <div className="ed-preview">
@@ -1994,7 +2100,9 @@ const Editor = React.memo(function Editor({
               openNote={openNote}
             />
             <div className="ed-preview-body" aria-busy={!!parsed.pending} ref={previewBodyRef} />
-            {prefs.scrollPastEnd !== false && <div className="ed-preview-scroll-past-end" aria-hidden="true" />}
+            {prefs.scrollPastEnd !== false && (
+              <div className="ed-preview-scroll-past-end" aria-hidden="true" />
+            )}
           </div>
         </div>
         {inspectorOpen && (
@@ -2022,26 +2130,55 @@ const Editor = React.memo(function Editor({
         }}
       />
       {prefs.floatingViewControls && <FloatingViewActions pane={pane} mode={mode} onMode={onMode} />}
-      {imageDialog&&<React.Suspense fallback={null}><ImageEdit item={imageDialog} close={()=>editImage(null)} apply={async (alt,file)=>{
-        const v=viewRef.current, img=imageDialog;
-        if(!v||v.state.doc!==img.doc)throw Error(tr('Document changed'));
-        const src=file?await addImage(file):img.src;
-        if(!src||viewRef.current!==v||v.state.doc!==img.doc)throw Error(tr('Document changed'));
-        const changes=[{from:img.altFrom,to:img.altTo,insert:alt}];
-        if(file){
-          const offset=img.doc.sliceString(img.altTo,img.to).indexOf(img.src);
-          if(offset<0)throw Error(tr('Document changed'));
-          changes.push({from:img.altTo+offset,to:img.altTo+offset+img.src.length,insert:src});
-        }
-        v.dispatch({changes});editImage(null);
-      }}/></React.Suspense>}
-      {tableDialog&&<React.Suspense fallback={null}><TableEditor table={tableDialog} close={()=>editTable(null)} apply={text=>{
-        const v=viewRef.current;
-        if(v&&v.state.doc===tableDialog.doc){
-          v.dispatch({changes:{from:tableDialog.doc.line(tableDialog.first).from,to:tableDialog.doc.line(tableDialog.last).to,insert:text}});
-        }else toast(tr('Document changed'));
-        editTable(null);
-      }}/></React.Suspense>}
+      {imageDialog && (
+        <React.Suspense fallback={null}>
+          <ImageEdit
+            item={imageDialog}
+            close={() => editImage(null)}
+            apply={async (alt, file) => {
+              const v = viewRef.current,
+                img = imageDialog;
+              if (!v || v.state.doc !== img.doc) throw Error(tr('Document changed'));
+              const src = file ? await addImage(file) : img.src;
+              if (!src || viewRef.current !== v || v.state.doc !== img.doc)
+                throw Error(tr('Document changed'));
+              const changes = [{ from: img.altFrom, to: img.altTo, insert: alt }];
+              if (file) {
+                const offset = img.doc.sliceString(img.altTo, img.to).indexOf(img.src);
+                if (offset < 0) throw Error(tr('Document changed'));
+                changes.push({
+                  from: img.altTo + offset,
+                  to: img.altTo + offset + img.src.length,
+                  insert: src,
+                });
+              }
+              v.dispatch({ changes });
+              editImage(null);
+            }}
+          />
+        </React.Suspense>
+      )}
+      {tableDialog && (
+        <React.Suspense fallback={null}>
+          <TableEditor
+            table={tableDialog}
+            close={() => editTable(null)}
+            apply={(text) => {
+              const v = viewRef.current;
+              if (v && v.state.doc === tableDialog.doc) {
+                v.dispatch({
+                  changes: {
+                    from: tableDialog.doc.line(tableDialog.first).from,
+                    to: tableDialog.doc.line(tableDialog.last).to,
+                    insert: text,
+                  },
+                });
+              } else toast(tr('Document changed'));
+              editTable(null);
+            }}
+          />
+        </React.Suspense>
+      )}
       <EditorDialogs
         selectionTools={selectionTools}
         linkTool={linkTool}
@@ -2055,11 +2192,13 @@ const Editor = React.memo(function Editor({
         }
         onExtractSelection={extractSelectionToNote}
         onFollowLink={(url) => followLink(url)}
-        onEditImage={()=>editImage({...imageTool,doc:viewRef.current.state.doc})}
+        onEditImage={() => editImage({ ...imageTool, doc: viewRef.current.state.doc })}
         onResizeImage={resizeCursorImage}
-        onTableAction={action=>{
-          if(action!=='grid')return changeTable(viewRef.current,action);
-          const v=viewRef.current,t=tableAt(v);if(t)editTable({...t,doc:v.state.doc})
+        onTableAction={(action) => {
+          if (action !== 'grid') return changeTable(viewRef.current, action);
+          const v = viewRef.current,
+            t = tableAt(v);
+          if (t) editTable({ ...t, doc: v.state.doc });
         }}
         media={media}
         setMedia={setMedia}

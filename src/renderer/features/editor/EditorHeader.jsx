@@ -80,7 +80,9 @@ function BookTreeMenu({ books, currentId, onPick, onClose }) {
                 role="treeitem"
                 aria-expanded={node.hasChildren ? !isCollapsed : undefined}
                 aria-selected={isCurrent}
-                className={'ed-book-row' + (isCurrent ? ' current' : '') + (node.depth > 0 && !q ? ' nested' : '')}
+                className={
+                  'ed-book-row' + (isCurrent ? ' current' : '') + (node.depth > 0 && !q ? ' nested' : '')
+                }
                 style={!q && node.depth > 0 ? { '--book-depth': node.depth } : undefined}
               >
                 {!q &&
@@ -148,7 +150,9 @@ export function EditorHeader({
   canBack = true,
   canForward = true,
   inspectorOpen = false,
-  onToggleInspector,onToggleLive,prefs={},
+  onToggleInspector,
+  onToggleLive,
+  prefs = {},
 }) {
   const [composingTitle, setComposingTitle] = useState(null);
   const titleComposingRef = useRef(false);
@@ -194,7 +198,17 @@ export function EditorHeader({
           ))}
         </div>
         <div className="ed-top-end">
-          <Button label={tr('Live Preview')} active={!!prefs.livePreview} aria-pressed={!!prefs.livePreview} onClick={()=>{if(mode==='preview')onMode('edit');onToggleLive()}}><TextCursorInput/></Button>
+          <Button
+            label={tr('Live Preview')}
+            active={!!prefs.livePreview}
+            aria-pressed={!!prefs.livePreview}
+            onClick={() => {
+              if (mode === 'preview') onMode('edit');
+              onToggleLive();
+            }}
+          >
+            <TextCursorInput />
+          </Button>
           <button
             type="button"
             className="ed-button ed-menu-trigger"

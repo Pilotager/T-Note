@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {fold} from '../../lib/bridge';
+import { fold } from '../../lib/bridge';
 import { diffLines } from 'diff';
 import { Copy, Eye, FileDiff } from 'lucide-react';
 import { getLocale, tr } from '../../lib/locale';
@@ -10,28 +10,36 @@ export function HistoryView({ note, revisions, tags = [], restore, onClose }) {
   const [index, setIndex] = useState(0);
   const [view, setView] = useState('diff');
   const [copied, setCopied] = useState(false);
-  const [loaded,load]=useState(null);
-  const [error,fail]=useState('');
-  const [labels,setLabels]=useState({});
-  const entry=revisions[index];
-  const [label,setLabel]=useState('');
-  React.useEffect(()=>{
-    if(!entry)return;
-    let active=true;
-    setLabel(labels[entry.id]??entry.label??'');
+  const [loaded, load] = useState(null);
+  const [error, fail] = useState('');
+  const [labels, setLabels] = useState({});
+  const entry = revisions[index];
+  const [label, setLabel] = useState('');
+  React.useEffect(() => {
+    if (!entry) return;
+    let active = true;
+    setLabel(labels[entry.id] ?? entry.label ?? '');
     fail('');
-    fold.command('revision.get',{id:note.id,revisionId:entry.id}).then(snapshot=>{
-      if(active)load({...entry,snapshot});
-    }).catch(e=>{if(active)fail(e.message)});
-    return ()=>{active=false};
-  },[entry,note.id]);
-  const revision=loaded?.id===entry?.id?loaded:null;
+    fold
+      .command('revision.get', { id: note.id, revisionId: entry.id })
+      .then((snapshot) => {
+        if (active) load({ ...entry, snapshot });
+      })
+      .catch((e) => {
+        if (active) fail(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [entry, note.id]);
+  const revision = loaded?.id === entry?.id ? loaded : null;
   const diff = useMemo(
     () => (revision ? diffLines(revision.snapshot.body || '', note.body || '') : []),
     [revision, note.body],
   );
   const previewHTML = useMemo(
-    () => (revision && view === 'preview' ? { __html: parseNote(revision.snapshot.body, (u) => u).html } : null),
+    () =>
+      revision && view === 'preview' ? { __html: parseNote(revision.snapshot.body, (u) => u).html } : null,
     [revision, view],
   );
   const metaChanges = useMemo(() => {
@@ -75,7 +83,9 @@ export function HistoryView({ note, revisions, tags = [], restore, onClose }) {
           <div className="revisions">
             {revisions.map((v, i) => (
               <button className={i === index ? 'picked' : ''} onClick={() => setIndex(i)} key={v.id}>
-                <span>{labels[v.id]??v.label} {new Date(v.createdAt).toLocaleString(getLocale())}</span>
+                <span>
+                  {labels[v.id] ?? v.label} {new Date(v.createdAt).toLocaleString(getLocale())}
+                </span>
               </button>
             ))}
           </div>
@@ -121,12 +131,26 @@ export function HistoryView({ note, revisions, tags = [], restore, onClose }) {
               </pre>
             )}
             <div className="rev-actions">
-              <input aria-label={tr('Revision name')} placeholder={tr('Revision name')} value={label} maxLength={120} onChange={e=>setLabel(e.target.value)}/>
-              <button onClick={async()=>{
-                try{await fold.command('revision.name',{id:note.id,revisionId:revision.id,label});setLabels({...labels,[revision.id]:label})}
-                catch(e){fail(e.message)}
-              }}>{tr('Save')}</button>
-              {error&&<small role="alert">{error}</small>}
+              <input
+                aria-label={tr('Revision name')}
+                placeholder={tr('Revision name')}
+                value={label}
+                maxLength={120}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+              <button
+                onClick={async () => {
+                  try {
+                    await fold.command('revision.name', { id: note.id, revisionId: revision.id, label });
+                    setLabels({ ...labels, [revision.id]: label });
+                  } catch (e) {
+                    fail(e.message);
+                  }
+                }}
+              >
+                {tr('Save')}
+              </button>
+              {error && <small role="alert">{error}</small>}
               <button className="primary" onClick={() => restore(revision)}>
                 {tr('Restore This Revision')}
               </button>
@@ -134,7 +158,9 @@ export function HistoryView({ note, revisions, tags = [], restore, onClose }) {
           </div>
         </div>
       ) : (
-        <p className="no-results">{error || tr(entry?'Loading…':'No earlier revisions for this note.')}</p>
+        <p className="no-results">
+          {error || tr(entry ? 'Loading…' : 'No earlier revisions for this note.')}
+        </p>
       )}
     </Dialog>
   );

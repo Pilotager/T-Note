@@ -20,21 +20,25 @@ function requiredName(value) {
 // The source namespace is recorded in the profile name or backup format.
 function translateNoteLinks(record, source, target = 't-note') {
   if (!source || source === target || !record?.body?.includes(source)) return record;
-  const body = rewriteLinks(record.body, (url) => {
-    if (url.startsWith(source + '://note/') || url.startsWith(source + '://note:'))
-      return target + url.slice(source.length);
-    if (url.startsWith(source + '-asset://file/')) return target + url.slice(source.length);
-    return url;
-  }, { bareLinks: true });
+  const body = rewriteLinks(
+    record.body,
+    (url) => {
+      if (url.startsWith(source + '://note/') || url.startsWith(source + '://note:'))
+        return target + url.slice(source.length);
+      if (url.startsWith(source + '-asset://file/')) return target + url.slice(source.length);
+      return url;
+    },
+    { bareLinks: true },
+  );
   return { ...record, body };
 }
 
 function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   const profileScheme = profileName.toLowerCase();
   mkdirSync(directory, { recursive: true });
-  const db = new DatabaseSync(join(directory, 'notes.sqlite3'), {readOnly});
+  const db = new DatabaseSync(join(directory, 'notes.sqlite3'), { readOnly });
   if (!readOnly) {
-  db.exec(`
+    db.exec(`
     PRAGMA journal_mode=WAL;
     PRAGMA synchronous=NORMAL;
     PRAGMA cache_size=-16000;
@@ -76,16 +80,26 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     );
     CREATE INDEX IF NOT EXISTS note_links_by_target ON note_links(targetId);
   `);
-  const noteCols = new Set(db.prepare('PRAGMA table_info(notes)').all().map((c) => c.name));
-  if (!noteCols.has('excerpt')) db.exec('ALTER TABLE notes ADD COLUMN excerpt TEXT');
-  if (!noteCols.has('taskCount')) db.exec('ALTER TABLE notes ADD COLUMN taskCount INTEGER');
-  if (!noteCols.has('checkedTaskCount')) db.exec('ALTER TABLE notes ADD COLUMN checkedTaskCount INTEGER');
+    const noteCols = new Set(
+      db
+        .prepare('PRAGMA table_info(notes)')
+        .all()
+        .map((c) => c.name),
+    );
+    if (!noteCols.has('excerpt')) db.exec('ALTER TABLE notes ADD COLUMN excerpt TEXT');
+    if (!noteCols.has('taskCount')) db.exec('ALTER TABLE notes ADD COLUMN taskCount INTEGER');
+    if (!noteCols.has('checkedTaskCount')) db.exec('ALTER TABLE notes ADD COLUMN checkedTaskCount INTEGER');
 
-  if (!db.prepare('PRAGMA table_info(revisions)').all().some(c=>c.name==='label'))
-    db.exec('ALTER TABLE revisions ADD COLUMN label TEXT');
-  if (!noteCols.has('version')) db.exec('ALTER TABLE notes ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
-  // The local generation is independent of user-editable dates and sync wire data.
-  db.exec(`
+    if (
+      !db
+        .prepare('PRAGMA table_info(revisions)')
+        .all()
+        .some((c) => c.name === 'label')
+    )
+      db.exec('ALTER TABLE revisions ADD COLUMN label TEXT');
+    if (!noteCols.has('version')) db.exec('ALTER TABLE notes ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
+    // The local generation is independent of user-editable dates and sync wire data.
+    db.exec(`
     CREATE TABLE IF NOT EXISTS agent_changes(
       id TEXT PRIMARY KEY,noteId TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
       client TEXT NOT NULL, action TEXT NOT NULL, time INTEGER NOT NULL, beforeNote TEXT, version INTEGER NOT NULL
@@ -109,13 +123,20 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   }
   let hasFts = false;
   try {
-    if (!readOnly) db.exec(`
+    if (!readOnly)
+      db.exec(`
       CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
         noteId UNINDEXED, title, body, tagNames, tokenize = 'trigram'
       );
     `);
-    if(!readOnly)db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS notes_pairs USING fts5(grams,detail=none,content='',contentless_delete=1)");
-    hasFts = !readOnly || db.prepare("SELECT count(*) c FROM sqlite_master WHERE name IN ('notes_pairs','notes_fts')").get().c===2;
+    if (!readOnly)
+      db.exec(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS notes_pairs USING fts5(grams,detail=none,content='',contentless_delete=1)",
+      );
+    hasFts =
+      !readOnly ||
+      db.prepare("SELECT count(*) c FROM sqlite_master WHERE name IN ('notes_pairs','notes_fts')").get().c ===
+        2;
   } catch {
     hasFts = false;
   }
@@ -136,9 +157,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   }
   function extractNoteLinks(body) {
     const targets = new Set();
-    for (const match of String(body || '').matchAll(
-      /t-note:\/\/(?:note\/|note:)([^#?)\s"'<>]+)/gi,
-    )) {
+    for (const match of String(body || '').matchAll(/t-note:\/\/(?:note\/|note:)([^#?)\s"'<>]+)/gi)) {
       try {
         targets.add(decodeURIComponent(match[1]));
       } catch {
@@ -179,13 +198,21 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   function noteRowId(id) {
     return sql('SELECT rowid FROM notes WHERE id=?').get(id)?.rowid;
   }
-  function indexText(n,rowid,tagNames) {
-    const key=/\p{Script=Han}/u.test(n.title)?require('./phonetic.cjs').keys(n.title):'';
-    const title=n.title.normalize('NFKC')+key,body=n.body.normalize('NFKC');
-    sql('INSERT INTO notes_fts(rowid,noteId,title,body,tagNames) VALUES(?,?,?,?,?)').run(rowid,n.id,title,body,tagNames);
-    const pairs=new Set();
-    for (const match of (title+'\n'+tagNames+'\n'+body).matchAll(/(?=(\p{Script=Han}{2}))/gu)) pairs.add(match[1]);
-    sql('INSERT INTO notes_pairs(rowid,grams) VALUES(?,?)').run(rowid,[...pairs].join(' '));
+  function indexText(n, rowid, tagNames) {
+    const key = /\p{Script=Han}/u.test(n.title) ? require('./phonetic.cjs').keys(n.title) : '';
+    const title = n.title.normalize('NFKC') + key,
+      body = n.body.normalize('NFKC');
+    sql('INSERT INTO notes_fts(rowid,noteId,title,body,tagNames) VALUES(?,?,?,?,?)').run(
+      rowid,
+      n.id,
+      title,
+      body,
+      tagNames,
+    );
+    const pairs = new Set();
+    for (const match of (title + '\n' + tagNames + '\n' + body).matchAll(/(?=(\p{Script=Han}{2}))/gu))
+      pairs.add(match[1]);
+    sql('INSERT INTO notes_pairs(rowid,grams) VALUES(?,?)').run(rowid, [...pairs].join(' '));
   }
   function syncNoteIndexes(n, opts = { links: true, fts: true }) {
     if (opts.links !== false) {
@@ -201,15 +228,13 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     if (hasFts && opts.fts !== false) {
       const rid = opts.rowid ?? noteRowId(n.id);
       if (rid == null) return;
-      const tagNames = sql(
-        'SELECT t.name FROM tags t JOIN note_tags nt ON nt.tagId=t.id WHERE nt.noteId=?',
-      )
+      const tagNames = sql('SELECT t.name FROM tags t JOIN note_tags nt ON nt.tagId=t.id WHERE nt.noteId=?')
         .all(n.id)
         .map((r) => r.name)
         .join(' ');
       sql('DELETE FROM notes_fts WHERE rowid=?').run(rid);
       sql('DELETE FROM notes_pairs WHERE rowid=?').run(rid);
-      indexText(n,rid,tagNames);
+      indexText(n, rid, tagNames);
     }
   }
   function removeNoteIndexes(id, rowid) {
@@ -227,7 +252,9 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       sql('DELETE FROM note_links').run();
       if (hasFts) db.exec('DELETE FROM notes_fts; DELETE FROM notes_pairs;');
       const tagNamesByNote = new Map();
-      for (const row of sql('SELECT nt.noteId, t.name FROM note_tags nt JOIN tags t ON t.id = nt.tagId').all()) {
+      for (const row of sql(
+        'SELECT nt.noteId, t.name FROM note_tags nt JOIN tags t ON t.id = nt.tagId',
+      ).all()) {
         const list = tagNamesByNote.get(row.noteId);
         if (list) list.push(row.name);
         else tagNamesByNote.set(row.noteId, [row.name]);
@@ -242,7 +269,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
           }
         }
         if (hasFts) {
-          indexText(n,row.rowid,(tagNamesByNote.get(n.id)||[]).join(' '));
+          indexText(n, row.rowid, (tagNamesByNote.get(n.id) || []).join(' '));
         }
       }
     });
@@ -273,26 +300,30 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     };
   }
   if (!readOnly) {
-  sql('INSERT OR IGNORE INTO books(id,name,parentId,position) VALUES(?,?,NULL,0)').run(INBOX, 'Inbox');
-  const needsMetaBackfill = sql('SELECT EXISTS(SELECT 1 FROM notes WHERE taskCount IS NULL OR excerpt IS NULL) AS x').get().x;
-  if (needsMetaBackfill) {
-    transaction(() => {
-      const upd = sql('UPDATE notes SET excerpt=?, taskCount=?, checkedTaskCount=? WHERE id=?');
-      for (const row of sql('SELECT id, body FROM notes WHERE taskCount IS NULL OR excerpt IS NULL').all()) {
-        const meta = computeCatalogMeta(translateNoteLinks(row, profileScheme).body);
-        upd.run(meta.excerpt, meta.taskCount, meta.checkedTaskCount, row.id);
-      }
-    });
-  }
-  if (hasFts) {
-    const noteCount = sql('SELECT COUNT(*) AS c FROM notes').get().c;
-    const alignedCount = sql(
-      'SELECT COUNT(*) AS c FROM notes n JOIN notes_fts f ON f.rowid = n.rowid AND f.noteId = n.id',
-    ).get().c;
-    const ftsCount = sql('SELECT COUNT(*) AS c FROM notes_fts').get().c;
-    const pairCount=sql('SELECT count(*) AS c FROM notes_pairs').get().c;
-    if (noteCount!==pairCount || noteCount !== alignedCount || noteCount !== ftsCount) rebuildIndexes();
-  }
+    sql('INSERT OR IGNORE INTO books(id,name,parentId,position) VALUES(?,?,NULL,0)').run(INBOX, 'Inbox');
+    const needsMetaBackfill = sql(
+      'SELECT EXISTS(SELECT 1 FROM notes WHERE taskCount IS NULL OR excerpt IS NULL) AS x',
+    ).get().x;
+    if (needsMetaBackfill) {
+      transaction(() => {
+        const upd = sql('UPDATE notes SET excerpt=?, taskCount=?, checkedTaskCount=? WHERE id=?');
+        for (const row of sql(
+          'SELECT id, body FROM notes WHERE taskCount IS NULL OR excerpt IS NULL',
+        ).all()) {
+          const meta = computeCatalogMeta(translateNoteLinks(row, profileScheme).body);
+          upd.run(meta.excerpt, meta.taskCount, meta.checkedTaskCount, row.id);
+        }
+      });
+    }
+    if (hasFts) {
+      const noteCount = sql('SELECT COUNT(*) AS c FROM notes').get().c;
+      const alignedCount = sql(
+        'SELECT COUNT(*) AS c FROM notes n JOIN notes_fts f ON f.rowid = n.rowid AND f.noteId = n.id',
+      ).get().c;
+      const ftsCount = sql('SELECT COUNT(*) AS c FROM notes_fts').get().c;
+      const pairCount = sql('SELECT count(*) AS c FROM notes_pairs').get().c;
+      if (noteCount !== pairCount || noteCount !== alignedCount || noteCount !== ftsCount) rebuildIndexes();
+    }
   }
   function byId(table, id) {
     const row = sql('SELECT * FROM ' + table + ' WHERE id=?').get(id);
@@ -425,17 +456,22 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       n.updatedAt,
       JSON.stringify(n),
     );
-    const list=sql("SELECT rowid,createdAt FROM revisions WHERE noteId=? AND label IS NULL ORDER BY rowid DESC LIMIT 81").all(n.id);
-    if(list.length>MAX_REVISIONS_PER_NOTE){
+    const list = sql(
+      'SELECT rowid,createdAt FROM revisions WHERE noteId=? AND label IS NULL ORDER BY rowid DESC LIMIT 81',
+    ).all(n.id);
+    if (list.length > MAX_REVISIONS_PER_NOTE) {
       // Keep recent entries, then prefer a spread of hourly and daily checkpoints.
-      const anchors=new Set();
-      const buckets=new Set();
-      for(const row of list.slice(40)){
-        const block=Math.abs(Date.now()-row.createdAt)<86400000?3600000:86400000;
-        const bucket=Math.floor(row.createdAt/block);
-        if(!buckets.has(bucket)&&anchors.size<40){anchors.add(row.rowid);buckets.add(bucket)}
+      const anchors = new Set();
+      const buckets = new Set();
+      for (const row of list.slice(40)) {
+        const block = Math.abs(Date.now() - row.createdAt) < 86400000 ? 3600000 : 86400000;
+        const bucket = Math.floor(row.createdAt / block);
+        if (!buckets.has(bucket) && anchors.size < 40) {
+          anchors.add(row.rowid);
+          buckets.add(bucket);
+        }
       }
-      const oldest=list.reverse().find(r=>!anchors.has(r.rowid));
+      const oldest = list.reverse().find((r) => !anchors.has(r.rowid));
       sql('DELETE FROM revisions WHERE rowid=?').run(oldest.rowid);
     }
   }
@@ -468,8 +504,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     const bodyChanged = previous.body !== next.body;
     const trashedChanged = previous.trashed !== next.trashed;
     const tagsChanged =
-      previous.tagIds.length !== next.tagIds.length ||
-      previous.tagIds.some((t, i) => t !== next.tagIds[i]);
+      previous.tagIds.length !== next.tagIds.length || previous.tagIds.some((t, i) => t !== next.tagIds[i]);
     const hasContentChange =
       titleChanged ||
       bodyChanged ||
@@ -590,15 +625,18 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       .slice(0, maxLen);
   }
   function noteTagsMap(ids) {
-    if(ids.length>500){
-      const out=new Map();
-      for(let i=0;i<ids.length;i+=500)for(const [k,v] of noteTagsMap(ids.slice(i,i+500)))out.set(k,v);
+    if (ids.length > 500) {
+      const out = new Map();
+      for (let i = 0; i < ids.length; i += 500)
+        for (const [k, v] of noteTagsMap(ids.slice(i, i + 500))) out.set(k, v);
       return out;
     }
     const map = new Map();
     if (!ids.length) return map;
     const placeholders = ids.map(() => '?').join(',');
-    for (const row of adhoc(`SELECT noteId, tagId FROM note_tags WHERE noteId IN (${placeholders})`).all(...ids)) {
+    for (const row of adhoc(`SELECT noteId, tagId FROM note_tags WHERE noteId IN (${placeholders})`).all(
+      ...ids,
+    )) {
       if (!map.has(row.noteId)) map.set(row.noteId, []);
       map.get(row.noteId).push(row.tagId);
     }
@@ -607,9 +645,9 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   function notesByIds(ids) {
     if (!Array.isArray(ids) || !ids.length) return [];
     const unique = [...new Set(ids)];
-    if(unique.length>500){
-      const result=[];
-      for(let i=0;i<unique.length;i+=500)result.push(...notesByIds(unique.slice(i,i+500)));
+    if (unique.length > 500) {
+      const result = [];
+      for (let i = 0; i < unique.length; i += 500) result.push(...notesByIds(unique.slice(i, i + 500)));
       return result;
     }
     const placeholders = unique.map(() => '?').join(',');
@@ -679,7 +717,9 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     };
   }
   function searchNotes({
-    ids, terms, offset = 0,
+    ids,
+    terms,
+    offset = 0,
     query = '',
     exclude = [],
     bookId,
@@ -714,26 +754,36 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       extraParams.push(tagId);
     }
     const tokens = terms || [
-      ...q.split(/\s+/).filter(Boolean).map(value => ({value})),
-      ...exclude.slice(0,12).filter(Boolean).map(value => ({value,exclude:true}))
+      ...q
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((value) => ({ value })),
+      ...exclude
+        .slice(0, 12)
+        .filter(Boolean)
+        .map((value) => ({ value, exclude: true })),
     ];
     const indexed = [];
-    const quote = s => '"' + s.replace(/"/g, '""') + '"';
-    const positive = tokens.filter(t => !t.exclude);
-    for (const {value,field,exclude} of tokens) {
+    const quote = (s) => '"' + s.replace(/"/g, '""') + '"';
+    const positive = tokens.filter((t) => !t.exclude);
+    for (const { value, field, exclude } of tokens) {
       const v = String(value).normalize('NFKC').toLowerCase();
-      if(field==='is'||field==='has'){
-        const special={
-          tasks:'n.taskCount>n.checkedTaskCount',untagged:'NOT EXISTS(SELECT 1 FROM note_tags WHERE noteId=n.id)',
-          recent:"n.updatedAt>=unixepoch('now','-7 day')*1000",inbox:"n.bookId='inbox'",
-          attachment:"instr(n.body,'t-note-asset://file/')>0",ai:'EXISTS(SELECT 1 FROM agent_changes WHERE noteId=n.id)',
-          broken:'EXISTS(SELECT 1 FROM note_links l LEFT JOIN notes t ON t.id=l.targetId WHERE l.sourceId=n.id AND (t.id IS NULL OR t.trashed))',
-          orphan:'NOT EXISTS(SELECT 1 FROM note_links l WHERE l.targetId=n.id OR l.sourceId=n.id)'
+      if (field === 'is' || field === 'has') {
+        const special = {
+          tasks: 'n.taskCount>n.checkedTaskCount',
+          untagged: 'NOT EXISTS(SELECT 1 FROM note_tags WHERE noteId=n.id)',
+          recent: "n.updatedAt>=unixepoch('now','-7 day')*1000",
+          inbox: "n.bookId='inbox'",
+          attachment: "instr(n.body,'t-note-asset://file/')>0",
+          ai: 'EXISTS(SELECT 1 FROM agent_changes WHERE noteId=n.id)',
+          broken:
+            'EXISTS(SELECT 1 FROM note_links l LEFT JOIN notes t ON t.id=l.targetId WHERE l.sourceId=n.id AND (t.id IS NULL OR t.trashed))',
+          orphan: 'NOT EXISTS(SELECT 1 FROM note_links l WHERE l.targetId=n.id OR l.sourceId=n.id)',
         };
-        extraWhere.push((exclude?'NOT ':'')+'('+(Object.hasOwn(special,v)?special[v]:'0')+')');
+        extraWhere.push((exclude ? 'NOT ' : '') + '(' + (Object.hasOwn(special, v) ? special[v] : '0') + ')');
         continue;
       }
-      if(!exclude && hasFts && /^\p{Script=Han}{2}$/u.test(v)){
+      if (!exclude && hasFts && /^\p{Script=Han}{2}$/u.test(v)) {
         extraWhere.push('n.rowid IN (SELECT rowid FROM notes_pairs WHERE notes_pairs MATCH ?)');
         extraParams.push(quote(v));
       }
@@ -741,49 +791,72 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         indexed.push((field === 'body' ? 'body : ' : '') + quote(v));
         continue;
       }
-      const clauses = [hasFts && /^[a-z0-9]/.test(v)?'instr(lower((SELECT body FROM notes_fts WHERE rowid=n.rowid)), ?) > 0':'instr(lower(n.body), ?) > 0'];
+      const clauses = [
+        hasFts && /^[a-z0-9]/.test(v)
+          ? 'instr(lower((SELECT body FROM notes_fts WHERE rowid=n.rowid)), ?) > 0'
+          : 'instr(lower(n.body), ?) > 0',
+      ];
       extraParams.push(v);
       if (field !== 'body') {
-        clauses.push(hasFts?'instr(lower((SELECT title FROM notes_fts WHERE rowid=n.rowid)), ?) > 0':'instr(lower(n.title), ?) > 0', 'EXISTS (SELECT 1 FROM note_tags j JOIN tags t ON j.tagId=t.id WHERE j.noteId=n.id AND lower(t.name)=?)');
-        extraParams.push(v,v);
+        clauses.push(
+          hasFts
+            ? 'instr(lower((SELECT title FROM notes_fts WHERE rowid=n.rowid)), ?) > 0'
+            : 'instr(lower(n.title), ?) > 0',
+          'EXISTS (SELECT 1 FROM note_tags j JOIN tags t ON j.tagId=t.id WHERE j.noteId=n.id AND lower(t.name)=?)',
+        );
+        extraParams.push(v, v);
       }
-      extraWhere.push((exclude ? 'NOT ' : '')+'('+clauses.join(' OR ')+')');
+      extraWhere.push((exclude ? 'NOT ' : '') + '(' + clauses.join(' OR ') + ')');
     }
     const filters = extraWhere.join(' AND ') || '1=1';
-    const skip = Math.max(0,Math.floor(Number(offset)||0));
-    const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
+    const skip = Math.max(0, Math.floor(Number(offset) || 0));
+    const clean = (s) =>
+      String(s || '')
+        .replace(/\s+/g, ' ')
+        .trim();
     if (indexed.length) {
-      return adhoc("SELECT f.noteId AS id, bm25(notes_fts,4,1,2) AS rank, snippet(notes_fts,2,'','','…',20) AS snippet "+
-        "FROM notes_fts f JOIN notes n ON n.rowid=f.rowid WHERE notes_fts MATCH ? AND "+filters+
-        " ORDER BY rank,n.id LIMIT ? OFFSET ?")
-        .all(indexed.join(' AND '),...extraParams,max,skip)
-        .map(r=>({id:r.id,rank:r.rank,snippet:clean(r.snippet)}));
+      return adhoc(
+        "SELECT f.noteId AS id, bm25(notes_fts,4,1,2) AS rank, snippet(notes_fts,2,'','','…',20) AS snippet " +
+          'FROM notes_fts f JOIN notes n ON n.rowid=f.rowid WHERE notes_fts MATCH ? AND ' +
+          filters +
+          ' ORDER BY rank,n.id LIMIT ? OFFSET ?',
+      )
+        .all(indexed.join(' AND '), ...extraParams, max, skip)
+        .map((r) => ({ id: r.id, rank: r.rank, snippet: clean(r.snippet) }));
     }
     const first = (positive[0]?.value || '').toLowerCase();
-    return adhoc('SELECT n.id, instr(lower(n.body), ?) AS pos, substr(n.body,max(1,instr(lower(n.body),?)-40),180) AS snippet '+
-      'FROM notes n WHERE '+filters+' ORDER BY n.updatedAt DESC,n.id LIMIT ? OFFSET ?')
-      .all(first,first,...extraParams,max,skip)
-      .map(r=>({id:r.id,rank:0,snippet:(r.pos>41?'…':'')+clean(r.snippet)}));
+    return adhoc(
+      'SELECT n.id, instr(lower(n.body), ?) AS pos, substr(n.body,max(1,instr(lower(n.body),?)-40),180) AS snippet ' +
+        'FROM notes n WHERE ' +
+        filters +
+        ' ORDER BY n.updatedAt DESC,n.id LIMIT ? OFFSET ?',
+    )
+      .all(first, first, ...extraParams, max, skip)
+      .map((r) => ({ id: r.id, rank: 0, snippet: (r.pos > 41 ? '…' : '') + clean(r.snippet) }));
   }
-  function allTasks({bookId,checked,due,limit}={}) {
-    const result=[];
-    const {scan}=require('../../shared/markdown-tools.cjs');
-    for(const n of sql('SELECT id,title,body,version,bookId FROM notes WHERE trashed=0 AND taskCount>0 ORDER BY updatedAt DESC').iterate()){
-      if(bookId&&n.bookId!==bookId)continue;
-      for(const t of scan(n.body).tasks){
-        if(checked!=null&&t.checked!==checked || due && t.due!==due)continue;
-        result.push({...t,id:n.id,title:n.title,version:n.version,bookId:n.bookId});
-        if(limit&&result.length>=limit)return result;
+  function allTasks({ bookId, checked, due, limit } = {}) {
+    const result = [];
+    const { scan } = require('../../shared/markdown-tools.cjs');
+    for (const n of sql(
+      'SELECT id,title,body,version,bookId FROM notes WHERE trashed=0 AND taskCount>0 ORDER BY updatedAt DESC',
+    ).iterate()) {
+      if (bookId && n.bookId !== bookId) continue;
+      for (const t of scan(n.body).tasks) {
+        if ((checked != null && t.checked !== checked) || (due && t.due !== due)) continue;
+        result.push({ ...t, id: n.id, title: n.title, version: n.version, bookId: n.bookId });
+        if (limit && result.length >= limit) return result;
       }
     }
     return result;
   }
-  function backlinksFor(id,summary=false) {
-    if(summary){
-      const needle='t-note://note/'+id;
-      const hits=sql("SELECT n.id,n.title,n.bookId,n.status,n.taskCount,n.checkedTaskCount,substr(n.body,max(1,instr(n.body,?)-80),240) AS context,1+length(substr(n.body,1,instr(n.body,?)))-length(replace(substr(n.body,1,instr(n.body,?)),char(10),'')) AS line FROM note_links l JOIN notes n ON n.id=l.sourceId WHERE l.targetId=? AND n.trashed=0 ORDER BY n.updatedAt DESC").all(needle,needle,needle,id);
-      const tags=noteTagsMap(hits.map(h=>h.id));
-      return hits.map(h=>({...h,tagIds:tags.get(h.id)||[]}));
+  function backlinksFor(id, summary = false) {
+    if (summary) {
+      const needle = 't-note://note/' + id;
+      const hits = sql(
+        "SELECT n.id,n.title,n.bookId,n.status,n.taskCount,n.checkedTaskCount,substr(n.body,max(1,instr(n.body,?)-80),240) AS context,1+length(substr(n.body,1,instr(n.body,?)))-length(replace(substr(n.body,1,instr(n.body,?)),char(10),'')) AS line FROM note_links l JOIN notes n ON n.id=l.sourceId WHERE l.targetId=? AND n.trashed=0 ORDER BY n.updatedAt DESC",
+      ).all(needle, needle, needle, id);
+      const tags = noteTagsMap(hits.map((h) => h.id));
+      return hits.map((h) => ({ ...h, tagIds: tags.get(h.id) || [] }));
     }
     const rows = sql(
       'SELECT n.* FROM note_links l JOIN notes n ON n.id = l.sourceId WHERE l.targetId=? AND n.trashed=0 ORDER BY n.updatedAt DESC',
@@ -828,59 +901,96 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   function dispatch(name, p) {
     switch (name) {
       case 'capture.save': {
-        if(!p.destination)return createNote({...p,title:p.title||p.body.trim().split('\n')[0].slice(0,80)});
-        const target=p.destination==='today'?dispatch('daily.open',{}):note(p.destination.slice(5));
-        if(target.trashed)throw Error('Note is in Trash');
-        const text=[p.title&&'## '+p.title,p.body].filter(Boolean).join('\n\n');
-        return updateNote({id:target.id,body:[target.body,text].filter(Boolean).join('\n\n'),tagIds:[...new Set([...target.tagIds,...p.tagIds])]});
+        if (!p.destination)
+          return createNote({ ...p, title: p.title || p.body.trim().split('\n')[0].slice(0, 80) });
+        const target = p.destination === 'today' ? dispatch('daily.open', {}) : note(p.destination.slice(5));
+        if (target.trashed) throw Error('Note is in Trash');
+        const text = [p.title && '## ' + p.title, p.body].filter(Boolean).join('\n\n');
+        return updateNote({
+          id: target.id,
+          body: [target.body, text].filter(Boolean).join('\n\n'),
+          tagIds: [...new Set([...target.tagIds, ...p.tagIds])],
+        });
       }
       case 'daily.get':
       case 'daily.open': {
-        const {dateKey,scan}=require('../../shared/markdown-tools.cjs');
-        const day=p.date || dateKey();
-        if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||dateKey(new Date(day+'T12:00:00'))!==day)throw Error('Invalid date.');
-        const key='daily:'+day;
-        const id=preference(key,null);
-        const existing=id && sql('SELECT id FROM notes WHERE id=? AND trashed=0').get(id);
-        if(existing)return note(id);
-        if(name==='daily.get')return null;
-        const yesterday=new Date(day+'T12:00:00');
-        yesterday.setDate(yesterday.getDate()-1);
-        const previous=preference('daily:'+dateKey(yesterday),null);
-        const old=previous && sql('SELECT body FROM notes WHERE id=? AND trashed=0').get(previous);
-        const carry=old && preference('carryTasks',true) ? scan(old.body).tasks.filter(t=>!t.checked).map(t=>'- [ ] '+t.text).join('\n') : '';
-        const text=String(preference('dailyTemplate','## {{date}}\n\n{{tasks}}\n\n')).replaceAll('{{date}}',day).replaceAll('{{tasks}}',()=>carry);
-        const created=createNote({title:day,body:text,bookId:preference('dailyBook',null) && sql('SELECT id FROM books WHERE id=?').get(preference('dailyBook'))?.id || defaultBook()});
-        dispatch('prefs.set',{key,value:created.id});
+        const { dateKey, scan } = require('../../shared/markdown-tools.cjs');
+        const day = p.date || dateKey();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || dateKey(new Date(day + 'T12:00:00')) !== day)
+          throw Error('Invalid date.');
+        const key = 'daily:' + day;
+        const id = preference(key, null);
+        const existing = id && sql('SELECT id FROM notes WHERE id=? AND trashed=0').get(id);
+        if (existing) return note(id);
+        if (name === 'daily.get') return null;
+        const yesterday = new Date(day + 'T12:00:00');
+        yesterday.setDate(yesterday.getDate() - 1);
+        const previous = preference('daily:' + dateKey(yesterday), null);
+        const old = previous && sql('SELECT body FROM notes WHERE id=? AND trashed=0').get(previous);
+        const carry =
+          old && preference('carryTasks', true)
+            ? scan(old.body)
+                .tasks.filter((t) => !t.checked)
+                .map((t) => '- [ ] ' + t.text)
+                .join('\n')
+            : '';
+        const text = String(preference('dailyTemplate', '## {{date}}\n\n{{tasks}}\n\n'))
+          .replaceAll('{{date}}', day)
+          .replaceAll('{{tasks}}', () => carry);
+        const created = createNote({
+          title: day,
+          body: text,
+          bookId:
+            (preference('dailyBook', null) &&
+              sql('SELECT id FROM books WHERE id=?').get(preference('dailyBook'))?.id) ||
+            defaultBook(),
+        });
+        dispatch('prefs.set', { key, value: created.id });
         return created;
       }
       case 'agent.record': {
-        sql('INSERT INTO agent_changes VALUES(?,?,?,?,?,?,?)').run(randomUUID(),p.id,String(p.client).slice(0,120),p.action,Date.now(),p.before?JSON.stringify(p.before):null,note(p.id).version);
+        sql('INSERT INTO agent_changes VALUES(?,?,?,?,?,?,?)').run(
+          randomUUID(),
+          p.id,
+          String(p.client).slice(0, 120),
+          p.action,
+          Date.now(),
+          p.before ? JSON.stringify(p.before) : null,
+          note(p.id).version,
+        );
         return;
       }
       case 'agent.list':
-        return sql('SELECT a.id,a.noteId,a.client,a.action,a.time,n.title FROM agent_changes a JOIN notes n ON n.id=a.noteId ORDER BY time DESC,a.rowid DESC').all();
+        return sql(
+          'SELECT a.id,a.noteId,a.client,a.action,a.time,n.title FROM agent_changes a JOIN notes n ON n.id=a.noteId ORDER BY time DESC,a.rowid DESC',
+        ).all();
       case 'agent.detail': {
-        const row=byId('agent_changes',p.id);
-        const current=note(row.noteId);
-        return {before:JSON.parse(row.beforeNote),current,stale:row.version!==current.version};
+        const row = byId('agent_changes', p.id);
+        const current = note(row.noteId);
+        return { before: JSON.parse(row.beforeNote), current, stale: row.version !== current.version };
       }
       case 'agent.resolve': {
-        const {before,current,stale}=dispatch('agent.detail',p);
-        if(p.reject || typeof p.body==='string'){
-          if(stale)throw Error('This note has changed. Review the current version first.');
-          if(p.reject && !before) updateNote({id:current.id,trashed:true});
-          else if(p.reject)updateNote({...before,updatedAt:Date.now(),expectedVersion:current.version});
-          else updateNote({id:current.id,body:p.body,expectedVersion:current.version});
+        const { before, current, stale } = dispatch('agent.detail', p);
+        if (p.reject || typeof p.body === 'string') {
+          if (stale) throw Error('This note has changed. Review the current version first.');
+          if (p.reject && !before) updateNote({ id: current.id, trashed: true });
+          else if (p.reject)
+            updateNote({ ...before, updatedAt: Date.now(), expectedVersion: current.version });
+          else updateNote({ id: current.id, body: p.body, expectedVersion: current.version });
         }
         sql('DELETE FROM agent_changes WHERE id=?').run(p.id);
         return current.id;
       }
-      case 'task.list':return allTasks(p);
+      case 'task.list':
+        return allTasks(p);
       case 'task.toggle': {
-        const n=note(p.id);
-        if(n.trashed)throw Error('Note is in Trash');
-        return updateNote({id:n.id,body:require('../../shared/markdown-tools.cjs').toggle(n.body,p),expectedVersion:p.expectedVersion});
+        const n = note(p.id);
+        if (n.trashed) throw Error('Note is in Trash');
+        return updateNote({
+          id: n.id,
+          body: require('../../shared/markdown-tools.cjs').toggle(n.body, p),
+          expectedVersion: p.expectedVersion,
+        });
       }
       case 'note.get':
         return note(p.id);
@@ -888,69 +998,112 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return notesByIds(p.ids);
       case 'note.list':
         return listNotes(p);
-      case 'reference.make':return require('../../shared/markdown-tools.cjs').makeReference(note(p.id),p.anchor);
-      case 'reference.resolve':return require('../../shared/markdown-tools.cjs').resolveReference(note(p.id),p.anchor);
+      case 'reference.make':
+        return require('../../shared/markdown-tools.cjs').makeReference(note(p.id), p.anchor);
+      case 'reference.resolve':
+        return require('../../shared/markdown-tools.cjs').resolveReference(note(p.id), p.anchor);
       case 'library.health': {
-        const existing=new Set(sql('SELECT id FROM attachments').all().map(x=>x.id));
-        const refs=collectAttachmentRefs();
-        const duplicates=[];
-        const groups=new Map();
-        let unindexed=0,badCounts=0;
-        for(const n of sql('SELECT id,title,body,taskCount,checkedTaskCount FROM notes').iterate()){
-          const {total,checked}=countNoteTasks(n.body);
-          if(n.taskCount!==total||n.checkedTaskCount!==checked)badCounts++;
-          if(n.body.trim()){
-            const key=createHash('sha256').update(n.body).digest('hex');
-            if(groups.has(key))duplicates.push({id:n.id,title:n.title,other:groups.get(key)});
-            else groups.set(key,n.id);
+        const existing = new Set(
+          sql('SELECT id FROM attachments')
+            .all()
+            .map((x) => x.id),
+        );
+        const refs = collectAttachmentRefs();
+        const duplicates = [];
+        const groups = new Map();
+        let unindexed = 0,
+          badCounts = 0;
+        for (const n of sql('SELECT id,title,body,taskCount,checkedTaskCount FROM notes').iterate()) {
+          const { total, checked } = countNoteTasks(n.body);
+          if (n.taskCount !== total || n.checkedTaskCount !== checked) badCounts++;
+          if (n.body.trim()) {
+            const key = createHash('sha256').update(n.body).digest('hex');
+            if (groups.has(key)) duplicates.push({ id: n.id, title: n.title, other: groups.get(key) });
+            else groups.set(key, n.id);
           }
         }
-        if(hasFts)unindexed=sql('SELECT count(*) c FROM notes n LEFT JOIN notes_fts f ON f.rowid=n.rowid AND f.noteId=n.id LEFT JOIN notes_pairs p ON p.rowid=n.rowid WHERE f.rowid IS NULL OR p.rowid IS NULL').get().c;
-        const broken=sql('SELECT l.sourceId AS id,n.title,l.targetId FROM note_links l JOIN notes n ON n.id=l.sourceId LEFT JOIN notes t ON t.id=l.targetId WHERE t.id IS NULL OR t.trashed').all();
-        return {sqlite:sql('PRAGMA quick_check').get().quick_check,foreignKeys:sql('PRAGMA foreign_key_check').all().length,
-          duplicates,broken,badCounts,unindexed:hasFts?unindexed:noteCount(),missing:[...refs.keys()].filter(id=>!existing.has(id)),orphans:[...existing].filter(id=>!refs.has(id)).length};
+        if (hasFts)
+          unindexed = sql(
+            'SELECT count(*) c FROM notes n LEFT JOIN notes_fts f ON f.rowid=n.rowid AND f.noteId=n.id LEFT JOIN notes_pairs p ON p.rowid=n.rowid WHERE f.rowid IS NULL OR p.rowid IS NULL',
+          ).get().c;
+        const broken = sql(
+          'SELECT l.sourceId AS id,n.title,l.targetId FROM note_links l JOIN notes n ON n.id=l.sourceId LEFT JOIN notes t ON t.id=l.targetId WHERE t.id IS NULL OR t.trashed',
+        ).all();
+        return {
+          sqlite: sql('PRAGMA quick_check').get().quick_check,
+          foreignKeys: sql('PRAGMA foreign_key_check').all().length,
+          duplicates,
+          broken,
+          badCounts,
+          unindexed: hasFts ? unindexed : noteCount(),
+          missing: [...refs.keys()].filter((id) => !existing.has(id)),
+          orphans: [...existing].filter((id) => !refs.has(id)).length,
+        };
       }
       case 'library.reindex': {
-        for(const row of sql('SELECT id,body FROM notes').all()){
-          const m=computeCatalogMeta(row.body);
-          sql('UPDATE notes SET taskCount=?,checkedTaskCount=?,excerpt=? WHERE id=?').run(m.taskCount,m.checkedTaskCount,m.excerpt,row.id);
+        for (const row of sql('SELECT id,body FROM notes').all()) {
+          const m = computeCatalogMeta(row.body);
+          sql('UPDATE notes SET taskCount=?,checkedTaskCount=?,excerpt=? WHERE id=?').run(
+            m.taskCount,
+            m.checkedTaskCount,
+            m.excerpt,
+            row.id,
+          );
         }
-        rebuildIndexes();return true;
+        rebuildIndexes();
+        return true;
       }
       case 'links.inspect': {
-        const target=note(p.id);
-        const missing=sql('SELECT DISTINCT l.targetId AS id,count(*) AS count FROM note_links l LEFT JOIN notes n ON l.targetId=n.id WHERE n.id IS NULL OR n.trashed=1 GROUP BY l.targetId').all();
-        const mentions=[];
-        if(target.title.trim()){
-          for(const n of sql('SELECT id,title,body FROM notes WHERE id!=? AND trashed=0 AND instr(lower(body),lower(?))>0 AND NOT EXISTS(SELECT 1 FROM note_links l WHERE l.sourceId=notes.id AND l.targetId=?) LIMIT 150').iterate(p.id,target.title,p.id)){
-            const i=n.body.toLowerCase().indexOf(target.title.toLowerCase());
-            mentions.push({id:n.id,title:n.title,line:n.body.slice(0,i).split('\n').length,context:n.body.slice(Math.max(0,i-48),i+90)});
+        const target = note(p.id);
+        const missing = sql(
+          'SELECT DISTINCT l.targetId AS id,count(*) AS count FROM note_links l LEFT JOIN notes n ON l.targetId=n.id WHERE n.id IS NULL OR n.trashed=1 GROUP BY l.targetId',
+        ).all();
+        const mentions = [];
+        if (target.title.trim()) {
+          for (const n of sql(
+            'SELECT id,title,body FROM notes WHERE id!=? AND trashed=0 AND instr(lower(body),lower(?))>0 AND NOT EXISTS(SELECT 1 FROM note_links l WHERE l.sourceId=notes.id AND l.targetId=?) LIMIT 150',
+          ).iterate(p.id, target.title, p.id)) {
+            const i = n.body.toLowerCase().indexOf(target.title.toLowerCase());
+            mentions.push({
+              id: n.id,
+              title: n.title,
+              line: n.body.slice(0, i).split('\n').length,
+              context: n.body.slice(Math.max(0, i - 48), i + 90),
+            });
           }
         }
-        return {related:dispatch('note.related',p),missing,mentions};
+        return { related: dispatch('note.related', p), missing, mentions };
       }
       case 'links.plan': {
-        const target=note(p.id);
-        if(target.trashed)throw Error('Note is in Trash');
-        const source=p.oldId||target.id;
-        const changes=[];
-        const url='t-note://note/'+source;
-        const matches=s=>s===url||s.startsWith(url+'#');
-        for(const n of sql('SELECT id,title,body,version FROM notes JOIN note_links ON notes.id=note_links.sourceId WHERE targetId=? AND trashed=0').iterate(source)){
-          const body=rewriteLinks(n.body,(s,image)=>!image&&matches(s)?'t-note://note/'+target.id+s.slice(url.length):s,{bareLinks:true,label:s=>matches(s)?target.title||'Untitled':null});
-          if(body!==n.body)changes.push({id:n.id,expectedVersion:n.version,body,title:n.title});
+        const target = note(p.id);
+        if (target.trashed) throw Error('Note is in Trash');
+        const source = p.oldId || target.id;
+        const changes = [];
+        const url = 't-note://note/' + source;
+        const matches = (s) => s === url || s.startsWith(url + '#');
+        for (const n of sql(
+          'SELECT id,title,body,version FROM notes JOIN note_links ON notes.id=note_links.sourceId WHERE targetId=? AND trashed=0',
+        ).iterate(source)) {
+          const body = rewriteLinks(
+            n.body,
+            (s, image) => (!image && matches(s) ? 't-note://note/' + target.id + s.slice(url.length) : s),
+            { bareLinks: true, label: (s) => (matches(s) ? target.title || 'Untitled' : null) },
+          );
+          if (body !== n.body) changes.push({ id: n.id, expectedVersion: n.version, body, title: n.title });
         }
         return changes;
       }
       case 'note.related':
-        return sql("SELECT n.id,n.title,n.excerpt,CASE WHEN l.targetId=? THEN 'incoming' ELSE 'outgoing' END AS direction FROM note_links l JOIN notes n ON n.id=CASE WHEN l.targetId=? THEN l.sourceId ELSE l.targetId END WHERE n.trashed=0 AND (l.targetId=? OR l.sourceId=?)").all(p.id,p.id,p.id,p.id);
+        return sql(
+          "SELECT n.id,n.title,n.excerpt,CASE WHEN l.targetId=? THEN 'incoming' ELSE 'outgoing' END AS direction FROM note_links l JOIN notes n ON n.id=CASE WHEN l.targetId=? THEN l.sourceId ELSE l.targetId END WHERE n.trashed=0 AND (l.targetId=? OR l.sourceId=?)",
+        ).all(p.id, p.id, p.id, p.id);
       case 'revision.get': {
-        const row=sql('SELECT snapshot FROM revisions WHERE noteId=? AND id=?').get(p.id,p.revisionId);
-        if(!row)throw Error('Revision not found.');
-        return translateNoteLinks(JSON.parse(row.snapshot),profileScheme);
+        const row = sql('SELECT snapshot FROM revisions WHERE noteId=? AND id=?').get(p.id, p.revisionId);
+        if (!row) throw Error('Revision not found.');
+        return translateNoteLinks(JSON.parse(row.snapshot), profileScheme);
       }
       case 'note.backlinks':
-        return backlinksFor(p.id,p.summary);
+        return backlinksFor(p.id, p.summary);
       case 'note.search':
         return searchNotes(p);
       case 'note.create':
@@ -959,7 +1112,13 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return updateNote(p);
       case 'note.duplicate': {
         const original = note(p.id);
-        return createNote({ ...original, id: undefined, pinned: false, createdAt: undefined, updatedAt: undefined });
+        return createNote({
+          ...original,
+          id: undefined,
+          pinned: false,
+          createdAt: undefined,
+          updatedAt: undefined,
+        });
       }
       case 'note.trash':
         return selectedIds(p).map((id) => updateNote({ id, trashed: true }));
@@ -981,26 +1140,40 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         if (!existing || existing.trashed || existing.pinned) return false;
         if (String(existing.title || '').trim() || String(existing.body || '').trim()) return false;
         const history = sql('SELECT snapshot FROM revisions WHERE noteId=?').all(p.id);
-        if (history.length && (!p.draft || history.some((r) => JSON.parse(r.snapshot).body?.trim()))) return false;
+        if (history.length && (!p.draft || history.some((r) => JSON.parse(r.snapshot).body?.trim())))
+          return false;
         if (sql('SELECT COUNT(*) AS n FROM note_tags WHERE noteId=?').get(p.id).n > 0) return false;
         removeNoteIndexes(p.id);
         sql('DELETE FROM notes WHERE id=?').run(p.id);
         return true;
       }
       case 'replace.preview': {
-        if(!p.find || typeof p.find!=='string') throw Error('Enter text to find.');
-        return sql('SELECT id,title,body,version FROM notes WHERE trashed=0 AND instr(body,?)>0').all(p.find).map(n=>{
-          const i=n.body.indexOf(p.find);
-          return {id:n.id,version:n.version,title:n.title,count:n.body.split(p.find).length-1,left:n.body.slice(Math.max(0,i-50),i),right:n.body.slice(i+p.find.length,i+p.find.length+50)};
-        });
+        if (!p.find || typeof p.find !== 'string') throw Error('Enter text to find.');
+        return sql('SELECT id,title,body,version FROM notes WHERE trashed=0 AND instr(body,?)>0')
+          .all(p.find)
+          .map((n) => {
+            const i = n.body.indexOf(p.find);
+            return {
+              id: n.id,
+              version: n.version,
+              title: n.title,
+              count: n.body.split(p.find).length - 1,
+              left: n.body.slice(Math.max(0, i - 50), i),
+              right: n.body.slice(i + p.find.length, i + p.find.length + 50),
+            };
+          });
       }
       case 'note.apply':
-        return p.notes.map(change=>{
-          if(!Number.isInteger(change.expectedVersion)) throw Error('Missing expected version.');
-          if(p.find){
-            const n=note(change.id);
-            if(n.trashed)throw Error('Note is in Trash');
-            change={id:n.id,expectedVersion:change.expectedVersion,body:n.body.replaceAll(p.find,()=>String(p.replacement??''))};
+        return p.notes.map((change) => {
+          if (!Number.isInteger(change.expectedVersion)) throw Error('Missing expected version.');
+          if (p.find) {
+            const n = note(change.id);
+            if (n.trashed) throw Error('Note is in Trash');
+            change = {
+              id: n.id,
+              expectedVersion: change.expectedVersion,
+              body: n.body.replaceAll(p.find, () => String(p.replacement ?? '')),
+            };
           }
           return updateNote(change);
         });
@@ -1058,7 +1231,9 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       }
       case 'tag.delete': {
         byId('tags', p.id);
-        const affected = sql('SELECT noteId FROM note_tags WHERE tagId=?').all(p.id).map((r) => r.noteId);
+        const affected = sql('SELECT noteId FROM note_tags WHERE tagId=?')
+          .all(p.id)
+          .map((r) => r.noteId);
         sql('DELETE FROM tags WHERE id=?').run(p.id);
         for (const noteId of affected) {
           sql('UPDATE notes SET status=status WHERE id=?').run(noteId);
@@ -1081,10 +1256,19 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return p.value;
       }
       case 'revision.name':
-        sql('UPDATE revisions SET label=? WHERE id=? AND noteId=?').run(String(p.label||'').trim().slice(0,120)||null,p.revisionId,p.id);
+        sql('UPDATE revisions SET label=? WHERE id=? AND noteId=?').run(
+          String(p.label || '')
+            .trim()
+            .slice(0, 120) || null,
+          p.revisionId,
+          p.id,
+        );
         return true;
       case 'revision.list':
-        if(p.summary)return sql('SELECT id,noteId,createdAt,label FROM revisions WHERE noteId=? ORDER BY createdAt DESC,rowid DESC').all(p.id);
+        if (p.summary)
+          return sql(
+            'SELECT id,noteId,createdAt,label FROM revisions WHERE noteId=? ORDER BY createdAt DESC,rowid DESC',
+          ).all(p.id);
         return sql('SELECT * FROM revisions WHERE noteId=? ORDER BY createdAt DESC,rowid DESC')
           .all(p.id)
           .map((r) => ({
@@ -1094,7 +1278,8 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
             snapshot: translateNoteLinks(JSON.parse(r.snapshot), profileScheme),
           }));
       case 'revision.restore': {
-        if(p.expectedVersion!=null&&note(p.id).version!==p.expectedVersion)throw Error('The note changed. Reopen revision history.');
+        if (p.expectedVersion != null && note(p.id).version !== p.expectedVersion)
+          throw Error('The note changed. Reopen revision history.');
         const r = sql('SELECT snapshot FROM revisions WHERE id=? AND noteId=?').get(p.revisionId, p.id);
         if (!r) throw new Error('Revision not found.');
         const n = translateNoteLinks(JSON.parse(r.snapshot), profileScheme);
@@ -1112,7 +1297,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         throw new Error('Unknown library action: ' + name);
     }
   }
-  function collectAttachmentRefs(extra="") {
+  function collectAttachmentRefs(extra = '') {
     const assetRe = /[a-z][a-z0-9-]*-asset:\/\/file\/([A-Za-z0-9_-]+)/gi;
     const refs = new Map();
     const ensure = (id) => {
@@ -1131,14 +1316,21 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       if (!row.snapshot) continue;
       for (const m of row.snapshot.matchAll(assetRe)) ensure(m[1]).inRevisions = true;
     }
-    const protect=value=>{for(const m of String(value||'').matchAll(assetRe))ensure(m[1]).inRevisions=true};
+    const protect = (value) => {
+      for (const m of String(value || '').matchAll(assetRe)) ensure(m[1]).inRevisions = true;
+    };
     protect(extra);
-    for(const row of sql("SELECT beforeNote AS body FROM agent_changes UNION ALL SELECT patch AS body FROM recovery UNION ALL SELECT value AS body FROM prefs WHERE key IN ('templates','dailyTemplate')").iterate())protect(row.body);
+    for (const row of sql(
+      "SELECT beforeNote AS body FROM agent_changes UNION ALL SELECT patch AS body FROM recovery UNION ALL SELECT value AS body FROM prefs WHERE key IN ('templates','dailyTemplate')",
+    ).iterate())
+      protect(row.body);
     return refs;
   }
-  function listAttachments(opts={}) {
+  function listAttachments(opts = {}) {
     const refs = collectAttachmentRefs(opts.captureDraft);
-    const rows = sql('SELECT id, name, mime, length(bytes) AS size FROM attachments ORDER BY size DESC, id ASC').all();
+    const rows = sql(
+      'SELECT id, name, mime, length(bytes) AS size FROM attachments ORDER BY size DESC, id ASC',
+    ).all();
     let totalBytes = 0;
     let orphanCount = 0;
     let orphanBytes = 0;
@@ -1213,7 +1405,9 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     const data = dumpLight();
     return {
       ...data,
-      agentReviews:sql('SELECT id,noteId,client,action,time,beforeNote FROM agent_changes ORDER BY rowid').all().map(row=>({...row})),
+      agentReviews: sql('SELECT id,noteId,client,action,time,beforeNote FROM agent_changes ORDER BY rowid')
+        .all()
+        .map((row) => ({ ...row })),
       revisions: sql('SELECT * FROM revisions ORDER BY createdAt,rowid')
         .all()
         .map((r) => ({ ...r, snapshot: translateNoteLinks(JSON.parse(r.snapshot), profileScheme) })),
@@ -1274,12 +1468,20 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
           r.createdAt,
           JSON.stringify(translateNoteLinks(r.snapshot, source)),
         );
-        if(r.label)dispatch('revision.name',{id:r.noteId,revisionId:r.id,label:r.label});
+        if (r.label) dispatch('revision.name', { id: r.noteId, revisionId: r.id, label: r.label });
       }
-      for(const row of data.agentReviews||[]){
-        if(!noteRowId(row.noteId))continue;
+      for (const row of data.agentReviews || []) {
+        if (!noteRowId(row.noteId)) continue;
         // Generations are local. Keep restored reviews as comparisons only.
-        sql('INSERT INTO agent_changes VALUES(?,?,?,?,?,?,?)').run(row.id,row.noteId,row.client,row.action,row.time,row.beforeNote,-1);
+        sql('INSERT INTO agent_changes VALUES(?,?,?,?,?,?,?)').run(
+          row.id,
+          row.noteId,
+          row.client,
+          row.action,
+          row.time,
+          row.beforeNote,
+          -1,
+        );
       }
       for (const [key, value] of Object.entries({ ...data.prefs }))
         sql('INSERT INTO prefs(key,value) VALUES(?,?)').run(key, JSON.stringify(value));
@@ -1288,10 +1490,18 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     return load();
   }
   const READ_ONLY_COMMANDS = new Set([
-    'replace.preview','agent.list','agent.detail',
+    'replace.preview',
+    'agent.list',
+    'agent.detail',
     'daily.get',
     'task.list',
-    'library.health','links.inspect','links.plan','reference.make','reference.resolve','note.related', 'revision.get',
+    'library.health',
+    'links.inspect',
+    'links.plan',
+    'reference.make',
+    'reference.resolve',
+    'note.related',
+    'revision.get',
     'note.get',
     'note.getMany',
     'note.list',
@@ -1304,47 +1514,63 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     'attachment.list',
   ]);
   return {
-    applySyncChanges({notes,attachments},namespace){
-      if(!notes.changed.length&&!notes.removed.length&&!attachments.changed.length&&!attachments.removed.length)return;
-      transaction(()=>{
-        for(const item of attachments.changed)if(addAttachment(item).id!==item.id)throw Error('Invalid attachment.');
-        for(const item of notes.changed){
-          const updated=translateNoteLinks(item,namespace);
-          if(noteRowId(item.id)!=null)updateNote(updated);
+    applySyncChanges({ notes, attachments }, namespace) {
+      if (
+        !notes.changed.length &&
+        !notes.removed.length &&
+        !attachments.changed.length &&
+        !attachments.removed.length
+      )
+        return;
+      transaction(() => {
+        for (const item of attachments.changed)
+          if (addAttachment(item).id !== item.id) throw Error('Invalid attachment.');
+        for (const item of notes.changed) {
+          const updated = translateNoteLinks(item, namespace);
+          if (noteRowId(item.id) != null) updateNote(updated);
           else insertNote(updated);
         }
-        for(const id of notes.removed){
+        for (const id of notes.removed) {
           removeNoteIndexes(id);
           sql('DELETE FROM notes WHERE id=?').run(id);
         }
-        for(const id of attachments.removed)sql('DELETE FROM attachments WHERE id=?').run(id);
+        for (const id of attachments.removed) sql('DELETE FROM attachments WHERE id=?').run(id);
       });
       mutationCounter++;
     },
-    stageDraft(key,id,patch,delta) {
-      if(delta && sql('SELECT 1 FROM recovery WHERE key=?').get(key)){
-        sql('INSERT INTO recovery_changes VALUES(?,?)').run(key,JSON.stringify(delta));return;
+    stageDraft(key, id, patch, delta) {
+      if (delta && sql('SELECT 1 FROM recovery WHERE key=?').get(key)) {
+        sql('INSERT INTO recovery_changes VALUES(?,?)').run(key, JSON.stringify(delta));
+        return;
       }
-      sql('INSERT OR REPLACE INTO recovery VALUES(?,?,?)').run(key,id,JSON.stringify(patch));
+      sql('INSERT OR REPLACE INTO recovery VALUES(?,?,?)').run(key, id, JSON.stringify(patch));
     },
-    clearDraft(key) { sql('DELETE FROM recovery WHERE key=?').run(key); },
+    clearDraft(key) {
+      sql('DELETE FROM recovery WHERE key=?').run(key);
+    },
     recoverDrafts() {
-      return transaction(()=>{
-        const ids=[];
+      return transaction(() => {
+        const ids = [];
         for (const r of sql('SELECT * FROM recovery').all()) {
-          const patch=JSON.parse(r.patch);
-          for(const row of sql('SELECT delta FROM recovery_changes WHERE key=? ORDER BY rowid').all(r.key)){
-            patch.body=require('../../shared/change-set.cjs').applyChanges(patch.body,JSON.parse(row.delta));
+          const patch = JSON.parse(r.patch);
+          for (const row of sql('SELECT delta FROM recovery_changes WHERE key=? ORDER BY rowid').all(r.key)) {
+            patch.body = require('../../shared/change-set.cjs').applyChanges(
+              patch.body,
+              JSON.parse(row.delta),
+            );
           }
-          const original=sql('SELECT * FROM notes WHERE id=?').get(r.noteId);
-          if (['title','body'].some(k=>typeof patch[k]==='string' && patch[k]!==original?.[k])) {
-            const copy=createNote({title:(patch.title || original?.title || 'Untitled')+' (recovered)',
-              body:patch.body ?? original?.body ?? '',bookId:original?.bookId});
+          const original = sql('SELECT * FROM notes WHERE id=?').get(r.noteId);
+          if (['title', 'body'].some((k) => typeof patch[k] === 'string' && patch[k] !== original?.[k])) {
+            const copy = createNote({
+              title: (patch.title || original?.title || 'Untitled') + ' (recovered)',
+              body: patch.body ?? original?.body ?? '',
+              bookId: original?.bookId,
+            });
             ids.push(copy.id);
           }
           sql('DELETE FROM recovery WHERE key=?').run(r.key);
         }
-        if(ids.length)mutationCounter++;
+        if (ids.length) mutationCounter++;
         return ids;
       });
     },
@@ -1355,11 +1581,15 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     books: allBooks,
     tags: allTags,
     noteCount,
-    noteMetadata(ids){
-      const meta=sql('SELECT id,version,updatedAt,status,pinned,trashed,bookId FROM notes WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids));
-      const tags=sql('SELECT noteId,tagId FROM note_tags WHERE noteId IN (SELECT value FROM json_each(?)) ORDER BY rowid').all(JSON.stringify(ids));
-      const byId=new Map(meta.map(r=>[r.id,{...r,tagIds:[]}]));
-      for(const row of tags)byId.get(row.noteId)?.tagIds.push(row.tagId);
+    noteMetadata(ids) {
+      const meta = sql(
+        'SELECT id,version,updatedAt,status,pinned,trashed,bookId FROM notes WHERE id IN (SELECT value FROM json_each(?))',
+      ).all(JSON.stringify(ids));
+      const tags = sql(
+        'SELECT noteId,tagId FROM note_tags WHERE noteId IN (SELECT value FROM json_each(?)) ORDER BY rowid',
+      ).all(JSON.stringify(ids));
+      const byId = new Map(meta.map((r) => [r.id, { ...r, tagIds: [] }]));
+      for (const row of tags) byId.get(row.noteId)?.tagIds.push(row.tagId);
       return [...byId.values()];
     },
     mutationSeq: () => mutationCounter,
@@ -1384,7 +1614,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     restore,
     close: () => {
       try {
-        if(!readOnly)db.exec('PRAGMA optimize');
+        if (!readOnly) db.exec('PRAGMA optimize');
       } catch {}
       db.close();
     },

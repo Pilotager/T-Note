@@ -2,12 +2,12 @@ import { fold } from './bridge';
 import { dispatchControlCommand } from './events';
 import { canonicalCommand, sendEditorCommand } from './key-router';
 export const shellActions = {
-  'core:daily-note':'daily',
-  'core:task-center':'tasks',
-  'core:reopen-tab':'reopenTab',
-  'core:pin-tab':'pinTab',
-  'core:tab-next':'nextTab',
-  'core:tab-previous':'previousTab',
+  'core:daily-note': 'daily',
+  'core:task-center': 'tasks',
+  'core:reopen-tab': 'reopenTab',
+  'core:pin-tab': 'pinTab',
+  'core:tab-next': 'nextTab',
+  'core:tab-previous': 'previousTab',
   'core:new-note': 'newNote',
   'core:new-notebook': 'newBook',
   'core:new-note-from-selection': 'extractSelection',

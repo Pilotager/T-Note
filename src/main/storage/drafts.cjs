@@ -23,7 +23,7 @@ function recordSavedVersion(map, key, entry) {
 
 function createDraftStore({ getLibrary, broadcast, onChanged }) {
   const savedVersions = new Map();
-  const lastBody=new WeakMap();
+  const lastBody = new WeakMap();
   const pending = new Map();
   const legacyDates = new Map();
 
@@ -45,11 +45,11 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       const ownBase = previous?.versions.has(draft.version);
       const version = ownBase ? previous.to : draft.version;
       const result = lib.command('note.update', { id: draft.id, ...draft.patch, expectedVersion: version });
-      const dates=legacyDates.get(key)||new Map();
-      dates.set(result.updatedAt,result.version);
-      while(dates.size>MAX_VERSIONS_PER_KEY)dates.delete(dates.keys().next().value);
-      legacyDates.set(key,dates);
-      if(legacyDates.size>MAX_SAVED_VERSION_KEYS)legacyDates.delete(legacyDates.keys().next().value);
+      const dates = legacyDates.get(key) || new Map();
+      dates.set(result.updatedAt, result.version);
+      while (dates.size > MAX_VERSIONS_PER_KEY) dates.delete(dates.keys().next().value);
+      legacyDates.set(key, dates);
+      if (legacyDates.size > MAX_SAVED_VERSION_KEYS) legacyDates.delete(legacyDates.keys().next().value);
       const versions = ownBase ? new Set(previous.versions) : new Set([draft.version]);
       versions.add(result.version);
       recordSavedVersion(savedVersions, key, {
@@ -67,7 +67,9 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
         const senderGone = draft.sender.isDestroyed();
         if (msg.includes('no longer exists')) {
           savedVersions.delete(key);
-          const hasText = Boolean((draft.patch.title && draft.patch.title.trim()) || (draft.patch.body && draft.patch.body.trim()));
+          const hasText = Boolean(
+            (draft.patch.title && draft.patch.title.trim()) || (draft.patch.body && draft.patch.body.trim()),
+          );
           if (hasText) {
             try {
               const recovered = lib.command('note.create', {
@@ -165,30 +167,39 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
   function enqueue(sender, { id, patch, version, token, generation = true }) {
     const key = sender.id + ':' + id;
     if (!generation) {
-      const dates=legacyDates.get(key)||new Map();
-      if(!dates.has(version)){
-        const lib=getLibrary();
-        try{
-          const current=lib.command('note.get',{id});
-          const match=current.updatedAt===version?current:lib.command('revision.list',{id}).find(r=>r.snapshot.updatedAt===version)?.snapshot;
-          dates.set(version,match?.version??-1);
-        }catch{dates.set(version,-1)}
-        legacyDates.set(key,dates);
+      const dates = legacyDates.get(key) || new Map();
+      if (!dates.has(version)) {
+        const lib = getLibrary();
+        try {
+          const current = lib.command('note.get', { id });
+          const match =
+            current.updatedAt === version
+              ? current
+              : lib.command('revision.list', { id }).find((r) => r.snapshot.updatedAt === version)?.snapshot;
+          dates.set(version, match?.version ?? -1);
+        } catch {
+          dates.set(version, -1);
+        }
+        legacyDates.set(key, dates);
       }
-      version=dates.get(version);
+      version = dates.get(version);
     }
     const old = pending.get(key);
     let delta;
-    if(patch.changes){
-      const previous=lastBody.get(sender);
-      const source=old?.token===patch.baseToken?old.patch.body:
-        previous?.id===id&&previous.token===patch.baseToken?previous.body:undefined;
-      if(typeof source!=='string'){
-        sender.send(CHANNELS.action,{name:'resendEdit',payload:{id}});
+    if (patch.changes) {
+      const previous = lastBody.get(sender);
+      const source =
+        old?.token === patch.baseToken
+          ? old.patch.body
+          : previous?.id === id && previous.token === patch.baseToken
+            ? previous.body
+            : undefined;
+      if (typeof source !== 'string') {
+        sender.send(CHANNELS.action, { name: 'resendEdit', payload: { id } });
         return;
       }
-      if(old?.token===patch.baseToken)delta=patch.changes;
-      patch={body:require('../../shared/change-set.cjs').applyChanges(source,patch.changes)};
+      if (old?.token === patch.baseToken) delta = patch.changes;
+      patch = { body: require('../../shared/change-set.cjs').applyChanges(source, patch.changes) };
     }
     if (old) clearTimeout(old.timer);
     const draft = {
@@ -199,9 +210,9 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       sender,
     };
     pending.set(key, draft);
-    if(typeof draft.patch.body==='string')lastBody.set(sender,{id,token,body:draft.patch.body});
+    if (typeof draft.patch.body === 'string') lastBody.set(sender, { id, token, body: draft.patch.body });
     try {
-      getLibrary().stageDraft?.(key,id,draft.patch,delta);
+      getLibrary().stageDraft?.(key, id, draft.patch, delta);
     } catch (e) {
       sender.send(CHANNELS.error, e.message);
     }
@@ -211,9 +222,7 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
   function flush(noteId) {
     const keys = [...pending.keys()].filter((key) => !noteId || pending.get(key)?.id === noteId);
     for (const key of keys) saveDraft(key);
-    const remaining = noteId
-      ? [...pending.values()].some((d) => d.id === noteId)
-      : pending.size > 0;
+    const remaining = noteId ? [...pending.values()].some((d) => d.id === noteId) : pending.size > 0;
     if (remaining) throw Error('An edit could not be saved.');
   }
 
@@ -235,7 +244,10 @@ function createDraftStore({ getLibrary, broadcast, onChanged }) {
       }
     }
     for (const key of savedVersions.keys()) {
-      if (key.startsWith(prefix)) {savedVersions.delete(key);legacyDates.delete(key);}
+      if (key.startsWith(prefix)) {
+        savedVersions.delete(key);
+        legacyDates.delete(key);
+      }
     }
   }
 

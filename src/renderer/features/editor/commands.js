@@ -1,4 +1,4 @@
-import {liveMode} from './live-mode';
+import { liveMode } from './live-mode';
 import { fold } from '../../lib/bridge';
 import { tr, getLocale } from '../../lib/locale';
 import { parseNote } from '../../lib/markdown';
@@ -22,7 +22,16 @@ import {
 } from '@codemirror/view';
 import { history, historyKeymap, defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
-import { foldGutter,foldKeymap,syntaxTree, syntaxHighlighting, HighlightStyle, bracketMatching, defaultHighlightStyle, indentUnit } from '@codemirror/language';
+import {
+  foldGutter,
+  foldKeymap,
+  syntaxTree,
+  syntaxHighlighting,
+  HighlightStyle,
+  bracketMatching,
+  defaultHighlightStyle,
+  indentUnit,
+} from '@codemirror/language';
 import { search, searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import {
   autocompletion,
@@ -347,7 +356,7 @@ export function displayExtensions(prefs = {}, api, vimMod = null) {
     prefs.showInvisibleChars === true ? highlightWhitespace() : [],
     prefs.highlightTrailingWhitespace === true ? highlightTrailingWhitespace() : [],
     activeVim ? activeVim.vimExtensions() : [],
-    prefs.livePreview?liveMode:[],
+    prefs.livePreview ? liveMode : [],
     prefs.wrapLines !== false ? EditorView.lineWrapping : [],
     prefs.wrapLines !== false && prefs.unwrapAtCursor === true ? unwrapAtCursorPlugin : [],
     prefs.showLineNumbers === true
@@ -428,7 +437,9 @@ export function createExtensions(api) {
       const title = wiki.text.slice(2).trim();
       if (
         title &&
-        !hostApi.current.notes.some((n) => !n.trashed && (n.title || '').toLowerCase() === title.toLowerCase())
+        !hostApi.current.notes.some(
+          (n) => !n.trashed && (n.title || '').toLowerCase() === title.toLowerCase(),
+        )
       ) {
         options.push({
           label: tr('Create “{name}”', { name: title }),
@@ -528,11 +539,17 @@ export function createExtensions(api) {
     EditorView.updateListener.of((update) => {
       const hostApi = update.state.facet(hostFacet);
       if (!hostApi?.current) return;
-      if(hostApi.current.prefs.typewriter&&update.view.hasFocus&&!update.view.composing&&(update.docChanged||update.selectionSet)){
-        const v=update.view;
+      if (
+        hostApi.current.prefs.typewriter &&
+        update.view.hasFocus &&
+        !update.view.composing &&
+        (update.docChanged || update.selectionSet)
+      ) {
+        const v = update.view;
         cancelAnimationFrame(hostApi.current.centerFrame);
-        hostApi.current.centerFrame=requestAnimationFrame(()=>{
-          if(v.dom.isConnected&&v.hasFocus&&!v.composing)v.dispatch({effects:EditorView.scrollIntoView(v.state.selection.main.head,{y:'center'})});
+        hostApi.current.centerFrame = requestAnimationFrame(() => {
+          if (v.dom.isConnected && v.hasFocus && !v.composing)
+            v.dispatch({ effects: EditorView.scrollIntoView(v.state.selection.main.head, { y: 'center' }) });
         });
       }
       if (update.docChanged && !hostApi.current.applyingExternal) {
@@ -540,7 +557,7 @@ export function createExtensions(api) {
           hostApi.current.dirtyDuringComposition = true;
         } else {
           hostApi.current.dirtyDuringComposition = false;
-          hostApi.current.onEdit({ body: update.state.doc.toString() },update);
+          hostApi.current.onEdit({ body: update.state.doc.toString() }, update);
         }
       }
       if (!update.view.composing && (update.selectionSet || update.docChanged || update.focusChanged))
@@ -581,11 +598,7 @@ export function createExtensions(api) {
         for (const match of line.text.matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)) {
           if (match.index <= offset && offset <= match.index + match[0].length) {
             const link = match[1];
-            if (
-              /^t-note:\/\/note[/:]/i.test(link) ||
-              link.startsWith('#') ||
-              /^https?:/i.test(link)
-            ) {
+            if (/^t-note:\/\/note[/:]/i.test(link) || link.startsWith('#') || /^https?:/i.test(link)) {
               e.preventDefault();
               hostApi.current.followLink(link);
               return true;
@@ -612,10 +625,18 @@ export function createExtensions(api) {
           e.preventDefault();
           return true;
         }
-        if(text && ['plain','clean'].includes(hostApi.current.prefs.pasteMode)){
-          const content=hostApi.current.prefs.pasteMode==='clean'?text.replace(/\u00a0/g,' ').replace(/[\t ]+$/gm,'').replace(/\n{3,}/g,'\n\n').trim():text;
-          v.dispatch(v.state.replaceSelection(content),{userEvent:'input.paste',scrollIntoView:true});
-          e.preventDefault();return true;
+        if (text && ['plain', 'clean'].includes(hostApi.current.prefs.pasteMode)) {
+          const content =
+            hostApi.current.prefs.pasteMode === 'clean'
+              ? text
+                  .replace(/\u00a0/g, ' ')
+                  .replace(/[\t ]+$/gm, '')
+                  .replace(/\n{3,}/g, '\n\n')
+                  .trim()
+              : text;
+          v.dispatch(v.state.replaceSelection(content), { userEvent: 'input.paste', scrollIntoView: true });
+          e.preventDefault();
+          return true;
         }
         if (sel.empty && /^https?:\/\/[^\s<>]+$/i.test(trimmed)) {
           e.preventDefault();

@@ -13,8 +13,8 @@ test('Darwin keymap inventory, profiles and selector guards', () => {
   const command = (rows, scope, sequence) =>
     rows.find((r) => !r.shadowed && r.scope === scope && r.sequence === normalize(sequence))?.command;
   const base = catalog();
-  assert.equal(command(base,'global','cmd-ctrl-d'),'core:daily-note');
-  assert.equal(command(base,'global','cmd-alt-t'),'core:reopen-tab');
+  assert.equal(command(base, 'global', 'cmd-ctrl-d'), 'core:daily-note');
+  assert.equal(command(base, 'global', 'cmd-alt-t'), 'core:reopen-tab');
   assert.equal(command(base, 'global', 'cmd-0'), 'window:reset-font-size');
   assert.equal(command(base, 'text', 'cmd-d'), 'editor:delete-line');
   assert.equal(command(base, 'list', 'cmd-d'), 'core:duplicate-note');

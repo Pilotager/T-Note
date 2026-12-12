@@ -115,7 +115,9 @@ export function BackupTab({ settings, busy, run, service, write, setSettings, on
   const [attachments, setAttachments] = useState(null);
   const loadAttachments = useCallback(async () => {
     try {
-      const res = await fold.command('attachment.list',{captureDraft:localStorage.getItem('t-note-capture-v1')});
+      const res = await fold.command('attachment.list', {
+        captureDraft: localStorage.getItem('t-note-capture-v1'),
+      });
       setAttachments(res);
     } catch {
       setAttachments(null);
@@ -129,10 +131,7 @@ export function BackupTab({ settings, busy, run, service, write, setSettings, on
   return (
     <>
       <Section id="backup" title={tr('Continuous backup')}>
-        <Field
-          title={tr('Backup folder')}
-          hint={tr('Saves notes, attachments, tags and revision history.')}
-        >
+        <Field title={tr('Backup folder')} hint={tr('Saves notes, attachments, tags and revision history.')}>
           <button
             disabled={busy}
             onClick={() => run(async () => setSettings(await service('backup:choose')))}
@@ -190,7 +189,9 @@ export function BackupTab({ settings, busy, run, service, write, setSettings, on
             onClick={() =>
               run(
                 async () => {
-                  const res = await fold.command('attachment.pruneOrphans',{captureDraft:localStorage.getItem('t-note-capture-v1')});
+                  const res = await fold.command('attachment.pruneOrphans', {
+                    captureDraft: localStorage.getItem('t-note-capture-v1'),
+                  });
                   await loadAttachments();
                   return res;
                 },
@@ -368,9 +369,7 @@ function McpSetupWizard({ address, run, service, copy, setSettings }) {
           {tr('Copy token')}
         </button>
         <button
-          onClick={() =>
-            run(async () => setSettings(await service('mcp:rotate')), 'Access token replaced.')
-          }
+          onClick={() => run(async () => setSettings(await service('mcp:rotate')), 'Access token replaced.')}
         >
           {tr('Rotate token')}
         </button>
@@ -466,7 +465,10 @@ function McpLogsPanel({ service }) {
       {logs.length ? (
         <div className="fp-mcp-log-list">
           {logs.slice(0, 30).map((entry) => (
-            <div key={entry.id} className={'fp-mcp-log-row' + (entry.status >= 400 || entry.error ? ' err' : '')}>
+            <div
+              key={entry.id}
+              className={'fp-mcp-log-row' + (entry.status >= 400 || entry.error ? ' err' : '')}
+            >
               <time>{new Date(entry.time).toLocaleTimeString(getLocale())}</time>
               <span className="fp-log-status">{entry.status}</span>
               <code>
@@ -513,9 +515,7 @@ export function IntegrationsTab({ value, write, run, input, saveButton, prefs = 
                 write({
                   aiProvider: provider,
                   aiURL:
-                    provider === 'anthropic'
-                      ? 'https://api.anthropic.com/v1'
-                      : 'https://api.openai.com/v1',
+                    provider === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1',
                   aiModel: '',
                 }),
               );

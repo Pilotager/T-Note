@@ -4,13 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { startServer } = require('./http.cjs');
-const {
-  syncLibrary,
-  serviceURL,
-  atomicFile,
-  resetSyncCheckpoint,
-  diagnoseEndpoints,
-} = require('./sync.cjs');
+const { syncLibrary, serviceURL, atomicFile, resetSyncCheckpoint, diagnoseEndpoints } = require('./sync.cjs');
 const { runAI } = require('./ai.cjs');
 const { fetchGithubSnippet } = require('./github-snippet.cjs');
 const { fetchPageTitle } = require('./page-title.cjs');
@@ -277,24 +271,31 @@ function createServices({
       return { path: target, time: lastBackup };
     }
     if (backupJob) return backup();
-    const { Worker }=require('node:worker_threads');
-    backupJob=new Promise((resolve,reject)=>{
-      const worker=new Worker(path.join(__dirname,'backup-worker.cjs'), {
-        workerData:{userDir,profileName,target,previous:lastBackupTarget===target ? lastBackupDigest : ''},
-        execArgv:[]
+    const { Worker } = require('node:worker_threads');
+    backupJob = new Promise((resolve, reject) => {
+      const worker = new Worker(path.join(__dirname, 'backup-worker.cjs'), {
+        workerData: {
+          userDir,
+          profileName,
+          target,
+          previous: lastBackupTarget === target ? lastBackupDigest : '',
+        },
+        execArgv: [],
       });
-      worker.once('message',resolve);
-      worker.once('error',reject);
-      worker.once('exit',code=>reject(Error('Backup worker stopped ('+code+')')));
+      worker.once('message', resolve);
+      worker.once('error', reject);
+      worker.once('exit', (code) => reject(Error('Backup worker stopped (' + code + ')')));
     });
     try {
-      const {digest}=await backupJob;
-      lastBackupDigest=digest;
-      lastBackupSeq=currentSeq??-1;
-      lastBackupTarget=target;
-      lastBackup=Date.now();
-      return {path:target,time:lastBackup};
-    } finally {backupJob=null;}
+      const { digest } = await backupJob;
+      lastBackupDigest = digest;
+      lastBackupSeq = currentSeq ?? -1;
+      lastBackupTarget = target;
+      lastBackup = Date.now();
+      return { path: target, time: lastBackup };
+    } finally {
+      backupJob = null;
+    }
   }
 
   async function folder(title) {
@@ -448,9 +449,25 @@ function createServices({
       case 'plugins:folder':
         return shell?.openPath(pluginDir);
       case 'share:publish':
-        return getShare().publishNote({ payload: p, remove: false, config, library, readSecret, fetcher, profileName });
+        return getShare().publishNote({
+          payload: p,
+          remove: false,
+          config,
+          library,
+          readSecret,
+          fetcher,
+          profileName,
+        });
       case 'share:unpublish':
-        return getShare().publishNote({ payload: p, remove: true, config, library, readSecret, fetcher, profileName });
+        return getShare().publishNote({
+          payload: p,
+          remove: true,
+          config,
+          library,
+          readSecret,
+          fetcher,
+          profileName,
+        });
       default:
         throw Error('Unknown desktop service: ' + name);
     }
@@ -462,7 +479,11 @@ function createServices({
       lastError = e.message;
     });
     timer = setInterval(() => {
-      if (config.autoBackup && !backupJob) backup().catch(e=>{ lastError=e.message;changed({type:'settings'}); });
+      if (config.autoBackup && !backupJob)
+        backup().catch((e) => {
+          lastError = e.message;
+          changed({ type: 'settings' });
+        });
       if (config.autoSync && Date.now() - syncEpoch > 55000) runSync().catch(() => {});
     }, 10000);
     timer.unref();
@@ -472,7 +493,7 @@ function createServices({
     closed = true;
     if (timer) clearInterval(timer);
     await writes;
-    await backupJob?.catch(()=>{});
+    await backupJob?.catch(() => {});
     if (server) {
       await server.close();
       server = null;

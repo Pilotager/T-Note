@@ -1,4 +1,4 @@
-import {CalendarDays,ListChecks,FolderSearch,Bookmark} from 'lucide-react';
+import { CalendarDays, ListChecks, FolderSearch, Bookmark } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -93,19 +93,18 @@ export const Rail = React.memo(function Rail({
         layout="position"
         layoutDependency={booksLayoutKey}
         key={key}
-        className={
-          'navline ' + (scope === key ? 'picked' : '') + (dropZone ? ' drop-' + dropZone : '')
-        }
+        className={'navline ' + (scope === key ? 'picked' : '') + (dropZone ? ' drop-' + dropZone : '')}
         onContextMenu={ctx ? (e) => context(e, ctx) : undefined}
         onDragOver={
           isBook
             ? (e) => {
                 e.preventDefault();
-                const scroller=e.currentTarget.closest('.rail-scroll');
-                if(scroller){
-                  const edge=scroller.getBoundingClientRect();
-                  const dy=Math.max(0,40-(edge.bottom-e.clientY))-Math.max(0,40-(e.clientY-edge.top));
-                  if(dy)scroller.scrollBy(0,dy);
+                const scroller = e.currentTarget.closest('.rail-scroll');
+                if (scroller) {
+                  const edge = scroller.getBoundingClientRect();
+                  const dy =
+                    Math.max(0, 40 - (edge.bottom - e.clientY)) - Math.max(0, 40 - (e.clientY - edge.top));
+                  if (dy) scroller.scrollBy(0, dy);
                 }
                 const isBookDrag = Array.from(e.dataTransfer?.types || []).includes(
                   'application/x-t-note-book',
@@ -116,9 +115,7 @@ export const Rail = React.memo(function Rail({
                   const frac = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
                   zone = frac < 0.25 ? 'before' : frac > 0.75 ? 'after' : 'inside';
                 }
-                setDropTarget((prev) =>
-                  prev?.key === key && prev?.zone === zone ? prev : { key, zone },
-                );
+                setDropTarget((prev) => (prev?.key === key && prev?.zone === zone ? prev : { key, zone }));
               }
             : undefined
         }
@@ -160,27 +157,27 @@ export const Rail = React.memo(function Rail({
             : undefined
         }
       >
-      {extra}
-      <button
-        className="railitem"
-        data-scope={key}
-        style={{ paddingLeft: 12 + indent }}
-        onClick={() => choose(key)}
-        draggable={key.startsWith('book:')}
-        onDragStart={
-          key.startsWith('book:')
-            ? (e) => {
-                e.dataTransfer.setData('application/x-t-note-book', key.slice(5));
-                e.dataTransfer.setData('text/plain', name);
-              }
-            : undefined
-        }
-      >
-        {icon}
-        <span>{key.startsWith('tag:') || key.startsWith('book:') ? name : tr(name)}</span>
-        {count !== undefined && <small>{count}</small>}
-      </button>
-    </MotionSurface>
+        {extra}
+        <button
+          className="railitem"
+          data-scope={key}
+          style={{ paddingLeft: 12 + indent }}
+          onClick={() => choose(key)}
+          draggable={key.startsWith('book:')}
+          onDragStart={
+            key.startsWith('book:')
+              ? (e) => {
+                  e.dataTransfer.setData('application/x-t-note-book', key.slice(5));
+                  e.dataTransfer.setData('text/plain', name);
+                }
+              : undefined
+          }
+        >
+          {icon}
+          <span>{key.startsWith('tag:') || key.startsWith('book:') ? name : tr(name)}</span>
+          {count !== undefined && <small>{count}</small>}
+        </button>
+      </MotionSurface>
     );
   };
 
@@ -212,38 +209,37 @@ export const Rail = React.memo(function Rail({
   );
 
   function branch(parent, depth) {
-    return (childrenByParent.get(parent) || [])
-      .flatMap((b) => {
-        const children = childrenByParent.has(b.id);
-        const key = 'book:' + b.id;
-        return [
-          row(
-            key,
-            bookName(b),
-            <NotebookIcon name={b.icon} />,
-            bookCounts.get(b.id) || 0,
-            { type: 'book', id: b.id },
-            14 + depth * 13,
-            children ? (
-              <button
-                className="disclose"
-                aria-expanded={!collapsed[key]}
-                aria-controls={'rail-group-' + key}
-                style={{ left: 4 + depth * 13 }}
-                title={tr('Toggle {name}', { name: bookName(b) })}
-                onClick={() => toggle(key)}
-              >
-                <ChevronRight />
-              </button>
-            ) : null,
-          ),
-          children && (
-            <NavigationGroup key={'children:' + b.id} id={'rail-group-' + key} open={!collapsed[key]}>
-              {!collapsed[key] && branch(b.id, depth + 1)}
-            </NavigationGroup>
-          ),
-        ];
-      });
+    return (childrenByParent.get(parent) || []).flatMap((b) => {
+      const children = childrenByParent.has(b.id);
+      const key = 'book:' + b.id;
+      return [
+        row(
+          key,
+          bookName(b),
+          <NotebookIcon name={b.icon} />,
+          bookCounts.get(b.id) || 0,
+          { type: 'book', id: b.id },
+          14 + depth * 13,
+          children ? (
+            <button
+              className="disclose"
+              aria-expanded={!collapsed[key]}
+              aria-controls={'rail-group-' + key}
+              style={{ left: 4 + depth * 13 }}
+              title={tr('Toggle {name}', { name: bookName(b) })}
+              onClick={() => toggle(key)}
+            >
+              <ChevronRight />
+            </button>
+          ) : null,
+        ),
+        children && (
+          <NavigationGroup key={'children:' + b.id} id={'rail-group-' + key} open={!collapsed[key]}>
+            {!collapsed[key] && branch(b.id, depth + 1)}
+          </NavigationGroup>
+        ),
+      ];
+    });
   }
 
   return (
@@ -275,10 +271,29 @@ export const Rail = React.memo(function Rail({
                 </button>
               )}
               {row('all', 'All Notes', <SquareMenu />, notes.length)}
-              <button className="railitem rail-shortcut" onClick={()=>action('tasks')}><ListChecks/>{tr('Task Center')}</button>
-              <button className="railitem rail-shortcut" onClick={()=>action('daily')}><CalendarDays/>{tr('Open Daily Note')}</button>
-              <button className="railitem rail-shortcut" onClick={()=>action('views')}><FolderSearch/>{tr('Smart Notebooks')}</button>
-              {db.prefs.savedSearches?.map(v=><button key={v.name} title={v.query} className="railitem rail-shortcut" onClick={()=>action('runView',v)}><Bookmark/><span>{v.name}</span></button>)}
+              <button className="railitem rail-shortcut" onClick={() => action('tasks')}>
+                <ListChecks />
+                {tr('Task Center')}
+              </button>
+              <button className="railitem rail-shortcut" onClick={() => action('daily')}>
+                <CalendarDays />
+                {tr('Open Daily Note')}
+              </button>
+              <button className="railitem rail-shortcut" onClick={() => action('views')}>
+                <FolderSearch />
+                {tr('Smart Notebooks')}
+              </button>
+              {db.prefs.savedSearches?.map((v) => (
+                <button
+                  key={v.name}
+                  title={v.query}
+                  className="railitem rail-shortcut"
+                  onClick={() => action('runView', v)}
+                >
+                  <Bookmark />
+                  <span>{v.name}</span>
+                </button>
+              ))}
               {heading(
                 'books',
                 'Notebooks',

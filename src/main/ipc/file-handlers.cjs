@@ -24,7 +24,11 @@ async function handleFileAction({
   if (name === 'saveImage') {
     const resolved = await resolveImageData(payload.src, lib);
     const defaultName =
-      (payload.alt ? String(payload.alt).replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').trim() : '') || resolved.name;
+      (payload.alt
+        ? String(payload.alt)
+            .replace(/[<>:"/\\|?*\x00-\x1f]/g, '-')
+            .trim()
+        : '') || resolved.name;
     const ext = path.extname(resolved.name) || '.png';
     const fullName = path.extname(defaultName) ? defaultName : defaultName + ext;
     const out = await dialog.showSaveDialog(window, {
@@ -90,13 +94,23 @@ async function handleFileAction({
       filters: [{ name: tr('T-Note library'), extensions: ['json'] }],
     });
     if (r.canceled) return;
-    const snapshot=require('../services/snapshots.cjs').readSnapshot(r.filePaths[0]);
-    if(!Array.isArray(snapshot.notes)||!Array.isArray(snapshot.attachments)) throw Error('Invalid backup');
+    const snapshot = require('../services/snapshots.cjs').readSnapshot(r.filePaths[0]);
+    if (!Array.isArray(snapshot.notes) || !Array.isArray(snapshot.attachments)) throw Error('Invalid backup');
     const ok = await dialog.showMessageBox(window, {
       type: 'warning',
       message: tr('Replace the current library with this backup?'),
-      detail: tr('{notes} notes · {files} attachments', {notes:snapshot.notes.length, files:snapshot.attachments.length})+
-        '\n'+snapshot.notes.slice(0,4).map(n=>n.title||tr('Untitled')).join(' · ')+'\n'+tr('T-Note will first save a recovery copy of this library.'),
+      detail:
+        tr('{notes} notes · {files} attachments', {
+          notes: snapshot.notes.length,
+          files: snapshot.attachments.length,
+        }) +
+        '\n' +
+        snapshot.notes
+          .slice(0, 4)
+          .map((n) => n.title || tr('Untitled'))
+          .join(' · ') +
+        '\n' +
+        tr('T-Note will first save a recovery copy of this library.'),
       buttons: [tr('Cancel'), tr('Restore')],
       cancelId: 0,
       defaultId: 0,

@@ -202,7 +202,8 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
       fields: ['_id'],
       limit: 2,
     });
-    if (found.status !== 200 || !Array.isArray(found.body.docs)) throw Error('Could not read the sync index.');
+    if (found.status !== 200 || !Array.isArray(found.body.docs))
+      throw Error('Could not read the sync index.');
     const indexes = found.body.docs;
     if (indexes.length > 1) throw Error('The remote database contains multiple sync indexes.');
     if (indexes.length) {
@@ -215,10 +216,10 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
   const identity = namespace === 't-note' ? 'T-Note' : namespace[0].toUpperCase() + namespace.slice(1);
   const blobPrefix = namespace + '-blob-';
   function wireData(snapshot) {
-    const notes = snapshot.notes.map(note => translateNoteLinks(note, 't-note', namespace));
+    const notes = snapshot.notes.map((note) => translateNoteLinks(note, 't-note', namespace));
     return dataOf({ ...snapshot, notes });
   }
-  const baseline=library.mutationSeq?.();
+  const baseline = library.mutationSeq?.();
   const initial = wireData(library.dumpLight ? library.dumpLight() : library.dump());
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt) head = await request(manifestId);
@@ -232,9 +233,11 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
       throw Error('The remote database contains an incompatible sync index.');
     const salt = exists ? head.body.salt : crypto.randomBytes(16).toString('base64');
     const key = await deriveSyncKey(secrets.syncKey, salt);
-    const blobKey = crypto.createHmac('sha256', key).update(identity + ' record identity').digest();
-    const recordId = (bytes) =>
-      blobPrefix + crypto.createHmac('sha256', blobKey).update(bytes).digest('hex');
+    const blobKey = crypto
+      .createHmac('sha256', key)
+      .update(identity + ' record identity')
+      .digest();
+    const recordId = (bytes) => blobPrefix + crypto.createHmac('sha256', blobKey).update(bytes).digest('hex');
     function splitRecord(record) {
       const json = Buffer.from(canonical(record)),
         fragments = [];
@@ -269,7 +272,11 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
         for (const entry of remoteIndex[k]) {
           if (!Array.isArray(entry) || !entry.length) throw Error('Invalid entry in the remote sync index.');
           for (const id of entry) {
-            if (typeof id !== 'string' || !id.startsWith(blobPrefix) || !/^[0-9a-f]{64}$/.test(id.slice(blobPrefix.length)))
+            if (
+              typeof id !== 'string' ||
+              !id.startsWith(blobPrefix) ||
+              !/^[0-9a-f]{64}$/.test(id.slice(blobPrefix.length))
+            )
               throw Error('Invalid record identifier.');
             if (!existingFragments.has(id) && !seenMissing.has(id)) {
               seenMissing.add(id);
@@ -329,23 +336,29 @@ async function syncLibrary({ library, settings, secrets, directory, fetcher = fe
       if (!commit.body.ok) throw Error('Could not commit the sync index.');
       rev = commit.body.rev;
     }
-    const unchanged=baseline!=null&&baseline===library.mutationSeq();
-    const localBefore=unchanged?initial:wireData(library.dumpLight ? library.dumpLight() : library.dump());
-    const localAfter=unchanged?combined:mergeRecords(initial, localBefore, combined);
-    if(library.applySyncChanges&&same(localBefore.books,localAfter.books)&&same(localBefore.tags,localAfter.tags)){
-      const changes={};
-      for(const kind of ['notes','attachments']){
-        const old=new Map(localBefore[kind].map(r=>[r.id,r]));
-        const changed=[];
-        for(const row of localAfter[kind]){
-          const prev=old.get(row.id);
-          if(!prev||(kind==='notes'&&!same(row,prev)))changed.push(row);
+    const unchanged = baseline != null && baseline === library.mutationSeq();
+    const localBefore = unchanged
+      ? initial
+      : wireData(library.dumpLight ? library.dumpLight() : library.dump());
+    const localAfter = unchanged ? combined : mergeRecords(initial, localBefore, combined);
+    if (
+      library.applySyncChanges &&
+      same(localBefore.books, localAfter.books) &&
+      same(localBefore.tags, localAfter.tags)
+    ) {
+      const changes = {};
+      for (const kind of ['notes', 'attachments']) {
+        const old = new Map(localBefore[kind].map((r) => [r.id, r]));
+        const changed = [];
+        for (const row of localAfter[kind]) {
+          const prev = old.get(row.id);
+          if (!prev || (kind === 'notes' && !same(row, prev))) changed.push(row);
           old.delete(row.id);
         }
-        changes[kind]={changed,removed:[...old.keys()]};
+        changes[kind] = { changed, removed: [...old.keys()] };
       }
-      library.applySyncChanges(changes,namespace);
-    }else if (!same(localAfter, localBefore)) {
+      library.applySyncChanges(changes, namespace);
+    } else if (!same(localAfter, localBefore)) {
       const current = library.dump();
       const liveIds = new Set(localAfter.notes.map((n) => n.id));
       const afterById = new Map(localAfter.notes.map((n) => [n.id, n]));
@@ -384,7 +397,8 @@ async function diagnoseEndpoints({ settings = {}, secrets = {}, fetcher = fetch 
     const headers = {};
     if (settings.couchUser || secrets.couchPassword) {
       headers.authorization =
-        'Basic ' + Buffer.from((settings.couchUser || '') + ':' + (secrets.couchPassword || '')).toString('base64');
+        'Basic ' +
+        Buffer.from((settings.couchUser || '') + ':' + (secrets.couchPassword || '')).toString('base64');
     }
     targets.push({ name: 'CouchDB Sync', url: serviceURL(settings.couchURL), headers });
   }

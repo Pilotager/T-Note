@@ -1,4 +1,13 @@
-import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { ClipboardList } from 'lucide-react';
 import { fold } from '../../lib/bridge';
@@ -18,21 +27,17 @@ import { EditorTabBar } from './EditorTabBar';
 import { initDB, PaneSlot, savedLayout } from './layout';
 import { runWorkspaceAction } from './workspace-actions';
 
-const Conflicts=lazy(()=>import('./Conflicts'));
-const Health=lazy(()=>import('./Health'));
-const LinkCenter=lazy(()=>import('./LinkCenter'));
-const ReplaceAll=lazy(()=>import('./ReplaceAll'));
-const AgentReview=lazy(()=>import('./AgentReview'));
-const TaskCenter=lazy(()=>import('./TaskCenter'));
+const Conflicts = lazy(() => import('./Conflicts'));
+const Health = lazy(() => import('./Health'));
+const LinkCenter = lazy(() => import('./LinkCenter'));
+const ReplaceAll = lazy(() => import('./ReplaceAll'));
+const AgentReview = lazy(() => import('./AgentReview'));
+const TaskCenter = lazy(() => import('./TaskCenter'));
 const GettingStarted = lazy(() =>
   import('../guide/GettingStarted').then((m) => ({ default: m.GettingStarted })),
 );
-const HistoryView = lazy(() =>
-  import('./HistoryView').then((m) => ({ default: m.HistoryView })),
-);
-const StatsDialog = lazy(() =>
-  import('./StatsDialog').then((m) => ({ default: m.StatsDialog })),
-);
+const HistoryView = lazy(() => import('./HistoryView').then((m) => ({ default: m.HistoryView })));
+const StatsDialog = lazy(() => import('./StatsDialog').then((m) => ({ default: m.StatsDialog })));
 
 const initial = savedLayout();
 const IDENTITY_ASSET_URL = (src) => src;
@@ -47,19 +52,19 @@ export default function WorkspaceApp() {
   const [selected, setSelected] = useState([]);
   const [sidebar, setSidebar] = useState(initial.sidebar !== false);
   const [focus, setFocus] = useState(false);
-  const [mode,changeMode]=useState(initial.mode || 'edit');
-  const modes=useRef(initial.modes||{});
-  const setMode=useCallback(value=>{
-    const key=activeIdRef.current;
-    changeMode(previous=>{
-      const next=typeof value==='function'?value(previous):value;
-      if(key)modes.current[key]=next;
+  const [mode, changeMode] = useState(initial.mode || 'edit');
+  const modes = useRef(initial.modes || {});
+  const setMode = useCallback((value) => {
+    const key = activeIdRef.current;
+    changeMode((previous) => {
+      const next = typeof value === 'function' ? value(previous) : value;
+      if (key) modes.current[key] = next;
       return next;
     });
-  },[]);
-  React.useLayoutEffect(()=>{
-    if(id&&Object.hasOwn(modes.current,id))changeMode(modes.current[id]);
-  },[id]);
+  }, []);
+  React.useLayoutEffect(() => {
+    if (id && Object.hasOwn(modes.current, id)) changeMode(modes.current[id]);
+  }, [id]);
   const [collapsed, setCollapsed] = useState(initial.collapsed || {});
   const [sizes, setSizes] = useState(initial.sizes || [200, 260]);
   const [query, setQuery] = useState('');
@@ -67,14 +72,14 @@ export default function WorkspaceApp() {
   const [sort, setSort] = useState(initial.sort || { field: 'updatedAt', desc: true });
   const [modal, setModal] = useState(null);
   const [menu, setMenu] = useState(null);
-  const [writeError,setWriteError]=useState('');
-  const [savedId,setSavedId]=useState(null);
-  const [undo,setUndo]=useState(null);
-  useEffect(()=>{
-    if(!undo)return;
-    const t=setTimeout(()=>setUndo(null),9000);
-    return ()=>clearTimeout(t);
-  },[undo]);
+  const [writeError, setWriteError] = useState('');
+  const [savedId, setSavedId] = useState(null);
+  const [undo, setUndo] = useState(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 9000);
+    return () => clearTimeout(t);
+  }, [undo]);
   const [notice, setNotice] = useState('');
   const [plugins, setPlugins] = useState([]);
   const [syncLabel, setSyncLabel] = useState('');
@@ -87,9 +92,9 @@ export default function WorkspaceApp() {
   const [liveBody, setLiveBody] = useState(null);
   const [backlinkVersion, setBacklinkVersion] = useState(0);
   const [openTabs, setOpenTabs] = useState(initial.tabs || []);
-  const recentlyClosed=useRef([]);
-  const tabRef=useRef(openTabs);
-  tabRef.current=openTabs;
+  const recentlyClosed = useRef([]);
+  const tabRef = useRef(openTabs);
+  tabRef.current = openTabs;
 
   const menuRef = useRef(null);
   const toastTimer = useRef();
@@ -110,23 +115,24 @@ export default function WorkspaceApp() {
   const draftRef = useRef(null);
   const draftCommitRef = useRef(null);
   const sessionKeys = useRef(new Map());
-  const justCreated=useRef(null);
-  const pendingTab=useRef(false);
-  const focusAfterSwitch=useRef(false);
-  const arrowFrame=useRef(0),arrowTarget=useRef(null);
-  useEffect(()=>()=>cancelAnimationFrame(arrowFrame.current),[]);
+  const justCreated = useRef(null);
+  const pendingTab = useRef(false);
+  const focusAfterSwitch = useRef(false);
+  const arrowFrame = useRef(0),
+    arrowTarget = useRef(null);
+  useEffect(() => () => cancelAnimationFrame(arrowFrame.current), []);
 
   const activeIdRef = useRef(id);
   activeIdRef.current = id;
 
-  const [bodyEpoch,invalidateBody]=useState(0);
-  const catalogById=useMemo(()=>new Map(db.notes.map(n=>[n.id,n])),[db.notes]);
+  const [bodyEpoch, invalidateBody] = useState(0);
+  const catalogById = useMemo(() => new Map(db.notes.map((n) => [n.id, n])), [db.notes]);
   const persistedNote = useMemo(() => {
-    const n=catalogById.get(id);
-    const cached=bodyCache.current.get(id);
-    if(n&&typeof n.body!=='string'&&cached?.version===n.version)return {...n,body:cached.body};
+    const n = catalogById.get(id);
+    const cached = bodyCache.current.get(id);
+    if (n && typeof n.body !== 'string' && cached?.version === n.version) return { ...n, body: cached.body };
     return n;
-  }, [catalogById,id,bodyEpoch]);
+  }, [catalogById, id, bodyEpoch]);
   const note = useMemo(() => {
     if (draft) return draft;
     if (!persistedNote) return persistedNote;
@@ -163,18 +169,21 @@ export default function WorkspaceApp() {
     };
   }, []);
 
-  const origin=useRef(null);
-  const historyKey='t-note-search-history';
-  useEffect(()=>{
-    if(!query.trim())return;
-    const timer=setTimeout(()=>{
-      try{
-        const items=JSON.parse(localStorage.getItem(historyKey)||'[]');
-        localStorage.setItem(historyKey,JSON.stringify([query,...items.filter(q=>q!==query)].slice(0,20)));
-      }catch{}
-    },650);
-    return ()=>clearTimeout(timer);
-  },[query]);
+  const origin = useRef(null);
+  const historyKey = 't-note-search-history';
+  useEffect(() => {
+    if (!query.trim()) return;
+    const timer = setTimeout(() => {
+      try {
+        const items = JSON.parse(localStorage.getItem(historyKey) || '[]');
+        localStorage.setItem(
+          historyKey,
+          JSON.stringify([query, ...items.filter((q) => q !== query)].slice(0, 20)),
+        );
+      } catch {}
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [query]);
   const deferredQuery = useDeferredValue(query);
   const searchTrashOnly = !global && scope === 'trash';
   const workspaceBooks = useMemo(
@@ -183,9 +192,7 @@ export default function WorkspaceApp() {
   );
   const localRows = useMemo(() => {
     const scopeBranch =
-      !global && scope.startsWith('book:') && collapsed[scope]
-        ? bookBranch(db.books, scope.slice(5))
-        : null;
+      !global && scope.startsWith('book:') && collapsed[scope] ? bookBranch(db.books, scope.slice(5)) : null;
     return db.notes.filter((n) => {
       if (!global && scope === 'trash') return n.trashed;
       if (n.trashed) return false;
@@ -200,46 +207,83 @@ export default function WorkspaceApp() {
       return true;
     });
   }, [db.notes, db.books, global, scope, workspaceBooks, collapsed]);
-  const [limit,setLimit] = useState(300);
+  const [limit, setLimit] = useState(300);
   const parsedQuery = useMemo(() => queryTerms(deferredQuery), [deferredQuery]);
-  const terms = useMemo(() => parsedQuery.filter(t => !t.field || ['body','is','has'].includes(t.field)), [parsedQuery]);
-  const fastTitles=useMemo(()=>db.notes.length>2500 ? new Map(db.notes.map(n=>[n.id,n.title.normalize('NFKC').toLowerCase()])):null,[db.notes]);
+  const terms = useMemo(
+    () => parsedQuery.filter((t) => !t.field || ['body', 'is', 'has'].includes(t.field)),
+    [parsedQuery],
+  );
+  const fastTitles = useMemo(
+    () =>
+      db.notes.length > 2500
+        ? new Map(db.notes.map((n) => [n.id, n.title.normalize('NFKC').toLowerCase()]))
+        : null,
+    [db.notes],
+  );
   const candidates = useMemo(() => {
-    if (parsedQuery.length && parsedQuery.every(t=>t.exclude)) return [];
-    const filters=parsedQuery.filter(t=>t.field && !['body','is','has'].includes(t.field));
-    return filterNotes(localRows, filters,db.books,db.tags);
-  },[localRows,parsedQuery,db.books,db.tags]);
+    if (parsedQuery.length && parsedQuery.every((t) => t.exclude)) return [];
+    const filters = parsedQuery.filter((t) => t.field && !['body', 'is', 'has'].includes(t.field));
+    return filterNotes(localRows, filters, db.books, db.tags);
+  }, [localRows, parsedQuery, db.books, db.tags]);
   // Materializing an excerpt into a full note must not invalidate the same search.
-  const scopeIds = useMemo(()=>candidates===localRows && !workspace && (global||scope==='all'||scope==='trash') ? '' : JSON.stringify(candidates.map(n=>n.id)),[candidates,localRows,workspace,global,scope]);
-  const searchKey = JSON.stringify([deferredQuery,searchTrashOnly,scopeIds,backlinkVersion]);
-  const searching = terms.length>0 && ftsState.key!==searchKey;
-  useEffect(()=>setLimit(300),[deferredQuery,scope,global]);
-  useEffect(()=>{
-    if(!terms.length) {setFtsState({hits:null,truncated:false});return;}
-    let cancelled=false;
-    const timer=setTimeout(async()=>{
+  const scopeIds = useMemo(
+    () =>
+      candidates === localRows && !workspace && (global || scope === 'all' || scope === 'trash')
+        ? ''
+        : JSON.stringify(candidates.map((n) => n.id)),
+    [candidates, localRows, workspace, global, scope],
+  );
+  const searchKey = JSON.stringify([deferredQuery, searchTrashOnly, scopeIds, backlinkVersion]);
+  const searching = terms.length > 0 && ftsState.key !== searchKey;
+  useEffect(() => setLimit(300), [deferredQuery, scope, global]);
+  useEffect(() => {
+    if (!terms.length) {
+      setFtsState({ hits: null, truncated: false });
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
       try {
-        const hits=new Map();
+        const hits = new Map();
         let batch;
         do {
-          batch=await fold.command('note.search',{interactive:true,terms,ids:scopeIds?JSON.parse(scopeIds):undefined,onlyTrashed:searchTrashOnly,limit:300,offset:hits.size});
-          if(cancelled)return;
-          for(const hit of batch) hits.set(hit.id,hit);
-        } while(batch.length===300 && hits.size<limit);
-        setFtsState({key:searchKey,hits,truncated:batch.length===300});
-      } catch(error) {
-        if(!cancelled){fail(error);setFtsState({key:searchKey,hits:null,truncated:false});}
+          batch = await fold.command('note.search', {
+            interactive: true,
+            terms,
+            ids: scopeIds ? JSON.parse(scopeIds) : undefined,
+            onlyTrashed: searchTrashOnly,
+            limit: 300,
+            offset: hits.size,
+          });
+          if (cancelled) return;
+          for (const hit of batch) hits.set(hit.id, hit);
+        } while (batch.length === 300 && hits.size < limit);
+        setFtsState({ key: searchKey, hits, truncated: batch.length === 300 });
+      } catch (error) {
+        if (!cancelled) {
+          fail(error);
+          setFtsState({ key: searchKey, hits: null, truncated: false });
+        }
       }
-    },25);
-    return ()=>{cancelled=true;clearTimeout(timer)};
-  },[terms,scopeIds,searchKey,limit,searchTrashOnly]);
+    }, 25);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [terms, scopeIds, searchKey, limit, searchTrashOnly]);
   const rows = useMemo(() => {
     const hits = !searching && terms.length ? ftsState.hits : null;
-    const quick=fastTitles && searching && terms.length===1 && !terms[0].field && !terms[0].exclude;
+    const quick = fastTitles && searching && terms.length === 1 && !terms[0].field && !terms[0].exclude;
     const useRelevance = sort.field === 'relevance' && hits && hits.size > 0;
-    return (hits ? candidates.filter(n=>hits.has(n.id)) :
-        quick?candidates.filter(n=>fastTitles.get(n.id)?.includes(terms[0].value)):
-        terms.length ? filterNotes(candidates,terms,db.books,db.tags) : candidates)
+    return (
+      hits
+        ? candidates.filter((n) => hits.has(n.id))
+        : quick
+          ? candidates.filter((n) => fastTitles.get(n.id)?.includes(terms[0].value))
+          : terms.length
+            ? filterNotes(candidates, terms, db.books, db.tags)
+            : candidates
+    )
       .slice()
       .sort((a, b) => {
         const pinDiff = Number(b.pinned) - Number(a.pinned);
@@ -258,7 +302,7 @@ export default function WorkspaceApp() {
             : (a[field] || 0) - (b[field] || 0)) * (sort.desc ? -1 : 1)
         );
       });
-  }, [candidates,fastTitles,terms, searching, db.books, db.tags, ftsState.hits, sort.field, sort.desc]);
+  }, [candidates, fastTitles, terms, searching, db.books, db.tags, ftsState.hits, sort.field, sort.desc]);
   const scopeName = global
     ? tr('Search')
     : scope === 'all'
@@ -271,7 +315,7 @@ export default function WorkspaceApp() {
             ? db.tags.find((t) => t.id === scope.slice(4))?.name
             : tr(statuses[scope.slice(7)]);
 
-  current.current = { id, selected, db, rows, scope,workspace,global,mode };
+  current.current = { id, selected, db, rows, scope, workspace, global, mode };
 
   function notify(message) {
     clearTimeout(toastTimer.current);
@@ -286,11 +330,11 @@ export default function WorkspaceApp() {
     if (n?.id && typeof n.body === 'string') {
       bodyCache.current.delete(n.id);
       bodyCache.current.set(n.id, { version: n.version, body: n.body });
-      let bytes=0;
-      for (const entry of bodyCache.current.values()) bytes+=entry.body.length*2;
-      while (bodyCache.current.size > 100 || (bytes>16*1024*1024&&bodyCache.current.size>1)) {
-        const oldest=bodyCache.current.keys().next().value;
-        bytes-=bodyCache.current.get(oldest).body.length*2;
+      let bytes = 0;
+      for (const entry of bodyCache.current.values()) bytes += entry.body.length * 2;
+      while (bodyCache.current.size > 100 || (bytes > 16 * 1024 * 1024 && bodyCache.current.size > 1)) {
+        const oldest = bodyCache.current.keys().next().value;
+        bytes -= bodyCache.current.get(oldest).body.length * 2;
         bodyCache.current.delete(oldest);
       }
     }
@@ -355,13 +399,15 @@ export default function WorkspaceApp() {
       if (ticket !== serviceTicket.current || !mountedRef.current) return;
       setServiceInfo(info);
       setSyncLabel(
-        info.lastError ? tr('Check sync') : info.syncing
-          ? 'Syncing'
-          : info.lastSync
-            ? tr('Synced at {time}', { time: new Date(info.lastSync).toLocaleTimeString(getLocale()) })
-            : info.couchURL
-              ? 'Sync configured'
-              : '',
+        info.lastError
+          ? tr('Check sync')
+          : info.syncing
+            ? 'Syncing'
+            : info.lastSync
+              ? tr('Synced at {time}', { time: new Date(info.lastSync).toLocaleTimeString(getLocale()) })
+              : info.couchURL
+                ? 'Sync configured'
+                : '',
       );
       setActivity(info.activity || []);
     } catch {}
@@ -372,16 +418,17 @@ export default function WorkspaceApp() {
     mountedRef.current = true;
     const off = [
       fold.onChanged((info) => {
-        if(info?.type==='undo'){setUndo(info);return;}
+        if (info?.type === 'undo') {
+          setUndo(info);
+          return;
+        }
         if (info?.type === 'note' && info.note?.id) {
           cacheNoteBody(info.note);
           setDB((prev) => {
             const exists = prev.notes.some((n) => n.id === info.note.id);
             const merged = exists
               ? prev.notes.map((n) =>
-                  n.id === info.note.id
-                    ? { ...info.note, ...pending.current.get(n.id)?.patch }
-                    : n,
+                  n.id === info.note.id ? { ...info.note, ...pending.current.get(n.id)?.patch } : n,
                 )
               : [info.note, ...prev.notes];
             return { ...prev, notes: merged };
@@ -439,8 +486,8 @@ export default function WorkspaceApp() {
         if (info?.type === 'agent' || info?.type === 'settings' || info?.type === 'sync') serviceState();
         if (info?.type === 'settings') pluginLoad();
       }),
-      fold.onError(error=>{
-        if(pending.current.size) setWriteError(String(error));
+      fold.onError((error) => {
+        if (pending.current.size) setWriteError(String(error));
         else fail(error);
       }),
       fold.onCommand(({ name, payload }) => actions.current(name, payload)),
@@ -449,7 +496,7 @@ export default function WorkspaceApp() {
         if (p && p.token <= data.token) pending.current.delete(data.id);
         else if (p && data.note) p.version = data.note.version;
         if (data.note) {
-          setBacklinkVersion(v=>v+1);
+          setBacklinkVersion((v) => v + 1);
           cacheNoteBody(data.note);
           if (!pending.current.has(data.id)) {
             setLiveBody((prev) => (prev?.id === data.id ? null : prev));
@@ -462,7 +509,7 @@ export default function WorkspaceApp() {
           }));
         }
         if (!pending.current.size) setWriteError('');
-        setSavedId({id:data.id, conflict:data.conflictId});
+        setSavedId({ id: data.id, conflict: data.conflictId });
         if (data.conflictId) reload().catch(fail);
       }),
       onPluginsChanged(pluginLoad),
@@ -493,19 +540,21 @@ export default function WorkspaceApp() {
 
   const activeBodyLoaded = typeof note?.body === 'string';
   useEffect(() => {
-    if(activeBodyLoaded&&focusAfterSwitch.current){
-      focusAfterSwitch.current=false;
+    if (activeBodyLoaded && focusAfterSwitch.current) {
+      focusAfterSwitch.current = false;
       dispatchEditorEvent('focus-body');
     }
     if (!pendingAnchor || note?.id !== pendingAnchor.id || !activeBodyLoaded) return;
     const frame = requestAnimationFrame(() => {
-      let anchor=pendingAnchor.anchor;
-      if(pendingAnchor.find){
-        const index=note.body.split('\n').findIndex(line=>line.normalize('NFKC').toLowerCase().includes(pendingAnchor.find));
-        if(index>=0)anchor='L'+(index+1);
+      let anchor = pendingAnchor.anchor;
+      if (pendingAnchor.find) {
+        const index = note.body
+          .split('\n')
+          .findIndex((line) => line.normalize('NFKC').toLowerCase().includes(pendingAnchor.find));
+        if (index >= 0) anchor = 'L' + (index + 1);
       }
-      if(anchor)dispatchEditorEvent('go-to',{anchor});
-      setPendingAnchor((current) => current === pendingAnchor ? null : current);
+      if (anchor) dispatchEditorEvent('go-to', { anchor });
+      setPendingAnchor((current) => (current === pendingAnchor ? null : current));
     });
     return () => cancelAnimationFrame(frame);
   }, [pendingAnchor, note?.id, activeBodyLoaded]);
@@ -515,13 +564,24 @@ export default function WorkspaceApp() {
       try {
         localStorage.setItem(
           't-note-layout',
-          JSON.stringify({ scope, workspace, id, sidebar, mode, collapsed, sizes, sort, tabs:openTabs,modes:modes.current }),
+          JSON.stringify({
+            scope,
+            workspace,
+            id,
+            sidebar,
+            mode,
+            collapsed,
+            sizes,
+            sort,
+            tabs: openTabs,
+            modes: modes.current,
+          }),
         );
       } catch {}
   }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort, openTabs]);
 
   useEffect(() => {
-    if (!ready || draft || searching || deferredQuery!==query) return;
+    if (!ready || draft || searching || deferredQuery !== query) return;
     if (!rows.some((n) => n.id === id)) {
       setId(rows[0]?.id || null);
       setSelected([]);
@@ -543,9 +603,9 @@ export default function WorkspaceApp() {
       if (filtered.length <= 1 && !filtered[0]?.pinned) return [];
       return filtered.length === prev.length ? prev : filtered;
     });
-  }, [ready,db.notes]);
+  }, [ready, db.notes]);
 
-  const openNoteInTab = useCallback((targetId, originId=activeIdRef.current, anchor) => {
+  const openNoteInTab = useCallback((targetId, originId = activeIdRef.current, anchor) => {
     if (!targetId) return;
     const target = current.current?.db?.notes.find((n) => n.id === targetId && !n.trashed);
     if (!target) return;
@@ -557,12 +617,12 @@ export default function WorkspaceApp() {
       }
       if (next.some((t) => t.id === targetId)) return next;
       const added = [...next, { id: targetId, pinned: false }];
-      const overflow=added.filter(t=>!t.pinned).length-12;
-      if(overflow<=0)return added;
-      const oldest=added.findIndex(t=>!t.pinned);
-      return added.filter((_,i)=>i!==oldest);
+      const overflow = added.filter((t) => !t.pinned).length - 12;
+      if (overflow <= 0) return added;
+      const oldest = added.findIndex((t) => !t.pinned);
+      return added.filter((_, i) => i !== oldest);
     });
-    handlersRef.current.reveal(targetId,anchor);
+    handlersRef.current.reveal(targetId, anchor);
   }, []);
 
   const togglePinTab = useCallback((targetId) => {
@@ -573,30 +633,36 @@ export default function WorkspaceApp() {
     setOpenTabs((prev) => {
       const idx = prev.findIndex((t) => t.id === idToPin);
       if (idx === -1) {
-        return [{ id: idToPin, pinned: true },...prev];
+        return [{ id: idToPin, pinned: true }, ...prev];
       }
       const next = prev.map((t, i) => (i === idx ? { ...t, pinned: !t.pinned } : t));
       if (next.length <= 1 && !next[0]?.pinned) return [];
-      return next.sort((a,b)=>Number(b.pinned)-Number(a.pinned));
+      return next.sort((a, b) => Number(b.pinned) - Number(a.pinned));
     });
   }, []);
 
-  const closeTab = useCallback((targetId,how='one')=>{
-    const tabs=tabRef.current;
-    const idx=tabs.findIndex(t=>t.id===(targetId||activeIdRef.current));
-    if(idx<0)return;
-    const keep=tabs.filter((t,i)=>how==='one'?i!==idx:t.pinned||i===idx||(how==='right'&&i<idx));
-    recentlyClosed.current=[...recentlyClosed.current,...tabs.filter(t=>!keep.includes(t))].slice(-30);
-    setOpenTabs(keep.length===1&&!keep[0].pinned?[]:keep);
-    if(keep.length&&!keep.some(t=>t.id===activeIdRef.current))handlersRef.current.reveal(keep[Math.min(idx,keep.length-1)].id);
-  },[]);
-  const reopenTab=useCallback(()=>{
-    const tab=recentlyClosed.current.pop();
-    if(tab){
+  const closeTab = useCallback((targetId, how = 'one') => {
+    const tabs = tabRef.current;
+    const idx = tabs.findIndex((t) => t.id === (targetId || activeIdRef.current));
+    if (idx < 0) return;
+    const keep = tabs.filter((t, i) =>
+      how === 'one' ? i !== idx : t.pinned || i === idx || (how === 'right' && i < idx),
+    );
+    recentlyClosed.current = [...recentlyClosed.current, ...tabs.filter((t) => !keep.includes(t))].slice(-30);
+    setOpenTabs(keep.length === 1 && !keep[0].pinned ? [] : keep);
+    if (keep.length && !keep.some((t) => t.id === activeIdRef.current))
+      handlersRef.current.reveal(keep[Math.min(idx, keep.length - 1)].id);
+  }, []);
+  const reopenTab = useCallback(() => {
+    const tab = recentlyClosed.current.pop();
+    if (tab) {
       openNoteInTab(tab.id);
-      if(tab.pinned)setOpenTabs(prev=>prev.map(t=>t.id===tab.id?tab:t).sort((a,b)=>+b.pinned-+a.pinned));
+      if (tab.pinned)
+        setOpenTabs((prev) =>
+          prev.map((t) => (t.id === tab.id ? tab : t)).sort((a, b) => +b.pinned - +a.pinned),
+        );
     }
-  },[openNoteInTab]);
+  }, [openNoteInTab]);
 
   const visibleTabs = useMemo(
     () => (openTabs.length >= 2 || openTabs.some((t) => t.pinned) ? openTabs : []),
@@ -616,10 +682,10 @@ export default function WorkspaceApp() {
       .command('note.get', { id })
       .then((full) => {
         if (cancelled || !full?.id) return;
-        if(full.version===active.version){
+        if (full.version === active.version) {
           cacheNoteBody(full);
-          invalidateBody(n=>n+1);
-        }else reload().catch(fail);
+          invalidateBody((n) => n + 1);
+        } else reload().catch(fail);
       })
       .catch(() => {});
     return () => {
@@ -629,7 +695,10 @@ export default function WorkspaceApp() {
 
   async function command(name, payload) {
     const result = await fold.command(name, payload);
-    if (['note.create', 'note.duplicate', 'note.update', 'revision.restore','task.toggle'].includes(name) && result?.id) {
+    if (
+      ['note.create', 'note.duplicate', 'note.update', 'revision.restore', 'task.toggle'].includes(name) &&
+      result?.id
+    ) {
       cacheNoteBody(result);
       setDB((prev) => {
         const exists = prev.notes.some((n) => n.id === result.id);
@@ -725,8 +794,8 @@ export default function WorkspaceApp() {
   }
 
   function discardEmptyNote(targetId) {
-    if (!targetId || justCreated.current!==targetId) return;
-    justCreated.current=null;
+    if (!targetId || justCreated.current !== targetId) return;
+    justCreated.current = null;
     // A blank document that once had body text still owns recoverable history.
     const base = current.current?.db?.notes.find((n) => n.id === targetId);
     const pendingPatch = pending.current.get(targetId)?.patch;
@@ -749,7 +818,7 @@ export default function WorkspaceApp() {
   }
 
   function discardDraft() {
-    pendingTab.current=false;
+    pendingTab.current = false;
     if (draftCommitRef.current) {
       draftCommitRef.current.cancelled = true;
     }
@@ -776,16 +845,16 @@ export default function WorkspaceApp() {
         status: initialDraft.status,
       });
       sessionKeys.current.set(saved.id, commit.draftKey);
-      if(!commit.cancelled)justCreated.current=saved.id;
+      if (!commit.cancelled) justCreated.current = saved.id;
       while (commit.pendingPatch) {
         const extra = commit.pendingPatch;
         commit.pendingPatch = null;
-        saved = await fold.command('note.update', { id: saved.id, expectedVersion:saved.version, ...extra });
+        saved = await fold.command('note.update', { id: saved.id, expectedVersion: saved.version, ...extra });
       }
       if (draftCommitRef.current === commit) draftCommitRef.current = null;
       cacheNoteBody(saved);
       setWriteError('');
-      setSavedId({id:saved.id});
+      setSavedId({ id: saved.id });
       if (!commit.cancelled && draftRef.current?.sessionKey === commit.draftKey) {
         draftRef.current = null;
         activeIdRef.current = saved.id;
@@ -802,9 +871,9 @@ export default function WorkspaceApp() {
           setScope('book:' + saved.bookId);
         }
         track(saved.id);
-        if(pendingTab.current){
-          setOpenTabs(prev=>[...prev,{id:saved.id,pinned:false}]);
-          pendingTab.current=false;
+        if (pendingTab.current) {
+          setOpenTabs((prev) => [...prev, { id: saved.id, pinned: false }]);
+          pendingTab.current = false;
         }
         setId(saved.id);
         setDraft(null);
@@ -818,13 +887,13 @@ export default function WorkspaceApp() {
     return commit.promise;
   }
 
-  function write(patch,update) {
+  function write(patch, update) {
     const activeDraft = draftRef.current;
     if (activeDraft) {
       const nextDraft = { ...activeDraft, ...patch };
       draftRef.current = nextDraft;
       setDraft(nextDraft);
-      if (draftCommitRef.current?.draftKey===nextDraft.sessionKey) {
+      if (draftCommitRef.current?.draftKey === nextDraft.sessionKey) {
         draftCommitRef.current.pendingPatch = {
           ...(draftCommitRef.current.pendingPatch || {}),
           ...patch,
@@ -841,11 +910,13 @@ export default function WorkspaceApp() {
     const token = ++seq.current;
     const version = old?.version ?? targetNote.version;
     pending.current.set(targetId, { patch: { ...old?.patch, ...patch }, token, version });
-    if(update && patch.body.length>=32768 && old?.patch.body===update.startState.doc.toString()){
-      const changes=[];
-      update.changes.iterChanges((from,to,_newFrom,_newTo,text)=>changes.push([from,to,text.toString()]));
-      fold.edit(targetId,{changes,baseToken:old.token},version,token);
-    }else fold.edit(targetId, patch, version, token);
+    if (update && patch.body.length >= 32768 && old?.patch.body === update.startState.doc.toString()) {
+      const changes = [];
+      update.changes.iterChanges((from, to, _newFrom, _newTo, text) =>
+        changes.push([from, to, text.toString()]),
+      );
+      fold.edit(targetId, { changes, baseToken: old.token }, version, token);
+    } else fold.edit(targetId, patch, version, token);
     const bodyOnly = Object.keys(patch).length === 1 && Object.hasOwn(patch, 'body');
     if (bodyOnly) {
       setLiveBody({ id: targetId, body: patch.body });
@@ -867,10 +938,13 @@ export default function WorkspaceApp() {
   }
 
   function track(target) {
-    try{
-      const recent=JSON.parse(localStorage.getItem('t-note-recent')||'[]');
-      localStorage.setItem('t-note-recent',JSON.stringify([target,...recent.filter(x=>x!==target)].slice(0,50)));
-    }catch{}
+    try {
+      const recent = JSON.parse(localStorage.getItem('t-note-recent') || '[]');
+      localStorage.setItem(
+        't-note-recent',
+        JSON.stringify([target, ...recent.filter((x) => x !== target)].slice(0, 50)),
+      );
+    } catch {}
     const h = history.current;
     if (!h.ids.length && id) {
       h.ids.push(id);
@@ -907,8 +981,8 @@ export default function WorkspaceApp() {
       if (!next.size) setId(null);
     } else {
       track(target);
-      const hit=terms.find(t=>!t.exclude&&(!t.field||t.field==='body'));
-      if(hit)setPendingAnchor({id:target,find:hit.value,seq:++seq.current});
+      const hit = terms.find((t) => !t.exclude && (!t.field || t.field === 'body'));
+      if (hit) setPendingAnchor({ id: target, find: hit.value, seq: ++seq.current });
       anchorId.current = target;
       setId(target);
       setSelected([]);
@@ -937,7 +1011,7 @@ export default function WorkspaceApp() {
   }
 
   function choose(key) {
-    origin.current=null;
+    origin.current = null;
     if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     discardDraft();
     setScope(key);
@@ -949,7 +1023,7 @@ export default function WorkspaceApp() {
   }
 
   function search(all) {
-    if(!query&&!origin.current)origin.current={id,workspace,scope,global,mode};
+    if (!query && !origin.current) origin.current = { id, workspace, scope, global, mode };
     setDrawer(true);
     discardDraft();
     setFocus(false);
@@ -985,9 +1059,10 @@ export default function WorkspaceApp() {
   }
 
   async function newNote(extra = {}) {
-    if(draftRef.current && draftCommitRef.current?.draftKey===draftRef.current.sessionKey)await draftCommitRef.current.promise;
-    if(draftRef.current&&(draftRef.current.body||draftRef.current.title)&&writeError)return;
-    origin.current=null;
+    if (draftRef.current && draftCommitRef.current?.draftKey === draftRef.current.sessionKey)
+      await draftCommitRef.current.promise;
+    if (draftRef.current && (draftRef.current.body || draftRef.current.title) && writeError) return;
+    origin.current = null;
     if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     const bookId = extra.bookId || where();
     const status = extra.status || (scope.startsWith('status:') ? scope.slice(7) : 'none');
@@ -1070,10 +1145,7 @@ export default function WorkspaceApp() {
     handle.setPointerCapture(e.pointerId);
     document.documentElement.classList.add('is-resizing', 'is-pane-resizing');
     const move = (ev) => {
-      latest[idx] = Math.max(
-        idx ? 180 : 155,
-        Math.min(idx ? 530 : 370, original[idx] + ev.clientX - start),
-      );
+      latest[idx] = Math.max(idx ? 180 : 155, Math.min(idx ? 530 : 370, original[idx] + ev.clientX - start));
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -1114,52 +1186,56 @@ export default function WorkspaceApp() {
   const keyRows = useMemo(() => bindingCatalog(db.prefs), [shortcutSignature]);
 
   function act(name, p = {}) {
-    if(name==='finishComposition'){
-      const original=catalogById.get(p.id);
-      if(!original||original.trashed)return;
-      const old=pending.current.get(p.id);
-      const token=++seq.current,version=old?.version??original.version;
-      pending.current.set(p.id,{patch:{...old?.patch,body:p.body},version,token});
-      fold.edit(p.id,{body:p.body},version,token);
+    if (name === 'finishComposition') {
+      const original = catalogById.get(p.id);
+      if (!original || original.trashed) return;
+      const old = pending.current.get(p.id);
+      const token = ++seq.current,
+        version = old?.version ?? original.version;
+      pending.current.set(p.id, { patch: { ...old?.patch, body: p.body }, version, token });
+      fold.edit(p.id, { body: p.body }, version, token);
       return;
     }
-    if((name==='nextNote'||name==='prevNote')&&p.hotkey&&rows.length){
-      const anchor=arrowTarget.current||id;
-      const i=rows.findIndex(n=>n.id===anchor);
-      const item=rows[i+(name==='nextNote'?1:-1)];
-      if(!item)return;
-      arrowTarget.current=item.id;
-      if(!arrowFrame.current)arrowFrame.current=requestAnimationFrame(()=>{
-        const target=arrowTarget.current;
-        arrowTarget.current=null;
-        arrowFrame.current=0;
-        focusAfterSwitch.current=!!document.activeElement.closest('.fold-editor');
-        handlersRef.current.select(target);
-        if(p.focusList)requestAnimationFrame(()=>actions.current('focusList'));
-      });
+    if ((name === 'nextNote' || name === 'prevNote') && p.hotkey && rows.length) {
+      const anchor = arrowTarget.current || id;
+      const i = rows.findIndex((n) => n.id === anchor);
+      const item = rows[i + (name === 'nextNote' ? 1 : -1)];
+      if (!item) return;
+      arrowTarget.current = item.id;
+      if (!arrowFrame.current)
+        arrowFrame.current = requestAnimationFrame(() => {
+          const target = arrowTarget.current;
+          arrowTarget.current = null;
+          arrowFrame.current = 0;
+          focusAfterSwitch.current = !!document.activeElement.closest('.fold-editor');
+          handlersRef.current.select(target);
+          if (p.focusList) requestAnimationFrame(() => actions.current('focusList'));
+        });
       return;
     }
-    if(name==='reopenTab')return reopenTab();
-    if(name==='nextTab'||name==='previousTab'){
-      const tabs=tabRef.current;
-      if(!tabs.length)return;
-      const i=tabs.findIndex(t=>t.id===activeIdRef.current);
-      return reveal(tabs[(i+(name==='nextTab'?1:-1)+tabs.length)%tabs.length].id);
+    if (name === 'reopenTab') return reopenTab();
+    if (name === 'nextTab' || name === 'previousTab') {
+      const tabs = tabRef.current;
+      if (!tabs.length) return;
+      const i = tabs.findIndex((t) => t.id === activeIdRef.current);
+      return reveal(tabs[(i + (name === 'nextTab' ? 1 : -1) + tabs.length) % tabs.length].id);
     }
-    if(name==='resendEdit'){
-      const entry=pending.current.get(p.id);
-      if(entry)fold.edit(p.id,entry.patch,entry.version,entry.token);
+    if (name === 'resendEdit') {
+      const entry = pending.current.get(p.id);
+      if (entry) fold.edit(p.id, entry.patch, entry.version, entry.token);
       return;
     }
-    if(name==='runView'){
-      choose(p.scope||'all');setWorkspace(p.workspace||null);setQuery(p.query);
-      if(p.sort)setSort(p.sort);
+    if (name === 'runView') {
+      choose(p.scope || 'all');
+      setWorkspace(p.workspace || null);
+      setQuery(p.query);
+      if (p.sort) setSort(p.sort);
       setGlobal(!!p.global);
       setDrawer(true);
       return;
     }
-    if (name==='sidebar' && narrow && !focus) return setRailOverride(!showRail);
-    if (name==='newNote') setDrawer(false);
+    if (name === 'sidebar' && narrow && !focus) return setRailOverride(!showRail);
+    if (name === 'newNote') setDrawer(false);
     return runWorkspaceAction(name, p, {
       db,
       note,
@@ -1248,22 +1324,22 @@ export default function WorkspaceApp() {
 
   useEffect(() => installKeyRouter(() => shortcutState.current), []);
 
-  const [compact,setCompact]=useState(()=>window.innerWidth<800);
-  const [drawer,setDrawer]=useState(false);
-  const [railOverride,setRailOverride]=useState(null);
-  const [narrow,setNarrow]=useState(()=>window.innerWidth<1100);
-  useEffect(()=>{
-    function size(){
-      setCompact(innerWidth<800);
-      setNarrow(innerWidth<1100);
+  const [compact, setCompact] = useState(() => window.innerWidth < 800);
+  const [drawer, setDrawer] = useState(false);
+  const [railOverride, setRailOverride] = useState(null);
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 1100);
+  useEffect(() => {
+    function size() {
+      setCompact(innerWidth < 800);
+      setNarrow(innerWidth < 1100);
     }
-    window.addEventListener('resize',size);
-    return ()=>window.removeEventListener('resize',size);
-  },[]);
-  const showRail = !focus && (narrow ? railOverride ?? false : sidebar);
+    window.addEventListener('resize', size);
+    return () => window.removeEventListener('resize', size);
+  }, []);
+  const showRail = !focus && (narrow ? (railOverride ?? false) : sidebar);
   const showList = !focus && (!compact || drawer);
   const listRows = useMemo(() => {
-    if(!sessionKeys.current.size&&!draft)return rows;
+    if (!sessionKeys.current.size && !draft) return rows;
     const decorated = rows.map((n) =>
       sessionKeys.current.has(n.id) ? { ...n, sessionKey: sessionKeys.current.get(n.id) } : n,
     );
@@ -1280,20 +1356,24 @@ export default function WorkspaceApp() {
   }, []);
 
   handlersRef.current = { choose, select, context, reveal, write, prefs, discardDraft };
-  const hoverTimer=useRef();
-  const prefetch=useCallback(n=>{
+  const hoverTimer = useRef();
+  const prefetch = useCallback((n) => {
     clearTimeout(hoverTimer.current);
-    if(!n||n.isDraft||n.trashed||n.body!=null||bodyCache.current.get(n.id)?.version===n.version)return;
-    hoverTimer.current=setTimeout(()=>{
-      fold.command('note.get',{id:n.id}).then(cacheNoteBody).catch(()=>{});
-    },85);
-  },[]);
-  useEffect(()=>()=>clearTimeout(hoverTimer.current),[]);
+    if (!n || n.isDraft || n.trashed || n.body != null || bodyCache.current.get(n.id)?.version === n.version)
+      return;
+    hoverTimer.current = setTimeout(() => {
+      fold
+        .command('note.get', { id: n.id })
+        .then(cacheNoteBody)
+        .catch(() => {});
+    }, 85);
+  }, []);
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
   const stableChoose = useCallback((k) => handlersRef.current.choose(k), []);
   const stableSelect = useCallback((t, e) => handlersRef.current.select(t, e), []);
   const stableContext = useCallback((e, ctx) => handlersRef.current.context(e, ctx), []);
   const stableReveal = useCallback((t, a, r) => handlersRef.current.reveal(t, a, r), []);
-  const stableWrite = useCallback((patch,update) => handlersRef.current.write(patch,update), []);
+  const stableWrite = useCallback((patch, update) => handlersRef.current.write(patch, update), []);
   const stablePrefs = useCallback((patch) => handlersRef.current.prefs(patch), []);
   const stableAction = useCallback((name, p) => actions.current(name, p), []);
   const stableChangeWorkspace = useCallback((v) => {
@@ -1302,22 +1382,27 @@ export default function WorkspaceApp() {
   }, []);
   const stableToggleCollapsed = useCallback((k) => setCollapsed((v) => ({ ...v, [k]: !v[k] })), []);
   const stableOnQuery = useCallback((next) => {
-    if (next){
+    if (next) {
       handlersRef.current.discardDraft();
-      if(!origin.current) {
-        const {id,workspace,scope,global,mode}=current.current;
-        origin.current={id,workspace,scope,global,mode};
+      if (!origin.current) {
+        const { id, workspace, scope, global, mode } = current.current;
+        origin.current = { id, workspace, scope, global, mode };
       }
-    }else if(origin.current){
-      const before=origin.current;origin.current=null;
-      setId(before.id);setWorkspace(before.workspace);setScope(before.scope);setGlobal(before.global);changeMode(before.mode);
+    } else if (origin.current) {
+      const before = origin.current;
+      origin.current = null;
+      setId(before.id);
+      setWorkspace(before.workspace);
+      setScope(before.scope);
+      setGlobal(before.global);
+      changeMode(before.mode);
     }
     setQuery(next);
   }, []);
   const stableOnGlobal = useCallback((on) => {
-    if(!origin.current){
-      const {id,workspace,scope,global,mode}=current.current;
-      origin.current={id,workspace,scope,global,mode};
+    if (!origin.current) {
+      const { id, workspace, scope, global, mode } = current.current;
+      origin.current = { id, workspace, scope, global, mode };
     }
     handlersRef.current.discardDraft();
     setGlobal(on);
@@ -1350,11 +1435,11 @@ export default function WorkspaceApp() {
     };
   }, [menu]);
 
-  useEffect(()=>{
-    if(!savedId || savedId.conflict) return;
-    const t=setTimeout(()=>setSavedId(null),1700);
-    return ()=>clearTimeout(t);
-  },[savedId]);
+  useEffect(() => {
+    if (!savedId || savedId.conflict) return;
+    const t = setTimeout(() => setSavedId(null), 1700);
+    return () => clearTimeout(t);
+  }, [savedId]);
   const historyState = history.current;
   const canBack = historyState.index > 0;
   const canForward = historyState.index >= 0 && historyState.index < historyState.ids.length - 1;
@@ -1387,29 +1472,43 @@ export default function WorkspaceApp() {
     return db.notes.filter((n) => set.has(n.id));
   }, [db.notes, selected]);
 
-  const contextRows = menu?.type==='tab' ? [
-    [menu.pinned?'Unpin tab':'Pin tab',()=>togglePinTab(menu.id)],
-    ['Rename',()=>actions.current('renameTab',menu)],
-    ['Close tab',()=>closeTab(menu.id)],
-    ['Close Other Tabs',()=>closeTab(menu.id,'others')],
-    ['Close Tabs to the Right',()=>closeTab(menu.id,'right')],
-    ['Reopen Closed Tab',reopenTab]
-  ] : buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
+  const contextRows =
+    menu?.type === 'tab'
+      ? [
+          [menu.pinned ? 'Unpin tab' : 'Pin tab', () => togglePinTab(menu.id)],
+          ['Rename', () => actions.current('renameTab', menu)],
+          ['Close tab', () => closeTab(menu.id)],
+          ['Close Other Tabs', () => closeTab(menu.id, 'others')],
+          ['Close Tabs to the Right', () => closeTab(menu.id, 'right')],
+          ['Reopen Closed Tab', reopenTab],
+        ]
+      : buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
   const reduceMotion = useReducedWorkspaceMotion();
 
   return (
     <div
       ref={desktopRef}
-      className={'desktop theme-' + actualTheme + (compact?' compact':'') + (focus ? ' focus-mode' : '')}
+      className={'desktop theme-' + actualTheme + (compact ? ' compact' : '') + (focus ? ' focus-mode' : '')}
       style={{ '--rail-width': sizes[0] + 'px', '--list-width': sizes[1] + 'px' }}
       onMouseDown={() => {
         if (menu) setMenu(null);
       }}
     >
-      {compact && !focus && <>
-        <button className="drawer-toggle" aria-expanded={drawer} aria-label={tr('Note list')} onClick={()=>setDrawer(!drawer)}>☰</button>
-        {drawer && <button className="drawer-shade" aria-label={tr('Close')} onClick={()=>setDrawer(false)}/>}
-      </>}
+      {compact && !focus && (
+        <>
+          <button
+            className="drawer-toggle"
+            aria-expanded={drawer}
+            aria-label={tr('Note list')}
+            onClick={() => setDrawer(!drawer)}
+          >
+            ☰
+          </button>
+          {drawer && (
+            <button className="drawer-shade" aria-label={tr('Close')} onClick={() => setDrawer(false)} />
+          )}
+        </>
+      )}
       {plugins
         .filter((p) => p.enabled && p.css)
         .map((p) => (
@@ -1461,8 +1560,8 @@ export default function WorkspaceApp() {
                 sort={sort}
                 onSort={setSort}
                 searching={searching}
-                loadMore={()=>setLimit(n=>n+300)}
-                ftsHits={searching?null:ftsState.hits}
+                loadMore={() => setLimit((n) => n + 300)}
+                ftsHits={searching ? null : ftsState.hits}
                 ftsTruncated={ftsState.truncated}
                 context={stableContext}
                 activity={activity}
@@ -1478,19 +1577,27 @@ export default function WorkspaceApp() {
             {visibleTabs.length > 0 && selected.length <= 1 && !note?.trashed && (
               <EditorTabBar
                 tabs={visibleTabs}
-                onMenu={(e,t)=>context(e,{type:'tab',...t})}
-                onRename={id=>stableAction('renameTab',{id})}
-                onMove={(from,to)=>setOpenTabs(prev=>{
-                  const next=prev.slice(),a=next.findIndex(t=>t.id===from),b=next.findIndex(t=>t.id===to);
-                  if(a<0||b<0||next[a].pinned!==next[b].pinned)return prev;
-                  next.splice(b,0,...next.splice(a,1));return next;
-                })}
+                onMenu={(e, t) => context(e, { type: 'tab', ...t })}
+                onRename={(id) => stableAction('renameTab', { id })}
+                onMove={(from, to) =>
+                  setOpenTabs((prev) => {
+                    const next = prev.slice(),
+                      a = next.findIndex((t) => t.id === from),
+                      b = next.findIndex((t) => t.id === to);
+                    if (a < 0 || b < 0 || next[a].pinned !== next[b].pinned) return prev;
+                    next.splice(b, 0, ...next.splice(a, 1));
+                    return next;
+                  })
+                }
                 notes={db.notes}
                 activeId={draft ? draft.id : id}
                 onSelect={stableReveal}
                 onClose={closeTab}
                 onTogglePin={togglePinTab}
-                onNewTab={()=>{pendingTab.current=true;stableAction('newNote')}}
+                onNewTab={() => {
+                  pendingTab.current = true;
+                  stableAction('newNote');
+                }}
               />
             )}
             {selected.length > 1 || note?.trashed ? (
@@ -1538,9 +1645,7 @@ export default function WorkspaceApp() {
                               type="button"
                               className={allSame ? 'active' : someSame ? 'partial' : ''}
                               aria-pressed={allSame ? true : someSame ? 'mixed' : false}
-                              onClick={() =>
-                                command('note.bulk', { ids: selected, status: sid }).catch(fail)
-                              }
+                              onClick={() => command('note.bulk', { ids: selected, status: sid }).catch(fail)}
                             >
                               {tr(label)}
                             </button>
@@ -1590,7 +1695,7 @@ export default function WorkspaceApp() {
                         ['erase', 'Delete Permanently…'],
                       ]
                     : [
-                        ['referencePack','Prepare AI References'],
+                        ['referencePack', 'Prepare AI References'],
                         ['move', 'Move to Notebook…'],
                         ['setTags', 'Add Tags…'],
                         ['setStatus', 'Set Status…'],
@@ -1689,21 +1794,64 @@ export default function WorkspaceApp() {
               tags={db.tags}
               onClose={() => setModal(null)}
               restore={async (r) => {
-                try{
-                  await command('revision.restore',{id:r.noteId,revisionId:r.id,expectedVersion:modal.note.version});
-                }catch(e){fail(e);return}
+                try {
+                  await command('revision.restore', {
+                    id: r.noteId,
+                    revisionId: r.id,
+                    expectedVersion: modal.note.version,
+                  });
+                } catch (e) {
+                  fail(e);
+                  return;
+                }
                 setModal(null);
                 notify('Revision restored');
               }}
             />
           </Suspense>
         )}
-        {modal?.kind==='conflicts'&&<Suspense fallback={null} key="conflicts"><Conflicts db={db} command={command} reveal={reveal} onClose={()=>setModal(null)}/></Suspense>}
-        {modal?.kind==='health'&&<Suspense fallback={null} key="health"><Health command={command} reveal={reveal} onClose={()=>setModal(null)}/></Suspense>}
-        {modal?.kind==='connections'&&<Suspense fallback={null} key="connections"><LinkCenter db={db} note={modal.note} command={command} reveal={reveal} onClose={()=>setModal(null)}/></Suspense>}
-        {modal?.kind==='replaceLibrary'&&<Suspense fallback={null} key="replaceLibrary"><ReplaceAll command={command} onClose={()=>setModal(null)}/></Suspense>}
-        {modal?.kind==='review'&&<Suspense fallback={null} key="review"><AgentReview reload={reload} onClose={()=>setModal(null)}/></Suspense>}
-        {modal?.kind==='tasks'&&<Suspense fallback={null} key="tasks"><TaskCenter db={db} prefs={prefs} command={command} reveal={reveal} onClose={()=>setModal(null)}/></Suspense>}
+        {modal?.kind === 'conflicts' && (
+          <Suspense fallback={null} key="conflicts">
+            <Conflicts db={db} command={command} reveal={reveal} onClose={() => setModal(null)} />
+          </Suspense>
+        )}
+        {modal?.kind === 'health' && (
+          <Suspense fallback={null} key="health">
+            <Health command={command} reveal={reveal} onClose={() => setModal(null)} />
+          </Suspense>
+        )}
+        {modal?.kind === 'connections' && (
+          <Suspense fallback={null} key="connections">
+            <LinkCenter
+              db={db}
+              note={modal.note}
+              command={command}
+              reveal={reveal}
+              onClose={() => setModal(null)}
+            />
+          </Suspense>
+        )}
+        {modal?.kind === 'replaceLibrary' && (
+          <Suspense fallback={null} key="replaceLibrary">
+            <ReplaceAll command={command} onClose={() => setModal(null)} />
+          </Suspense>
+        )}
+        {modal?.kind === 'review' && (
+          <Suspense fallback={null} key="review">
+            <AgentReview reload={reload} onClose={() => setModal(null)} />
+          </Suspense>
+        )}
+        {modal?.kind === 'tasks' && (
+          <Suspense fallback={null} key="tasks">
+            <TaskCenter
+              db={db}
+              prefs={prefs}
+              command={command}
+              reveal={reveal}
+              onClose={() => setModal(null)}
+            />
+          </Suspense>
+        )}
         {modal?.kind === 'stats' && (
           <Suspense fallback={null} key="activity-stats">
             <StatsDialog notes={db.notes} onClose={() => setModal(null)} />
@@ -1718,19 +1866,58 @@ export default function WorkspaceApp() {
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
-        {writeError ? <button className="save-indicator failed" role="alert" onClick={async()=>{
-          try{
-            if(draftRef.current&&!draftCommitRef.current) await commitDraft(draftRef.current);
-            else {await fold.system('flush'); setWriteError('');}
-          }catch(e){setWriteError(e.message)}
-        }}>{tr('Save failed')} · {writeError} · {tr('Retry')}</button> :
-        savedId?.conflict ? <button className="save-indicator failed" onClick={()=>{reveal(savedId.conflict);setSavedId(null)}}>{tr('Review conflict copy')}</button> :
-        (pending.current.has(id)||draftCommitRef.current||savedId?.id===id) &&
-        <span className="save-indicator" role="status">{tr(pending.current.has(id)||draftCommitRef.current?'Saving…':'Saved locally')}</span>}
-        {undo && <button className="undo-action" onClick={async()=>{
-           try{await fold.command('edit.undo',{key:undo.key});await reload();setUndo(null)}
-           catch(e){setUndo(null);fail(e)}
-        }}>{tr('Undo changes ({n})',{n:undo.count})} ↶</button>}
+        {writeError ? (
+          <button
+            className="save-indicator failed"
+            role="alert"
+            onClick={async () => {
+              try {
+                if (draftRef.current && !draftCommitRef.current) await commitDraft(draftRef.current);
+                else {
+                  await fold.system('flush');
+                  setWriteError('');
+                }
+              } catch (e) {
+                setWriteError(e.message);
+              }
+            }}
+          >
+            {tr('Save failed')} · {writeError} · {tr('Retry')}
+          </button>
+        ) : savedId?.conflict ? (
+          <button
+            className="save-indicator failed"
+            onClick={() => {
+              reveal(savedId.conflict);
+              setSavedId(null);
+            }}
+          >
+            {tr('Review conflict copy')}
+          </button>
+        ) : (
+          (pending.current.has(id) || draftCommitRef.current || savedId?.id === id) && (
+            <span className="save-indicator" role="status">
+              {tr(pending.current.has(id) || draftCommitRef.current ? 'Saving…' : 'Saved locally')}
+            </span>
+          )
+        )}
+        {undo && (
+          <button
+            className="undo-action"
+            onClick={async () => {
+              try {
+                await fold.command('edit.undo', { key: undo.key });
+                await reload();
+                setUndo(null);
+              } catch (e) {
+                setUndo(null);
+                fail(e);
+              }
+            }}
+          >
+            {tr('Undo changes ({n})', { n: undo.count })} ↶
+          </button>
+        )}
         {notice && (
           <MotionSurface effect="message" key="notice" className="toast" role="status">
             {feedback(notice)}

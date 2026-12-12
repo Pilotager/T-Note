@@ -1,4 +1,4 @@
-import {thumbnailUrl,imageAlignment} from './markdown-helpers';
+import { thumbnailUrl, imageAlignment } from './markdown-helpers';
 import { tr } from './locale';
 import { applyPluginMarkdownTransforms } from './plugin-runtime';
 import {
@@ -370,11 +370,11 @@ md.renderer.rules.image = (tokens, i, options, env, renderer) => {
   token.attrSet('data-original-src', source);
   if (translated) token.attrSet('src', translated);
   const { width, height } = parseImageSize(token.content);
-  if(typeof window!=='undefined'&&!env.printMode&&!location.hash.startsWith('#print')){
-    token.attrSet('src',thumbnailUrl(translated||source,width));
-    token.attrSet('decoding','async');
+  if (typeof window !== 'undefined' && !env.printMode && !location.hash.startsWith('#print')) {
+    token.attrSet('src', thumbnailUrl(translated || source, width));
+    token.attrSet('decoding', 'async');
   }
-  token.attrSet('data-align',imageAlignment(token.content));
+  token.attrSet('data-align', imageAlignment(token.content));
   const styles = [];
   const cssW = cssImageDimension(width);
   const cssH = cssImageDimension(height);
@@ -436,8 +436,10 @@ md.renderer.rules.fence = (tokens, i) => {
     .split('\n')
     .map((_, idx) => first + idx)
     .join('\n');
-  const copyBtn = (typeof location!=='undefined'&&!location.hash.startsWith('#print')?
-    '<button type="button" data-code-fold title="'+escapeHTML(tr('Fold code'))+'">⌄</button>':'')+
+  const copyBtn =
+    (typeof location !== 'undefined' && !location.hash.startsWith('#print')
+      ? '<button type="button" data-code-fold title="' + escapeHTML(tr('Fold code')) + '">⌄</button>'
+      : '') +
     '<button type="button" data-copy-code title="' +
     escapeHTML(tr('Copy code')) +
     '">' +
@@ -523,12 +525,8 @@ md.renderer.rules.fence = (tokens, i) => {
 };
 
 export function parseNote(body, assetUrl, context = {}) {
-  const notesById = Array.isArray(context.notes)
-    ? new Map(context.notes.map((n) => [n.id, n]))
-    : null;
-  const tagsById = Array.isArray(context.tags)
-    ? new Map(context.tags.map((t) => [t.id, t]))
-    : null;
+  const notesById = Array.isArray(context.notes) ? new Map(context.notes.map((n) => [n.id, n])) : null;
+  const tagsById = Array.isArray(context.tags) ? new Map(context.tags.map((t) => [t.id, t])) : null;
   const env = {
     outline: [],
     tasks: { total: 0, checked: 0 },

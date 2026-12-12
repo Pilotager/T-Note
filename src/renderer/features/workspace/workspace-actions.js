@@ -4,7 +4,7 @@ import { getLocale, tr } from '../../lib/locale';
 import { bookBranch, notebookPath } from '../../lib/notebooks';
 import { noteMarkdownLink } from '../../lib/note-links';
 import { starterBooks, startingPages } from '../../lib/starter-books';
-import {formatting} from '../editor/constants';
+import { formatting } from '../editor/constants';
 import { statuses } from '../navigation';
 import { focusListNote } from './layout';
 import { buildTelescopeModal } from './telescope';
@@ -68,86 +68,288 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
-    case 'conflicts': return setModal({kind:'conflicts'});
-    case 'health': return setModal({kind:'health'});
-    case 'connections': if(target)return setModal({kind:'connections',note:target});return;
+    case 'conflicts':
+      return setModal({ kind: 'conflicts' });
+    case 'health':
+      return setModal({ kind: 'health' });
+    case 'connections':
+      if (target) return setModal({ kind: 'connections', note: target });
+      return;
     case 'referencePack': {
-  if(!ids.length)return;
-  const docs=(await fold.command('note.getMany',{ids})).filter(n=>!n.trashed);
-  if(!docs.length)return;
-  const include=(kind,attachments)=>docs.map(n=>{
-    const heading=noteMarkdownLink(n)+' · v'+n.version;
-    const body=kind==='title'?'':kind==='outline'?n.body.split(/\r?\n/).filter(l=>/^#{1,6}\s/.test(l)).join('\n'):kind==='excerpt'?n.body.slice(0,500):n.body;
-    const assets=attachments?[...new Set([...n.body.matchAll(/t-note-asset:\/\/file\/([A-Za-z0-9_-]+)/g)].map(m=>m[1]))].map(id=>'get_attachment · '+id).join('\n'):'';
-    return [heading,body,assets].filter(Boolean).join('\n\n');
-  }).join('\n\n---\n\n');
-  return form('Prepare AI References',[
-    {key:'kind',label:'Content',value:'full',options:['full','excerpt','outline','title'].map(value=>{
-       const text=include(value,false),han=(text.match(/\p{Script=Han}/gu)||[]).length;
-       const estimate=Math.ceil(han+(text.length-han)/4);
-       return {value,label:tr({full:'Full note',excerpt:'First 500 characters',outline:'Outline',title:'Title'}[value])+' · ≈ '+estimate+' tokens'};
-     })},
-    {key:'files',type:'checkbox',label:'Include image and attachment IDs for MCP'}
-  ],async v=>{
-    await fold.copyText(include(v.kind,!!v.files));notify('AI reference copied');
-  },'Copy',tr('{n} notes selected',{n:docs.length}));
-}
-    case 'toolbar': return form('Customize Formatting Toolbar',formatting.map(([key,label])=>({key,label,type:'checkbox',value:!db.prefs.hiddenTools?.includes(key)})),v=>prefs({hiddenTools:Object.keys(v).filter(key=>!v[key])}));
-    case 'writing': return form('Writing Preferences',[
- ...['typewriter','paragraphFocus','smoothCursor','chapterBar'].map((key,i)=>({key,label:['Typewriter mode','Focus current paragraph','Smooth caret','Chapter and progress'][i],type:'checkbox',value:!!db.prefs[key]})),
- {key:'pasteMode',label:'Rich paste',value:db.prefs.pasteMode||'markdown',options:[{value:'markdown',label:tr('Convert to Markdown')},{value:'plain',label:tr('Plain text')},{value:'clean',label:tr('Clean whitespace')}]}
- ],prefs);
-    case 'pasteTable': return dispatchEditorEvent('pasteTable');
-    case 'codeLanguage': return form('Change Code Language',[{key:'lang',label:'Language',required:true}],v=>dispatchEditorEvent('codeLanguage',v));
-    case 'codeNumbers': return prefs({hideCodeNumbers:!db.prefs.hideCodeNumbers});
-    case 'wrapCode': return prefs({wrapCode:!db.prefs.wrapCode});
-    case 'unfoldAll': return dispatchEditorEvent('unfoldAll');
-    case 'toggleFold': return dispatchEditorEvent('toggleFold');
-    case 'livePreview': setMode('edit');return prefs({livePreview:!db.prefs.livePreview});
-    case 'captureClipboard': await prefs({captureClipboard:!db.prefs.captureClipboard});notify(tr(db.prefs.captureClipboard?'Auto-paste off':'Auto-paste on'));return;
-    case 'clearSearchHistory': localStorage.removeItem('t-note-search-history');return;
-    case 'recent': {
- const byId=new Map(db.notes.filter(n=>!n.trashed).map(n=>[n.id,n]));
- const items=JSON.parse(localStorage.getItem('t-note-recent')||'[]').map(key=>byId.get(key)).filter(Boolean);
- return chooseItem('Recent Notes',items.map(n=>({key:n.id,label:n.title||tr('Untitled'),detail:notebookPath(db.books,n.bookId)})),r=>reveal(r.key));
-}
-    case 'removeView': return chooseItem('Remove Saved Search',(db.prefs.savedSearches||[]).map(v=>({key:v.name,label:v.name})),item=>prefs({savedSearches:db.prefs.savedSearches.filter(t=>t.name!==item.key)}));
-    case 'views': {
- const builtins={'is:recent':'Last 7 days','has:tasks':'Unfinished','is:untagged':'No tags','is:inbox':'Inbox','is:ai':'Review AI Changes','has:broken':'Broken links','has:attachment':'Attachments','is:orphan':'Unlinked notes'};
- const views=[...(db.prefs.savedSearches||[]),...Object.entries(builtins).map(([query,key])=>({name:tr(key),query}))];
- return chooseItem('Smart Notebooks',views.map((v,i)=>({key:String(i),label:v.name,detail:v.query})),item=>act('runView',views[Number(item.key)]));
-}
-    case 'saveView': return form('Save Search',[
- {key:'name',label:'Title',value:query,required:true},{key:'query',label:'Search',value:query,required:true}],
- v=>prefs({savedSearches:[...(db.prefs.savedSearches||[]).filter(x=>x.name!==v.name),{...v,scope,global,sort,workspace:ctx.workspace}]}));
-    case 'replaceLibrary': return setModal({kind:'replaceLibrary'});
-    case 'review': return setModal({kind:'review'});
-    case 'removeTemplate': return chooseItem('Remove Template',(db.prefs.templates||[]).map(t=>({key:t.name,label:t.name})),item=>prefs({templates:db.prefs.templates.filter(t=>t.name!==item.key)}));
-    case 'fromTemplate': {
- const options=[...(db.prefs.templates||[]),...['Meeting notes','Technical design','Bug analysis','Weekly review'].map((name,i)=>({
-  name:tr(name),body:'## {{date}}\n\n'+[['Agenda','Decisions','Tasks'],['Goals','Implementation','Verification'],['Symptoms','Root cause','Fix'],['Completed','Next steps']][i].map(h=>'## '+tr(h)+'\n\n').join('')
- }))];
- return chooseItem('New Note from Template',options.map((item,i)=>({key:String(i),label:item.name,detail:item.body.slice(0,54)})),item=>{
-  const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-  const fill=text=>text.replaceAll('{{date}}',date).replaceAll('{{time}}',d.toLocaleTimeString()).replaceAll('{{notebook}}',()=>notebookPath(db.books,where()));
-  const template=options[Number(item.key)];return newNote({title:fill(template.name),body:fill(template.body)});
- });
-}
-    case 'saveTemplate': {
-  if(!target)return;
-  const n=await fold.command('note.get',{id:target.id});
-  return form('Save Note as Template',[{key:'name',label:'Title',required:true,value:n.title},{key:'body',label:'Template body',multiline:true,value:n.body}],
-    v=>prefs({templates:[...(db.prefs.templates||[]).filter(x=>x.name!==v.name),v]}));
-}
-    case 'dailyOptions': return form('Daily Note Settings',[
- {key:'dailyBook',label:'Notebook',value:db.prefs.dailyBook || where(),options:locateBooks()},
- {key:'dailyTemplate',label:'Daily template',value:db.prefs.dailyTemplate ?? '## {{date}}\n\n{{tasks}}\n\n',multiline:true},
- {key:'carryTasks',type:'checkbox',label:'Carry unfinished tasks from yesterday',value:db.prefs.carryTasks!==false}
- ],prefs);
-    case 'daily': {
-      const n=await command('daily.open');reveal(n.id);return;
+      if (!ids.length) return;
+      const docs = (await fold.command('note.getMany', { ids })).filter((n) => !n.trashed);
+      if (!docs.length) return;
+      const include = (kind, attachments) =>
+        docs
+          .map((n) => {
+            const heading = noteMarkdownLink(n) + ' · v' + n.version;
+            const body =
+              kind === 'title'
+                ? ''
+                : kind === 'outline'
+                  ? n.body
+                      .split(/\r?\n/)
+                      .filter((l) => /^#{1,6}\s/.test(l))
+                      .join('\n')
+                  : kind === 'excerpt'
+                    ? n.body.slice(0, 500)
+                    : n.body;
+            const assets = attachments
+              ? [
+                  ...new Set(
+                    [...n.body.matchAll(/t-note-asset:\/\/file\/([A-Za-z0-9_-]+)/g)].map((m) => m[1]),
+                  ),
+                ]
+                  .map((id) => 'get_attachment · ' + id)
+                  .join('\n')
+              : '';
+            return [heading, body, assets].filter(Boolean).join('\n\n');
+          })
+          .join('\n\n---\n\n');
+      return form(
+        'Prepare AI References',
+        [
+          {
+            key: 'kind',
+            label: 'Content',
+            value: 'full',
+            options: ['full', 'excerpt', 'outline', 'title'].map((value) => {
+              const text = include(value, false),
+                han = (text.match(/\p{Script=Han}/gu) || []).length;
+              const estimate = Math.ceil(han + (text.length - han) / 4);
+              return {
+                value,
+                label:
+                  tr(
+                    {
+                      full: 'Full note',
+                      excerpt: 'First 500 characters',
+                      outline: 'Outline',
+                      title: 'Title',
+                    }[value],
+                  ) +
+                  ' · ≈ ' +
+                  estimate +
+                  ' tokens',
+              };
+            }),
+          },
+          { key: 'files', type: 'checkbox', label: 'Include image and attachment IDs for MCP' },
+        ],
+        async (v) => {
+          await fold.copyText(include(v.kind, !!v.files));
+          notify('AI reference copied');
+        },
+        'Copy',
+        tr('{n} notes selected', { n: docs.length }),
+      );
     }
-    case 'tasks': return setModal({kind:'tasks'});
+    case 'toolbar':
+      return form(
+        'Customize Formatting Toolbar',
+        formatting.map(([key, label]) => ({
+          key,
+          label,
+          type: 'checkbox',
+          value: !db.prefs.hiddenTools?.includes(key),
+        })),
+        (v) => prefs({ hiddenTools: Object.keys(v).filter((key) => !v[key]) }),
+      );
+    case 'writing':
+      return form(
+        'Writing Preferences',
+        [
+          ...['typewriter', 'paragraphFocus', 'smoothCursor', 'chapterBar'].map((key, i) => ({
+            key,
+            label: ['Typewriter mode', 'Focus current paragraph', 'Smooth caret', 'Chapter and progress'][i],
+            type: 'checkbox',
+            value: !!db.prefs[key],
+          })),
+          {
+            key: 'pasteMode',
+            label: 'Rich paste',
+            value: db.prefs.pasteMode || 'markdown',
+            options: [
+              { value: 'markdown', label: tr('Convert to Markdown') },
+              { value: 'plain', label: tr('Plain text') },
+              { value: 'clean', label: tr('Clean whitespace') },
+            ],
+          },
+        ],
+        prefs,
+      );
+    case 'pasteTable':
+      return dispatchEditorEvent('pasteTable');
+    case 'codeLanguage':
+      return form('Change Code Language', [{ key: 'lang', label: 'Language', required: true }], (v) =>
+        dispatchEditorEvent('codeLanguage', v),
+      );
+    case 'codeNumbers':
+      return prefs({ hideCodeNumbers: !db.prefs.hideCodeNumbers });
+    case 'wrapCode':
+      return prefs({ wrapCode: !db.prefs.wrapCode });
+    case 'unfoldAll':
+      return dispatchEditorEvent('unfoldAll');
+    case 'toggleFold':
+      return dispatchEditorEvent('toggleFold');
+    case 'livePreview':
+      setMode('edit');
+      return prefs({ livePreview: !db.prefs.livePreview });
+    case 'captureClipboard':
+      await prefs({ captureClipboard: !db.prefs.captureClipboard });
+      notify(tr(db.prefs.captureClipboard ? 'Auto-paste off' : 'Auto-paste on'));
+      return;
+    case 'clearSearchHistory':
+      localStorage.removeItem('t-note-search-history');
+      return;
+    case 'recent': {
+      const byId = new Map(db.notes.filter((n) => !n.trashed).map((n) => [n.id, n]));
+      const items = JSON.parse(localStorage.getItem('t-note-recent') || '[]')
+        .map((key) => byId.get(key))
+        .filter(Boolean);
+      return chooseItem(
+        'Recent Notes',
+        items.map((n) => ({
+          key: n.id,
+          label: n.title || tr('Untitled'),
+          detail: notebookPath(db.books, n.bookId),
+        })),
+        (r) => reveal(r.key),
+      );
+    }
+    case 'removeView':
+      return chooseItem(
+        'Remove Saved Search',
+        (db.prefs.savedSearches || []).map((v) => ({ key: v.name, label: v.name })),
+        (item) => prefs({ savedSearches: db.prefs.savedSearches.filter((t) => t.name !== item.key) }),
+      );
+    case 'views': {
+      const builtins = {
+        'is:recent': 'Last 7 days',
+        'has:tasks': 'Unfinished',
+        'is:untagged': 'No tags',
+        'is:inbox': 'Inbox',
+        'is:ai': 'Review AI Changes',
+        'has:broken': 'Broken links',
+        'has:attachment': 'Attachments',
+        'is:orphan': 'Unlinked notes',
+      };
+      const views = [
+        ...(db.prefs.savedSearches || []),
+        ...Object.entries(builtins).map(([query, key]) => ({ name: tr(key), query })),
+      ];
+      return chooseItem(
+        'Smart Notebooks',
+        views.map((v, i) => ({ key: String(i), label: v.name, detail: v.query })),
+        (item) => act('runView', views[Number(item.key)]),
+      );
+    }
+    case 'saveView':
+      return form(
+        'Save Search',
+        [
+          { key: 'name', label: 'Title', value: query, required: true },
+          { key: 'query', label: 'Search', value: query, required: true },
+        ],
+        (v) =>
+          prefs({
+            savedSearches: [
+              ...(db.prefs.savedSearches || []).filter((x) => x.name !== v.name),
+              { ...v, scope, global, sort, workspace: ctx.workspace },
+            ],
+          }),
+      );
+    case 'replaceLibrary':
+      return setModal({ kind: 'replaceLibrary' });
+    case 'review':
+      return setModal({ kind: 'review' });
+    case 'removeTemplate':
+      return chooseItem(
+        'Remove Template',
+        (db.prefs.templates || []).map((t) => ({ key: t.name, label: t.name })),
+        (item) => prefs({ templates: db.prefs.templates.filter((t) => t.name !== item.key) }),
+      );
+    case 'fromTemplate': {
+      const options = [
+        ...(db.prefs.templates || []),
+        ...['Meeting notes', 'Technical design', 'Bug analysis', 'Weekly review'].map((name, i) => ({
+          name: tr(name),
+          body:
+            '## {{date}}\n\n' +
+            [
+              ['Agenda', 'Decisions', 'Tasks'],
+              ['Goals', 'Implementation', 'Verification'],
+              ['Symptoms', 'Root cause', 'Fix'],
+              ['Completed', 'Next steps'],
+            ][i]
+              .map((h) => '## ' + tr(h) + '\n\n')
+              .join(''),
+        })),
+      ];
+      return chooseItem(
+        'New Note from Template',
+        options.map((item, i) => ({ key: String(i), label: item.name, detail: item.body.slice(0, 54) })),
+        (item) => {
+          const d = new Date(),
+            date = [
+              d.getFullYear(),
+              String(d.getMonth() + 1).padStart(2, '0'),
+              String(d.getDate()).padStart(2, '0'),
+            ].join('-');
+          const fill = (text) =>
+            text
+              .replaceAll('{{date}}', date)
+              .replaceAll('{{time}}', d.toLocaleTimeString())
+              .replaceAll('{{notebook}}', () => notebookPath(db.books, where()));
+          const template = options[Number(item.key)];
+          return newNote({ title: fill(template.name), body: fill(template.body) });
+        },
+      );
+    }
+    case 'saveTemplate': {
+      if (!target) return;
+      const n = await fold.command('note.get', { id: target.id });
+      return form(
+        'Save Note as Template',
+        [
+          { key: 'name', label: 'Title', required: true, value: n.title },
+          { key: 'body', label: 'Template body', multiline: true, value: n.body },
+        ],
+        (v) => prefs({ templates: [...(db.prefs.templates || []).filter((x) => x.name !== v.name), v] }),
+      );
+    }
+    case 'dailyOptions':
+      return form(
+        'Daily Note Settings',
+        [
+          {
+            key: 'dailyBook',
+            label: 'Notebook',
+            value: db.prefs.dailyBook || where(),
+            options: locateBooks(),
+          },
+          {
+            key: 'dailyTemplate',
+            label: 'Daily template',
+            value: db.prefs.dailyTemplate ?? '## {{date}}\n\n{{tasks}}\n\n',
+            multiline: true,
+          },
+          {
+            key: 'carryTasks',
+            type: 'checkbox',
+            label: 'Carry unfinished tasks from yesterday',
+            value: db.prefs.carryTasks !== false,
+          },
+        ],
+        prefs,
+      );
+    case 'daily': {
+      const n = await command('daily.open');
+      reveal(n.id);
+      return;
+    }
+    case 'tasks':
+      return setModal({ kind: 'tasks' });
     case 'workspace-command': {
       const routed = shortcutState.current.dispatch(p.command, null, document.activeElement, null);
       if (!routed) notify(tr('Unavailable command: {name}', { name: p.command }));
@@ -331,10 +533,13 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'quickCapture':
       return fold.system('openQuickCapture');
     case 'renameTab':
-      if(target)form('Rename',[{key:'title',label:'Title',value:target.title}],v=>command('note.update',{id:target.id,title:v.title}));
+      if (target)
+        form('Rename', [{ key: 'title', label: 'Title', value: target.title }], (v) =>
+          command('note.update', { id: target.id, title: v.title }),
+        );
       return;
     case 'openInTab':
-      return openNoteInTab?.(p.id || id, p.originId,p.anchor);
+      return openNoteInTab?.(p.id || id, p.originId, p.anchor);
     case 'pinTab':
       return togglePinTab?.(p.id || id);
     case 'closeTab':
@@ -529,11 +734,15 @@ export async function runWorkspaceAction(name, p, ctx) {
           ],
           (v) =>
             v === '+'
-              ? form('New Tag', [{ key: 'name', label: 'Tag name', required: true }], async ({ name: tag }) => {
-                  const t = await command('tag.create', { name: tag });
-                  if (ids.length) await bulk({ addTagIds: [t.id] });
-                  else write({ tagIds: [...new Set([...(draft.tagIds || []), t.id])] });
-                })
+              ? form(
+                  'New Tag',
+                  [{ key: 'name', label: 'Tag name', required: true }],
+                  async ({ name: tag }) => {
+                    const t = await command('tag.create', { name: tag });
+                    if (ids.length) await bulk({ addTagIds: [t.id] });
+                    else write({ tagIds: [...new Set([...(draft.tagIds || []), t.id])] });
+                  },
+                )
               : ids.length
                 ? bulk({ addTagIds: [v] })
                 : write({ tagIds: [...new Set([...(draft.tagIds || []), v])] }),
@@ -552,9 +761,11 @@ export async function runWorkspaceAction(name, p, ctx) {
         );
       return;
     case 'stableReference': {
-      if(!target)return;
-      const anchor=await fold.command('reference.make',{id:target.id,anchor:p.anchor});
-      await fold.copyText(noteMarkdownLink(target,anchor));notify('Note link copied');return;
+      if (!target) return;
+      const anchor = await fold.command('reference.make', { id: target.id, anchor: p.anchor });
+      await fold.copyText(noteMarkdownLink(target, anchor));
+      notify('Note link copied');
+      return;
     }
     case 'copyAIReference': {
       if (!target || target.trashed) return;
@@ -578,14 +789,14 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     case 'history':
       if (target) {
-        const fullNote=await fold.command('note.get',{id:target.id});
-        const revisions=await fold.command('revision.list',{id:target.id,summary:true});
+        const fullNote = await fold.command('note.get', { id: target.id });
+        const revisions = await fold.command('revision.list', { id: target.id, summary: true });
         setModal({ kind: 'history', note: fullNote || target, revisions });
       }
       return;
     case 'backlinks':
       if (target) {
-        const links = await fold.command('note.backlinks', { id: target.id, summary:true });
+        const links = await fold.command('note.backlinks', { id: target.id, summary: true });
         chooseItem(
           'Linked to This Note',
           (links || []).map((n) => ({
@@ -593,7 +804,7 @@ export async function runWorkspaceAction(name, p, ctx) {
             label: n.title || 'Untitled',
             detail: notebookPath(db.books, n.bookId),
           })),
-          (r) => reveal(r.key,'L'+links.find(n=>n.id===r.key).line),
+          (r) => reveal(r.key, 'L' + links.find((n) => n.id === r.key).line),
         );
       }
       return;

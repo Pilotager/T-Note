@@ -5,7 +5,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { openLibrary } = require('../../src/main/storage/library.cjs');
-const { exportNotes, importNotes, backupLibrary, restoreLibrary } = require('../../src/main/exchange/index.cjs');
+const {
+  exportNotes,
+  importNotes,
+  backupLibrary,
+  restoreLibrary,
+} = require('../../src/main/exchange/index.cjs');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-library-'));
@@ -24,9 +29,11 @@ test('a previous profile and its backup keep note links, attachments and code ex
   const { resolveProfile } = require('../../src/main/storage/profile.cjs');
   const dir = path.join(root, 'SampleNote');
   const previous = openLibrary(dir);
-  const body = '[next](samplenote://note/next) ![pic](samplenote-asset://file/abc)\n' +
+  const body =
+    '[next](samplenote://note/next) ![pic](samplenote-asset://file/abc)\n' +
     'samplenote://note/next#L2 and `samplenote://note/keep`';
-  const expected = '[next](t-note://note/next) ![pic](t-note-asset://file/abc)\n' +
+  const expected =
+    '[next](t-note://note/next) ![pic](t-note-asset://file/abc)\n' +
     't-note://note/next#L2 and `samplenote://note/keep`';
   previous.command('note.create', { body });
   const backup = previous.dump();
@@ -330,178 +337,217 @@ test('attachment manager reports references accurately and prunes only true orph
 });
 
 test('clearing a saved note never removes its old body or its revisions', (t) => {
-  const {lib} = fixture(t);
-  const n = lib.command('note.create',{body:'important'});
-  lib.command('note.update',{id:n.id,body:''});
-  assert.equal(lib.command('note.discardEmpty',{id:n.id,draft:true}),false);
-  assert.equal(lib.command('revision.list',{id:n.id})[0].snapshot.body,'important');
+  const { lib } = fixture(t);
+  const n = lib.command('note.create', { body: 'important' });
+  lib.command('note.update', { id: n.id, body: '' });
+  assert.equal(lib.command('note.discardEmpty', { id: n.id, draft: true }), false);
+  assert.equal(lib.command('revision.list', { id: n.id })[0].snapshot.body, 'important');
 });
 
 test('search limits apply after scope and field predicates, including short tokens', (t) => {
- const {lib}=fixture(t);
- const make=(title,body)=>lib.command('note.create',{title,body});
- const a=make('unique token','text'),b=make('b','x'.repeat(500)+'unique token 接口');
- for(let i=0;i<301;i++)make('unique token','unique token');
- assert.deepEqual(lib.command('note.search',{terms:[{field:'body',value:'unique token'}],ids:[a.id,b.id],limit:1}).map(h=>h.id),[b.id]);
- assert.deepEqual(lib.command('note.search',{query:'unique 接口'}).map(h=>h.id),[b.id]);
- assert.equal(lib.command('note.search',{query:'%'}).length,0);
- assert.equal(lib.command('note.search',{query:'unique',limit:300,offset:300}).length,3);
+  const { lib } = fixture(t);
+  const make = (title, body) => lib.command('note.create', { title, body });
+  const a = make('unique token', 'text'),
+    b = make('b', 'x'.repeat(500) + 'unique token 接口');
+  for (let i = 0; i < 301; i++) make('unique token', 'unique token');
+  assert.deepEqual(
+    lib
+      .command('note.search', {
+        terms: [{ field: 'body', value: 'unique token' }],
+        ids: [a.id, b.id],
+        limit: 1,
+      })
+      .map((h) => h.id),
+    [b.id],
+  );
+  assert.deepEqual(
+    lib.command('note.search', { query: 'unique 接口' }).map((h) => h.id),
+    [b.id],
+  );
+  assert.equal(lib.command('note.search', { query: '%' }).length, 0);
+  assert.equal(lib.command('note.search', { query: 'unique', limit: 300, offset: 300 }).length, 3);
 });
 
-test('editing display dates cannot bypass generation checks', t=>{
- const {lib}=fixture(t);
- const a=lib.command('note.create',{body:'a'});
- const b=lib.command('note.update',{id:a.id,body:'b',updatedAt:a.updatedAt});
- assert.ok(b.version>a.version);
- assert.throws(()=>lib.command('note.update',{id:a.id,expectedVersion:a.version,body:'stale'}),/modified/);
- assert.equal(lib.loadCatalog().notes[0].version,b.version);
+test('editing display dates cannot bypass generation checks', (t) => {
+  const { lib } = fixture(t);
+  const a = lib.command('note.create', { body: 'a' });
+  const b = lib.command('note.update', { id: a.id, body: 'b', updatedAt: a.updatedAt });
+  assert.ok(b.version > a.version);
+  assert.throws(
+    () => lib.command('note.update', { id: a.id, expectedVersion: a.version, body: 'stale' }),
+    /modified/,
+  );
+  assert.equal(lib.loadCatalog().notes[0].version, b.version);
 });
 
-test('unacknowledged edits survive a crash without overwriting the original', t=>{
- const {lib}=fixture(t);
- const n=lib.command('note.create',{body:'original'});
- lib.stageDraft('w1',n.id,{body:'first'});
- lib.stageDraft('w1',n.id,{body:'last'});
- const [copy]=lib.recoverDrafts();
- assert.equal(lib.command('note.get',{id:copy}).body,'last');
- assert.equal(lib.command('note.get',{id:n.id}).body,'original');
- assert.deepEqual(lib.recoverDrafts(),[]);
+test('unacknowledged edits survive a crash without overwriting the original', (t) => {
+  const { lib } = fixture(t);
+  const n = lib.command('note.create', { body: 'original' });
+  lib.stageDraft('w1', n.id, { body: 'first' });
+  lib.stageDraft('w1', n.id, { body: 'last' });
+  const [copy] = lib.recoverDrafts();
+  assert.equal(lib.command('note.get', { id: copy }).body, 'last');
+  assert.equal(lib.command('note.get', { id: n.id }).body, 'original');
+  assert.deepEqual(lib.recoverDrafts(), []);
 });
 
-test('task aggregation skips fences, preserves CRLF and checks stale writes',t=>{
- const {lib}=fixture(t);
- const n=lib.command('note.create',{body:'~~~\r\n- [ ] skip\r\n~~~\r\n1. [ ] Ship @2026-12-12'});
- const tasks=lib.command('task.list');
- assert.equal(tasks.length,1);
- assert.equal(tasks[0].due,'2026-12-12');
- const p={...tasks[0],expectedVersion:n.version,checked:true};
- assert.match(lib.command('task.toggle',p).body,/\r\n1\. \[x\] Ship/);
- assert.throws(()=>lib.command('task.toggle',p));
+test('task aggregation skips fences, preserves CRLF and checks stale writes', (t) => {
+  const { lib } = fixture(t);
+  const n = lib.command('note.create', { body: '~~~\r\n- [ ] skip\r\n~~~\r\n1. [ ] Ship @2026-12-12' });
+  const tasks = lib.command('task.list');
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].due, '2026-12-12');
+  const p = { ...tasks[0], expectedVersion: n.version, checked: true };
+  assert.match(lib.command('task.toggle', p).body, /\r\n1\. \[x\] Ship/);
+  assert.throws(() => lib.command('task.toggle', p));
 });
 
-test('daily notes are idempotent and carry only unfinished tasks', t=>{
- const {lib}=fixture(t);
- const a=lib.command('daily.open',{date:'2026-12-11'});
- lib.command('note.update',{id:a.id,body:'- [ ] pending\n- [x] done'});
- const b=lib.command('daily.open',{date:'2026-12-12'});
- assert.equal(lib.command('daily.open',{date:'2026-12-12'}).id,b.id);
- assert.match(b.body,/pending/);assert.doesNotMatch(b.body,/done/);
+test('daily notes are idempotent and carry only unfinished tasks', (t) => {
+  const { lib } = fixture(t);
+  const a = lib.command('daily.open', { date: '2026-12-11' });
+  lib.command('note.update', { id: a.id, body: '- [ ] pending\n- [x] done' });
+  const b = lib.command('daily.open', { date: '2026-12-12' });
+  assert.equal(lib.command('daily.open', { date: '2026-12-12' }).id, b.id);
+  assert.match(b.body, /pending/);
+  assert.doesNotMatch(b.body, /done/);
 });
 
-test('bulk undo refuses to overwrite newer content and rolls the whole batch back',t=>{
- const {lib}=fixture(t);
- const a=lib.command('note.create',{body:'first'}),b=lib.command('note.create',{body:'second'});
- lib.command('note.update',{id:b.id,body:'new'});
- assert.throws(()=>lib.command('note.apply',{notes:[a,b].map(n=>({id:n.id,body:'undo',expectedVersion:n.version}))}));
- assert.equal(lib.command('note.get',{id:a.id}).body,'first');
+test('bulk undo refuses to overwrite newer content and rolls the whole batch back', (t) => {
+  const { lib } = fixture(t);
+  const a = lib.command('note.create', { body: 'first' }),
+    b = lib.command('note.create', { body: 'second' });
+  lib.command('note.update', { id: b.id, body: 'new' });
+  assert.throws(() =>
+    lib.command('note.apply', {
+      notes: [a, b].map((n) => ({ id: n.id, body: 'undo', expectedVersion: n.version })),
+    }),
+  );
+  assert.equal(lib.command('note.get', { id: a.id }).body, 'first');
 });
 
-test('Han pairs, phonetic initials, width normalization and updates are indexed',t=>{
- const {lib}=fixture(t);
- const n=lib.command('note.create',{title:'技术方案',body:'这里有接口 ＡＢＣ'});
- for(const query of ['jsfa','jishufangan','接口','abc'])assert.equal(lib.command('note.search',{query})[0]?.id,n.id,query);
- lib.command('note.update',{id:n.id,body:'other'});
- assert.equal(lib.command('note.search',{query:'接口'}).length,0);
+test('Han pairs, phonetic initials, width normalization and updates are indexed', (t) => {
+  const { lib } = fixture(t);
+  const n = lib.command('note.create', { title: '技术方案', body: '这里有接口 ＡＢＣ' });
+  for (const query of ['jsfa', 'jishufangan', '接口', 'abc'])
+    assert.equal(lib.command('note.search', { query })[0]?.id, n.id, query);
+  lib.command('note.update', { id: n.id, body: 'other' });
+  assert.equal(lib.command('note.search', { query: '接口' }).length, 0);
 });
 
-test('smart notebook predicates inspect the entire stored document',t=>{
- const {lib}=fixture(t);
- const n=lib.command('note.create',{body:'- [ ] todo [gone](t-note://note/missing)'});
- for(const value of ['tasks','broken','untagged','recent'])assert.equal(lib.command('note.search',{terms:[{field:'is',value}]})[0].id,n.id);
+test('smart notebook predicates inspect the entire stored document', (t) => {
+  const { lib } = fixture(t);
+  const n = lib.command('note.create', { body: '- [ ] todo [gone](t-note://note/missing)' });
+  for (const value of ['tasks', 'broken', 'untagged', 'recent'])
+    assert.equal(lib.command('note.search', { terms: [{ field: 'is', value }] })[0].id, n.id);
 });
 
-test('named history survives pruning and restoring a backup',t=>{
- const {lib}=fixture(t);
- const {id}=lib.command('note.create',{title:'v1',body:'origin'});
- lib.command('note.update',{id,body:'second'});
- const first=lib.command('revision.list',{id,summary:true})[0];
- assert.equal(first.snapshot,undefined);
- lib.command('revision.name',{id,revisionId:first.id,label:'release'});
- for(let i=0;i<85;i++)lib.command('note.update',{id,body:String(i)});
- lib.restore(lib.dump());
- assert.equal(lib.command('revision.list',{id,summary:true}).find(r=>r.id===first.id).label,'release');
- assert.equal(lib.command('revision.get',{id,revisionId:first.id}).body,'origin');
+test('named history survives pruning and restoring a backup', (t) => {
+  const { lib } = fixture(t);
+  const { id } = lib.command('note.create', { title: 'v1', body: 'origin' });
+  lib.command('note.update', { id, body: 'second' });
+  const first = lib.command('revision.list', { id, summary: true })[0];
+  assert.equal(first.snapshot, undefined);
+  lib.command('revision.name', { id, revisionId: first.id, label: 'release' });
+  for (let i = 0; i < 85; i++) lib.command('note.update', { id, body: String(i) });
+  lib.restore(lib.dump());
+  assert.equal(
+    lib.command('revision.list', { id, summary: true }).find((r) => r.id === first.id).label,
+    'release',
+  );
+  assert.equal(lib.command('revision.get', { id, revisionId: first.id }).body, 'origin');
 });
 
-test('backlink summaries locate the source without transferring the document',t=>{
- const {lib}=fixture(t);
- const a=lib.command('note.create',{title:'Target'});
- lib.command('note.create',{body:'Top\n\nSee [target](t-note://note/'+a.id+')\n'+'x'.repeat(5000)});
- const [r]=lib.command('note.backlinks',{id:a.id,summary:true});
- assert.equal(r.line,3);assert.equal(r.body,undefined);assert.ok(r.context.length<=240);
+test('backlink summaries locate the source without transferring the document', (t) => {
+  const { lib } = fixture(t);
+  const a = lib.command('note.create', { title: 'Target' });
+  lib.command('note.create', {
+    body: 'Top\n\nSee [target](t-note://note/' + a.id + ')\n' + 'x'.repeat(5000),
+  });
+  const [r] = lib.command('note.backlinks', { id: a.id, summary: true });
+  assert.equal(r.line, 3);
+  assert.equal(r.body, undefined);
+  assert.ok(r.context.length <= 240);
 });
 
-test('passage references relocate on insertion and refuse an ambiguous edit',t=>{
- const {lib}=fixture(t);
- const {id}=lib.command('note.create',{body:'intro\nparagraph\nend'});
- const anchor=lib.command('reference.make',{id,anchor:'L2'});
- lib.command('note.update',{id,body:'more\nintro\nparagraph\nend'});
- assert.equal(lib.command('reference.resolve',{id,anchor}).anchor,'L3-L3');
- lib.command('note.update',{id,body:'intro\nparagraph\nparagraph'});
- assert.throws(()=>lib.command('reference.resolve',{id,anchor}));
+test('passage references relocate on insertion and refuse an ambiguous edit', (t) => {
+  const { lib } = fixture(t);
+  const { id } = lib.command('note.create', { body: 'intro\nparagraph\nend' });
+  const anchor = lib.command('reference.make', { id, anchor: 'L2' });
+  lib.command('note.update', { id, body: 'more\nintro\nparagraph\nend' });
+  assert.equal(lib.command('reference.resolve', { id, anchor }).anchor, 'L3-L3');
+  lib.command('note.update', { id, body: 'intro\nparagraph\nparagraph' });
+  assert.throws(() => lib.command('reference.resolve', { id, anchor }));
 });
 
-test('repair plans respect anchors, code fences and similarly prefixed note IDs',t=>{
- const {lib}=fixture(t);
- const target=lib.command('note.create',{title:'Renamed'});
- lib.command('note.create',{body:'[old](t-note://note/dead#intro)\n[keep](t-note://note/dead1)\n~~~\n[old](t-note://note/dead)\n~~~'});
- const [plan]=lib.command('links.plan',{id:target.id,oldId:'dead'});
- assert.ok(plan.body.includes('[Renamed](t-note://note/'+target.id+'#intro)'));
- assert.ok(plan.body.includes('[keep](t-note://note/dead1)'));
- assert.ok(plan.body.includes('[old](t-note://note/dead)'));
+test('repair plans respect anchors, code fences and similarly prefixed note IDs', (t) => {
+  const { lib } = fixture(t);
+  const target = lib.command('note.create', { title: 'Renamed' });
+  lib.command('note.create', {
+    body: '[old](t-note://note/dead#intro)\n[keep](t-note://note/dead1)\n~~~\n[old](t-note://note/dead)\n~~~',
+  });
+  const [plan] = lib.command('links.plan', { id: target.id, oldId: 'dead' });
+  assert.ok(plan.body.includes('[Renamed](t-note://note/' + target.id + '#intro)'));
+  assert.ok(plan.body.includes('[keep](t-note://note/dead1)'));
+  assert.ok(plan.body.includes('[old](t-note://note/dead)'));
 });
 
-test('health inspection reports duplicate notes and missing targets, rebuild keeps documents',t=>{
- const {lib}=fixture(t);
- const n=lib.command('note.create',{body:'[missing](t-note://note/unknown)'});
- lib.command('note.duplicate',{id:n.id});
- const r=lib.command('library.health');
- assert.equal(r.duplicates.length,1);assert.equal(r.broken.length,2);
- const before=lib.dump();
- lib.command('library.reindex');
- assert.deepEqual(lib.dump(),before);
+test('health inspection reports duplicate notes and missing targets, rebuild keeps documents', (t) => {
+  const { lib } = fixture(t);
+  const n = lib.command('note.create', { body: '[missing](t-note://note/unknown)' });
+  lib.command('note.duplicate', { id: n.id });
+  const r = lib.command('library.health');
+  assert.equal(r.duplicates.length, 1);
+  assert.equal(r.broken.length, 2);
+  const before = lib.dump();
+  lib.command('library.reindex');
+  assert.deepEqual(lib.dump(), before);
 });
 
-test('recovery applies ordered document deltas and drops them after a snapshot',t=>{
- const {lib}=fixture(t);
- const {id}=lib.command('note.create',{body:'base'});
- lib.stageDraft('a',id,{body:'abc'});
- lib.stageDraft('a',id,{},[[1,2,'_'],[3,3,'!']]);
- lib.stageDraft('a',id,{},[[1,1,'Q']]);
- const [r]=lib.recoverDrafts();
- assert.equal(lib.command('note.get',{id:r}).body,'aQ_c!');
- lib.stageDraft('a',id,{body:'next'});
- lib.stageDraft('a',id,{},[[0,0,'no']]);
- lib.stageDraft('a',id,{body:'final'});
- assert.equal(lib.command('note.get',{id:lib.recoverDrafts()[0]}).body,'final');
+test('recovery applies ordered document deltas and drops them after a snapshot', (t) => {
+  const { lib } = fixture(t);
+  const { id } = lib.command('note.create', { body: 'base' });
+  lib.stageDraft('a', id, { body: 'abc' });
+  lib.stageDraft('a', id, {}, [
+    [1, 2, '_'],
+    [3, 3, '!'],
+  ]);
+  lib.stageDraft('a', id, {}, [[1, 1, 'Q']]);
+  const [r] = lib.recoverDrafts();
+  assert.equal(lib.command('note.get', { id: r }).body, 'aQ_c!');
+  lib.stageDraft('a', id, { body: 'next' });
+  lib.stageDraft('a', id, {}, [[0, 0, 'no']]);
+  lib.stageDraft('a', id, { body: 'final' });
+  assert.equal(lib.command('note.get', { id: lib.recoverDrafts()[0] }).body, 'final');
 });
 
-test('attachment pruning respects quick drafts and reusable templates', t=>{
- const {lib}=fixture(t);
- const a=lib.command('attachment.add',{name:'a.jpg',mime:'image/jpeg',data:Buffer.from('a')});
- assert.equal(lib.command('attachment.pruneOrphans',{captureDraft:a.url}).deletedCount,0);
- lib.command('prefs.set',{key:'templates',value:[{body:a.url}]});
- assert.equal(lib.command('attachment.list').orphanCount,0);
+test('attachment pruning respects quick drafts and reusable templates', (t) => {
+  const { lib } = fixture(t);
+  const a = lib.command('attachment.add', { name: 'a.jpg', mime: 'image/jpeg', data: Buffer.from('a') });
+  assert.equal(lib.command('attachment.pruneOrphans', { captureDraft: a.url }).deletedCount, 0);
+  lib.command('prefs.set', { key: 'templates', value: [{ body: a.url }] });
+  assert.equal(lib.command('attachment.list').orphanCount, 0);
 });
 
-test('large metadata snapshots exclude bodies and remain batchable',t=>{
- const {lib}=fixture(t);
- const ids=lib.transaction(()=>Array.from({length:520},(_,i)=>lib.command('note.create',{title:String(i)}).id));
- const before=lib.noteMetadata(ids);
- assert.equal(before.length,520);
- assert.equal(Object.hasOwn(before[0],'body'),false);
- assert.equal(lib.command('note.getMany',{ids}).length,520);
+test('large metadata snapshots exclude bodies and remain batchable', (t) => {
+  const { lib } = fixture(t);
+  const ids = lib.transaction(() =>
+    Array.from({ length: 520 }, (_, i) => lib.command('note.create', { title: String(i) }).id),
+  );
+  const before = lib.noteMetadata(ids);
+  assert.equal(before.length, 520);
+  assert.equal(Object.hasOwn(before[0], 'body'), false);
+  assert.equal(lib.command('note.getMany', { ids }).length, 520);
 });
 
-test('reviews remain visible after restore but cannot overwrite another local generation',t=>{
- const {lib}=fixture(t);
- const n=lib.command('note.create',{body:'A'});
- lib.command('note.update',{id:n.id,body:'B'});
- lib.command('agent.record',{id:n.id,before:n,client:'test',action:'patch_note'});
- const copy=lib.dump();
- lib.restore(copy);
- const [review]=lib.command('agent.list');
- assert.ok(lib.command('agent.detail',review).stale);
- assert.throws(()=>lib.command('agent.resolve',{id:review.id,reject:true}));
- assert.deepEqual(lib.dump(),copy);
+test('reviews remain visible after restore but cannot overwrite another local generation', (t) => {
+  const { lib } = fixture(t);
+  const n = lib.command('note.create', { body: 'A' });
+  lib.command('note.update', { id: n.id, body: 'B' });
+  lib.command('agent.record', { id: n.id, before: n, client: 'test', action: 'patch_note' });
+  const copy = lib.dump();
+  lib.restore(copy);
+  const [review] = lib.command('agent.list');
+  assert.ok(lib.command('agent.detail', review).stale);
+  assert.throws(() => lib.command('agent.resolve', { id: review.id, reject: true }));
+  assert.deepEqual(lib.dump(), copy);
 });

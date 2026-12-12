@@ -75,7 +75,8 @@ export const NoteList = React.memo(function NoteList({
   onGlobal,
   sort,
   onSort,
-  searching, loadMore,
+  searching,
+  loadMore,
   ftsHits = null,
   ftsTruncated = false,
   context,
@@ -89,7 +90,11 @@ export const NoteList = React.memo(function NoteList({
   const rowHeight = scope.startsWith('book:') ? 82 : 100;
   const hasQuery = Boolean(query && query.trim());
 
-  const { items: virtualItems, totalHeight, noteItemIndex } = useMemo(() => {
+  const {
+    items: virtualItems,
+    totalHeight,
+    noteItemIndex,
+  } = useMemo(() => {
     const now = new Date();
     const items = [];
     const noteIndex = new Map();
@@ -148,9 +153,7 @@ export const NoteList = React.memo(function NoteList({
     if (!large) return;
     const top = scrollRef.current?.scrollTop || 0;
     const next = computeRange(top, height);
-    setVisibleRange((prev) =>
-      prev.start === next.start && prev.end === next.end ? prev : next,
-    );
+    setVisibleRange((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
   }, [large, virtualItems.length, height]);
 
   useLayoutEffect(() => {
@@ -193,9 +196,7 @@ export const NoteList = React.memo(function NoteList({
           const el = scrollRef.current;
           if (!el) return;
           const next = computeRange(el.scrollTop, el.clientHeight || height);
-          setVisibleRange((prev) =>
-            prev.start === next.start && prev.end === next.end ? prev : next,
-          );
+          setVisibleRange((prev) => (prev.start === next.start && prev.end === next.end ? prev : next));
         });
       }
     : undefined;
@@ -315,8 +316,8 @@ export const NoteList = React.memo(function NoteList({
             '[' + (n.title || 'Untitled') + '](t-note://note/' + n.id + ')',
           );
         }}
-        onPointerEnter={()=>prefetch?.(n)}
-        onPointerLeave={()=>prefetch?.(null)}
+        onPointerEnter={() => prefetch?.(n)}
+        onPointerLeave={() => prefetch?.(null)}
         onClick={(e) => chooseNote(n.id, e)}
         onAuxClick={(e) => {
           if (e.button === 1 && !n.isDraft && !n.trashed) {
@@ -348,9 +349,7 @@ export const NoteList = React.memo(function NoteList({
           </div>
         )}
         <strong>
-          {unreadSet.has(n.id) && (
-            <i className="unread" title={tr('Updated by an agent')} />
-          )}
+          {unreadSet.has(n.id) && <i className="unread" title={tr('Updated by an agent')} />}
           {n.status !== 'none' && <StateIcon status={n.status} />}
           <span>{n.title ? highlight(n.title) : ''}</span>
         </strong>
@@ -414,12 +413,7 @@ export const NoteList = React.memo(function NoteList({
           onClick={() => action('telescope', { source: 'books' })}
           title={scopeName}
         >
-          <MotionSurface
-            as="span"
-            layout="position"
-            layoutDependency={sidebar}
-            className="scope-title-label"
-          >
+          <MotionSurface as="span" layout="position" layoutDependency={sidebar} className="scope-title-label">
             {scope.startsWith('book:') ? <Notebook /> : null}
             <span>{scopeName}</span>
           </MotionSurface>
@@ -452,9 +446,28 @@ export const NoteList = React.memo(function NoteList({
           onChange={(e) => onQuery(e.target.value)}
         />
         <datalist id="note-search-options">
-          {[...new Set([...JSON.parse(localStorage.getItem('t-note-search-history')||'[]'),'body:','title:','is:recent','has:tasks','has:attachment','has:broken','status:active',...db.tags.map(t=>'tag:"'+t.name+'"'),...db.books.map(b=>'book:"'+b.name+'"')])].map(s=><option key={s} value={s}/>)}
+          {[
+            ...new Set([
+              ...JSON.parse(localStorage.getItem('t-note-search-history') || '[]'),
+              'body:',
+              'title:',
+              'is:recent',
+              'has:tasks',
+              'has:attachment',
+              'has:broken',
+              'status:active',
+              ...db.tags.map((t) => 'tag:"' + t.name + '"'),
+              ...db.books.map((b) => 'book:"' + b.name + '"'),
+            ]),
+          ].map((s) => (
+            <option key={s} value={s} />
+          ))}
         </datalist>
-        {query && <button title={tr('Save Search')} aria-label={tr('Save Search')} onClick={()=>action('saveView')}><Bookmark/></button>}
+        {query && (
+          <button title={tr('Save Search')} aria-label={tr('Save Search')} onClick={() => action('saveView')}>
+            <Bookmark />
+          </button>
+        )}
         {query && (
           <button title={tr('Clear')} aria-label={tr('Clear')} onClick={() => onQuery('')}>
             <X />
@@ -496,7 +509,9 @@ export const NoteList = React.memo(function NoteList({
           virtualItems.length ? (
             virtualItems.slice(start, end).map(renderItem)
           ) : (
-            <div className="list-empty">{searching ? tr('Searching…') : query ? tr('No matching notes') : tr('No notes')}</div>
+            <div className="list-empty">
+              {searching ? tr('Searching…') : query ? tr('No matching notes') : tr('No notes')}
+            </div>
           )
         ) : (
           <AnimatePresence
@@ -507,7 +522,9 @@ export const NoteList = React.memo(function NoteList({
             {virtualItems.length ? (
               virtualItems.map(renderItem)
             ) : (
-              <div className="list-empty">{searching ? tr('Searching…') : query ? tr('No matching notes') : tr('No notes')}</div>
+              <div className="list-empty">
+                {searching ? tr('Searching…') : query ? tr('No matching notes') : tr('No notes')}
+              </div>
             )}
           </AnimatePresence>
         )}
