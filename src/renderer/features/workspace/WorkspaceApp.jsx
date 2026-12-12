@@ -113,12 +113,14 @@ export default function WorkspaceApp() {
   const activeIdRef = useRef(id);
   activeIdRef.current = id;
 
+  const [bodyEpoch,invalidateBody]=useState(0);
+  const catalogById=useMemo(()=>new Map(db.notes.map(n=>[n.id,n])),[db.notes]);
   const persistedNote = useMemo(() => {
-    const n=db.notes.find(n=>n.id===id);
+    const n=catalogById.get(id);
     const cached=bodyCache.current.get(id);
     if(n&&typeof n.body!=='string'&&cached?.version===n.version)return {...n,body:cached.body};
     return n;
-  }, [db.notes,id]);
+  }, [catalogById,id,bodyEpoch]);
   const note = useMemo(() => {
     if (draft) return draft;
     if (!persistedNote) return persistedNote;
@@ -195,13 +197,14 @@ export default function WorkspaceApp() {
   const [limit,setLimit] = useState(300);
   const parsedQuery = useMemo(() => queryTerms(deferredQuery), [deferredQuery]);
   const terms = useMemo(() => parsedQuery.filter(t => !t.field || ['body','is','has'].includes(t.field)), [parsedQuery]);
+  const fastTitles=useMemo(()=>db.notes.length>2500 ? new Map(db.notes.map(n=>[n.id,n.title.normalize('NFKC').toLowerCase()])):null,[db.notes]);
   const candidates = useMemo(() => {
     if (parsedQuery.length && parsedQuery.every(t=>t.exclude)) return [];
     const filters=parsedQuery.filter(t=>t.field && !['body','is','has'].includes(t.field));
     return filterNotes(localRows, filters,db.books,db.tags);
   },[localRows,parsedQuery,db.books,db.tags]);
   // Materializing an excerpt into a full note must not invalidate the same search.
-  const scopeIds = useMemo(()=>candidates.length===db.notes.length ? '' : JSON.stringify(candidates.map(n=>n.id)),[candidates,db.notes.length]);
+  const scopeIds = useMemo(()=>candidates===localRows && !workspace && (global||scope==='all'||scope==='trash') ? '' : JSON.stringify(candidates.map(n=>n.id)),[candidates,localRows,workspace,global,scope]);
   const searchKey = JSON.stringify([deferredQuery,searchTrashOnly,scopeIds,backlinkVersion]);
   const searching = terms.length>0 && ftsState.key!==searchKey;
   useEffect(()=>setLimit(300),[deferredQuery,scope,global]);
@@ -221,13 +224,15 @@ export default function WorkspaceApp() {
       } catch(error) {
         if(!cancelled){fail(error);setFtsState({key:searchKey,hits:null,truncated:false});}
       }
-    },55);
+    },25);
     return ()=>{cancelled=true;clearTimeout(timer)};
   },[terms,scopeIds,searchKey,limit,searchTrashOnly]);
   const rows = useMemo(() => {
     const hits = !searching && terms.length ? ftsState.hits : null;
+    const quick=fastTitles && searching && terms.length===1 && !terms[0].field && !terms[0].exclude;
     const useRelevance = sort.field === 'relevance' && hits && hits.size > 0;
     return (hits ? candidates.filter(n=>hits.has(n.id)) :
+        quick?candidates.filter(n=>fastTitles.get(n.id)?.includes(terms[0].value)):
         terms.length ? filterNotes(candidates,terms,db.books,db.tags) : candidates)
       .slice()
       .sort((a, b) => {
@@ -247,7 +252,7 @@ export default function WorkspaceApp() {
             : (a[field] || 0) - (b[field] || 0)) * (sort.desc ? -1 : 1)
         );
       });
-  }, [candidates,terms, searching, db.books, db.tags, ftsState.hits, sort.field, sort.desc]);
+  }, [candidates,fastTitles,terms, searching, db.books, db.tags, ftsState.hits, sort.field, sort.desc]);
   const scopeName = global
     ? tr('Search')
     : scope === 'all'
@@ -623,14 +628,10 @@ export default function WorkspaceApp() {
       .command('note.get', { id })
       .then((full) => {
         if (cancelled || !full?.id) return;
-        cacheNoteBody(full);
-        setDB((prev) => ({
-          ...prev,
-          notes: prev.notes.map((n) =>
-            n.id===full.id && n.version===full.version ? {...n,body:full.body,...pending.current.get(n.id)?.patch} :
-              n.id!==full.id && n.excerpt!=null && n.body!==undefined && !pending.current.has(n.id) ? {...n,body:undefined} : n,
-          ),
-        }));
+        if(full.version===active.version){
+          cacheNoteBody(full);
+          invalidateBody(n=>n+1);
+        }else reload().catch(fail);
       })
       .catch(() => {});
     return () => {
@@ -839,7 +840,7 @@ export default function WorkspaceApp() {
       return;
     }
     const targetId = activeIdRef.current;
-    const targetNote = current.current?.db?.notes.find((n) => n.id === targetId);
+    const targetNote = catalogById.get(targetId);
     if (!targetNote || targetNote.trashed) return;
     const old = pending.current.get(targetId);
     const token = ++seq.current;
@@ -1232,6 +1233,7 @@ export default function WorkspaceApp() {
   const showRail = !focus && (narrow ? railOverride ?? false : sidebar);
   const showList = !focus && (!compact || drawer);
   const listRows = useMemo(() => {
+    if(!sessionKeys.current.size&&!draft)return rows;
     const decorated = rows.map((n) =>
       sessionKeys.current.has(n.id) ? { ...n, sessionKey: sessionKeys.current.get(n.id) } : n,
     );

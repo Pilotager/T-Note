@@ -1421,7 +1421,7 @@ const Editor = React.memo(function Editor({
     for (const [k, entry] of savedEditors.entries()) {
       if (entry.noteId && !liveIds.has(entry.noteId)) {entry.view?.destroy();savedEditors.delete(k);}
     }
-  }, [notes.length, currentId]);
+  }, [notes.length]);
 
   useLayoutEffect(() => {
     const v = viewRef.current;
