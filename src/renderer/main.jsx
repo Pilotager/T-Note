@@ -11,6 +11,7 @@ import './styles/preferences.css';
 import './styles/shortcuts.css';
 import './styles/shell.css';
 import './styles/motion-surfaces.css';
+import './styles/agent-panel.css';
 import './styles/glass.css';
 
 const WorkspaceApp = lazy(() => import('./features/workspace/WorkspaceApp'));

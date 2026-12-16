@@ -51,12 +51,6 @@ const profiles = {
     transition: workspaceSpring,
   },
   agentPanel: { ...collapse, transition: { duration: 0.2 } },
-  agentIcon: {
-    initial: { opacity: 0, scale: 0.6, width: 0, marginRight: -6 },
-    animate: { opacity: 1, scale: 1, width: 'auto', marginRight: 0 },
-    exit: { opacity: 0, scale: 0.6, width: 0, marginRight: -6 },
-    transition: { duration: 0.2 },
-  },
   agentEntry: { initial: { opacity: 0, x: -8 }, animate: { opacity: 1, x: 0 } },
   backdrop: {
     ...fade,

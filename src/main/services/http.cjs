@@ -192,6 +192,17 @@ function applyPatch(library, params) {
   });
 }
 
+function firstChange(previous, next) {
+  let line = 1;
+  for (let i = 0; i < next.length && previous[i] === next[i]; i++) if (next[i] === '\n') line++;
+  return line;
+}
+
+function noteLocation(note, line) {
+  if (!line) return {};
+  return { line, anchor: require('../../shared/markdown-tools.cjs').makeReference(note, 'L' + line) };
+}
+
 function startServer({ library, port, token, writable, onChange, onActivity }) {
   const tokenize = (s) => createHash('sha256').update(String(s)).digest();
   const expected = tokenize('Bearer ' + token),
@@ -199,9 +210,19 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
   function currentSessions() {
     const earliest = Date.now() - 15 * 60 * 1000;
     for (const [id, entry] of sessions) if (entry.lastSeen < earliest) sessions.delete(id);
-    return [...sessions.values()].map(({ client, lastSeen }) => ({ client, lastSeen }));
+    return [...sessions.values()]
+      .filter((entry) => entry.client !== 't-note-self-test')
+      .map(({ client, sessionKey, lastSeen }) => ({ client, sessionKey, lastSeen }));
   }
-  function dispatch(name, params, client = 'HTTP client') {
+  // A display key groups activity without sharing the transport's session header.
+  function activityFor(session, events) {
+    return (action, id, detail = {}) => {
+      const event = { sessionKey: session.sessionKey, ...detail };
+      if (events) events.push({ action, id, event });
+      else onActivity(action, id, session.client, event);
+    };
+  }
+  function dispatch(name, params, session = { client: 'HTTP client' }) {
     const record = [
       'update_note',
       'patch_note',
@@ -211,18 +232,34 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       'toggle_task',
       'batch_update_notes',
     ].includes(name);
-    if (!record || !writable()) return execute(name, params, client);
-    return library.transaction(() => {
+    if (!record || !writable()) return execute(name, params, activityFor(session));
+    const events = [];
+    const result = library.transaction(() => {
       const ids = Array.isArray(params?.ids) ? params.ids.slice(0, 100) : params?.id ? [params.id] : [];
       const before = new Map(ids.map((id) => [id, readActiveNote(library, id)]));
-      const value = execute(name, params, client);
-      for (const { id } of Array.isArray(value) ? value : [value]) {
-        library.command('agent.record', { id, before: before.get(id), action: name, client });
+      const value = execute(name, params, activityFor(session, events));
+      for (const { id, event } of events) {
+        event.reviewId = library.command('agent.record', {
+          id,
+          before: before.get(id),
+          action: name,
+          client: session.client,
+        });
+        if (['patch_note', 'update_note'].includes(name)) {
+          const old = before.get(id).body;
+          if (value.body !== old) {
+            const start = firstChange(old, value.body);
+            Object.assign(event, noteLocation(value, start));
+          }
+        }
       }
       return value;
     });
+    // Notify the UI only once the note and its corresponding review both exist.
+    for (const { action, id, event } of events) onActivity(action, id, session.client, event);
+    return result;
   }
-  function execute(name, params, client) {
+  function execute(name, params, mark) {
     const t = apiTools.find((item) => item.name === name && (!item.writes || writable()));
     if (!t) throw Error('Unknown or disabled tool.');
     if (!params || typeof params !== 'object' || Array.isArray(params))
@@ -274,49 +311,51 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       if (!params.ids.length || params.ids.length > 100) throw Error('Select 1 to 100 notes.');
       for (const id of params.ids) readActiveNote(library, id);
       const out = library.command('note.bulk', params);
-      for (const n of out) onActivity(name, n.id, client);
+      for (const n of out) mark(name, n.id);
       return out.map((n) => ({ id: n.id, version: n.version }));
     }
     if (name === 'list_tasks') return library.command('task.list', { limit: 100, ...params });
     if (name === 'toggle_task') {
       const n = library.command('task.toggle', params);
-      onActivity(name, n.id, client);
+      mark(name, n.id, noteLocation(n, params.line));
       return summarizeNote(n);
     }
     if (name === 'get_daily_note') return library.command('daily.get', params) || { found: false };
     if (name === 'list_decisions') {
       const n = readActiveNote(library, params.id);
-      const decisions = require('./decisions.cjs').listDecisions(n.body);
-      onActivity('read_note', n.id, client);
+      const decisions = require('../decisions.cjs').listDecisions(n.body);
+      const first = decisions.find((d) => !d.selected) || decisions[0];
+      mark('read_note', n.id, { operation: name, ...noteLocation(n, first?.line) });
       return { id: n.id, version: n.version, decisions };
     }
     if (['get_outline', 'get_section', 'update_section'].includes(name)) {
       const md = require('../../shared/markdown-tools.cjs');
       const n = readActiveNote(library, params.id);
       if (name === 'update_section') {
-        const body = md.changeSection(n.body, params);
+        const section = md.section(n.body, params);
+        const body = md.changeSection(n.body, params, section);
         const saved = library.command('note.update', {
           id: n.id,
           body,
           expectedVersion: params.expectedVersion,
         });
-        onActivity(name, n.id, client);
+        mark(name, n.id, noteLocation(saved, section.line));
         return { id: saved.id, version: saved.version };
       }
-      onActivity('read_note', n.id, client);
       const data =
         name === 'get_outline' ? { headings: md.scan(n.body).headings } : md.section(n.body, params);
+      mark('read_note', n.id, { operation: name, ...noteLocation(n, data.line) });
       return { id: n.id, version: n.version, ...data };
     }
     if (name === 'patch_note') {
       const value = applyPatch(library, params);
-      onActivity(name, value.id, client);
+      mark(name, value.id);
       return value;
     }
     if (name === 'trash_note') {
       readActiveNote(library, params.id);
       const [trashed] = library.command('note.trash', { id: params.id });
-      onActivity(name, trashed.id, client);
+      mark(name, trashed.id);
       return trashed;
     }
     if (t.writes) {
@@ -327,13 +366,13 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         create_tag: 'tag.create',
       }[name];
       const value = library.command(cmd, params);
-      onActivity(name, value.id, client);
+      mark(name, value.id);
       return value;
     }
     if (name === 'get_attachment') {
       const a = library.attachment(params.id);
       if (!a) throw Error('Attachment not found.');
-      onActivity(name, a.id, client);
+      mark(name, a.id);
       return { id: a.id, mime: a.mime, name: a.name, data: a.data.toString('base64') };
     }
     if (name === 'list_notes') {
@@ -341,7 +380,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     }
     if (name === 'read_note') {
       const n = readActiveNote(library, params.id);
-      onActivity(name, n.id, client);
+      mark(name, n.id);
       return n;
     }
     if (name === 'get_backlinks') {
@@ -420,7 +459,8 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     ];
   }
 
-  function readResource(uri, client = 'MCP client') {
+  function readResource(uri, session) {
+    const mark = activityFor(session);
     if (typeof uri !== 'string' || !uri) {
       const err = Error('Resource URI required.');
       err.rpcCode = -32602;
@@ -440,7 +480,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     if (passage) {
       const n = readActiveNote(library, decodeURIComponent(passage[1]));
       const result = require('../../shared/markdown-tools.cjs').resolveReference(n, passage[2]);
-      onActivity('read_note', n.id, client);
+      mark('read_note', n.id, { anchor: passage[2], line: Number(result.anchor.slice(1).split('-')[0]) });
       return {
         contents: [
           {
@@ -471,7 +511,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         err.rpcCode = -32002;
         throw err;
       }
-      onActivity('read_note', n.id, client);
+      mark('read_note', n.id, noteLocation(n, Number(noteUri[2])));
       return {
         contents: [{ uri, mimeType: 'text/markdown', text: markdown }],
       };
@@ -600,7 +640,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         if (msg.method === 'initialize') {
           const client = String(msg.params?.clientInfo?.name || 'MCP client').slice(0, 80),
             key = randomUUID();
-          sessions.set(key, { client, lastSeen: Date.now() });
+          sessions.set(key, { client, sessionKey: randomUUID(), lastSeen: Date.now() });
           while (sessions.size > 64) {
             sessions.delete(sessions.keys().next().value);
           }
@@ -626,7 +666,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
             const value = dispatch(
               msg.params?.name,
               msg.params?.arguments || {},
-              session?.client || 'MCP client',
+              session || { client: 'MCP client' },
             );
             result = { content: [{ type: 'text', text: JSON.stringify(value) }] };
           } catch (e) {
@@ -648,7 +688,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
           };
         } else if (msg.method === 'resources/read') {
           try {
-            result = readResource(msg.params?.uri, session?.client || 'MCP client');
+            result = readResource(msg.params?.uri, session || { client: 'MCP client' });
           } catch (e) {
             return reply(
               200,

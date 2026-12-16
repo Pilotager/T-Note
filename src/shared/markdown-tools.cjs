@@ -43,8 +43,7 @@ function section(body, p) {
     content = lines.slice(h.line, h.end).join('\n');
   return { ...h, content };
 }
-function changeSection(body, p) {
-  const h = section(body, p);
+function changeSection(body, p, h = section(body, p)) {
   if (typeof p.content !== 'string') throw Error('Provide section content.');
   const lines = body.split(/\r?\n/);
   lines.splice(h.line, h.end - h.line, ...p.content.split(/\r?\n/));

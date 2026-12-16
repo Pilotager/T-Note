@@ -6,7 +6,6 @@ import {
   ChevronRight,
   CirclePlus,
   Cloud,
-  Command,
   Search,
   Settings,
   SquareMenu,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { bookName, tr } from '../../lib/locale';
 import { MotionSurface, workspaceSpring } from '../../components/MotionSurfaces';
+import { AgentPanel } from './AgentPanel';
 import { NotebookIcon } from '../../components/NotebookIcon';
 import { bookBranch, StateIcon, statuses } from './helpers';
 
@@ -42,7 +42,7 @@ export const Rail = React.memo(function Rail({
   context,
   syncLabel,
   activity,
-  agentCount,
+  sessions,
 }) {
   const { notes, childrenByParent, bookCounts, statusCounts, tagCounts, trashCount } = useMemo(() => {
     const pool = workspace ? bookBranch(db.books, workspace) : null;
@@ -74,7 +74,6 @@ export const Rail = React.memo(function Rail({
     () => db.books.map((b) => b.id + ':' + (b.parentId || '')).join('|'),
     [db.books],
   );
-  const [activityOpen, setActivityOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState(null);
   const enteredWorkspace = Boolean(workspace);
   const navigationTransition = {
@@ -362,57 +361,7 @@ export const Rail = React.memo(function Rail({
           </MotionSurface>
         </AnimatePresence>
       </div>
-      <AnimatePresence initial={false}>
-        {(agentCount > 0 || activity.length > 0) && (
-          <MotionSurface key="agent" effect="accordion" className="agent-section">
-            <button
-              className="agent-status"
-              aria-controls="agent-panel"
-              aria-expanded={activityOpen}
-              onClick={() => setActivityOpen((open) => !open)}
-            >
-              <AnimatePresence initial={false}>
-                {!activityOpen && (
-                  <MotionSurface key="icon" as="span" effect="agentIcon" className="agent-status-icon">
-                    <Command
-                      size={13}
-                      key={activity[0]?.time || 'idle'}
-                      className={activity.length ? 'agent-pulse' : ''}
-                    />
-                  </MotionSurface>
-                )}
-              </AnimatePresence>
-              {agentCount
-                ? tr(agentCount === 1 ? '1 agent connected' : '{n} agents connected', { n: agentCount })
-                : tr('Agent activity')}
-              <small>{activity.length}</small>
-            </button>
-            <AnimatePresence initial={false}>
-              {activityOpen && (
-                <MotionSurface key="history" id="agent-panel" effect="agentPanel" className="agent-history">
-                  {activity.slice(0, 8).map((entry, index) => {
-                    const note = db.notes.find((n) => n.id === entry.id);
-                    return (
-                      <MotionSurface
-                        as="button"
-                        effect="agentEntry"
-                        layout="position"
-                        layoutDependency={index}
-                        key={entry.time + ':' + entry.id + ':' + entry.action}
-                        disabled={!note}
-                        onClick={() => action('open', { id: entry.id })}
-                      >
-                        {tr(entry.action)} · {note?.title || entry.id}
-                      </MotionSurface>
-                    );
-                  })}
-                  <button onClick={() => action('agentActivity')}>{tr('Activity history…')}</button>
-                </MotionSurface>
-              )}
-            </AnimatePresence>
-          </MotionSurface>
-        )}
-      </AnimatePresence>
+      <AgentPanel db={db} action={action} sessions={sessions} activity={activity} />
       <button
         className="sync-status"
         onClick={() => action('preferences', { tab: 'sync' })}

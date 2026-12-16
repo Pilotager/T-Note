@@ -191,7 +191,7 @@ test('inspector shares one scan and excludes fenced examples', async () => {
 });
 
 test('decision blocks require complete unambiguous choices outside examples', () => {
-  const { listDecisions } = require('../../src/main/services/decisions.cjs');
+  const { listDecisions } = require('../../src/main/decisions.cjs');
   const { decisionContent } = require('../../src/shared/decisions.cjs');
   const block = '```decision\n' + decisionContent({ question: '缓存？', options: ['本地', '共享'] }) + '\n```';
   assert.equal(listDecisions(block)[0].selected, null);

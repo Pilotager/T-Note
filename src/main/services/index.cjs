@@ -134,9 +134,17 @@ function createServices({
     if (!closed) onChange(event);
   }
 
-  function noteActivity(action, id, client) {
-    const event = { type: 'agent', action, id, client, time: Date.now() };
-    activity = [event, ...activity].slice(0, 30);
+  function noteActivity(action, id, client, detail) {
+    const event = {
+      type: 'agent',
+      eventId: crypto.randomUUID(),
+      action,
+      id,
+      client,
+      time: Date.now(),
+      ...detail,
+    };
+    activity = [event, ...activity].slice(0, 100);
     changed(event);
   }
 

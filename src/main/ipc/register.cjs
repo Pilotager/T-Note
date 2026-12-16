@@ -64,6 +64,7 @@ function registerIpcHandlers({
     const readOnlyCommands = new Set([
       'replace.preview',
       'agent.list',
+      'agent.overview',
       'agent.detail',
       'revision.get',
       'library.health',
@@ -86,6 +87,7 @@ function registerIpcHandlers({
       'attachment.list',
     ]);
     const skipFlush = new Set([
+      'agent.overview',
       'prefs.get',
       'book.list',
       'tag.list',

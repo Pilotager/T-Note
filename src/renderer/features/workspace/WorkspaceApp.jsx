@@ -84,7 +84,7 @@ export default function WorkspaceApp() {
   const [plugins, setPlugins] = useState([]);
   const [syncLabel, setSyncLabel] = useState('');
   const [activity, setActivity] = useState([]);
-  const [serviceInfo, setServiceInfo] = useState({});
+  const [sessions, setSessions] = useState([]);
   const [showGuide, setShowGuide] = useState(false);
   const [osDark, setOsDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
   const [ftsState, setFtsState] = useState({ hits: null, truncated: false });
@@ -392,12 +392,19 @@ export default function WorkspaceApp() {
     } catch {}
   }
 
+  // Sessions also expire without a disconnect event.
+  useEffect(() => {
+    if (!sessions.length) return;
+    const timer = setInterval(serviceState, 60000);
+    return () => clearInterval(timer);
+  }, [sessions.length]);
+
   async function serviceState() {
     const ticket = ++serviceTicket.current;
     try {
       const info = await fold.service('settings:get');
       if (ticket !== serviceTicket.current || !mountedRef.current) return;
-      setServiceInfo(info);
+      setSessions(info.mcpSessions || []);
       setSyncLabel(
         info.lastError
           ? tr('Check sync')
@@ -1213,6 +1220,12 @@ export default function WorkspaceApp() {
         });
       return;
     }
+    if (name === 'openDecision') {
+      if (!catalogById.has(p.id)) return;
+      modes.current[p.id] = 'preview';
+      if (p.id === id) changeMode('preview');
+      return reveal(p.id, 'L' + p.line);
+    }
     if (name === 'reopenTab') return reopenTab();
     if (name === 'nextTab' || name === 'previousTab') {
       const tabs = tabRef.current;
@@ -1530,7 +1543,7 @@ export default function WorkspaceApp() {
                 action={stableAction}
                 syncLabel={syncLabel}
                 activity={activity}
-                agentCount={serviceInfo.mcpSessions?.length || 0}
+                sessions={sessions}
               />
               <div
                 className="resize-handle"
@@ -1838,7 +1851,7 @@ export default function WorkspaceApp() {
         )}
         {modal?.kind === 'review' && (
           <Suspense fallback={null} key="review">
-            <AgentReview reload={reload} onClose={() => setModal(null)} />
+            <AgentReview initialId={modal.reviewId} reload={reload} onClose={() => setModal(null)} />
           </Suspense>
         )}
         {modal?.kind === 'tasks' && (

@@ -236,7 +236,7 @@ async function checkLiveActivity(page, session, dir) {
     await page.locator('.agent-status').click();
     await page
       .locator('#agent-panel')
-      .getByRole('button', { name: /create_note/ })
+      .getByRole('button', { name: /Motion test via API/ })
       .click();
     await page.waitForFunction(() => document.querySelector('.ed-title')?.value === 'Motion test via API');
   } finally {

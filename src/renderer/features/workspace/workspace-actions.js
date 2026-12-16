@@ -1,3 +1,4 @@
+import { activityLabel } from '../../lib/agent-activity';
 import { fold } from '../../lib/bridge';
 import { dispatchEditorEvent, emitOpenGuide } from '../../lib/events';
 import { getLocale, tr } from '../../lib/locale';
@@ -260,7 +261,7 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'replaceLibrary':
       return setModal({ kind: 'replaceLibrary' });
     case 'review':
-      return setModal({ kind: 'review' });
+      return setModal({ kind: 'review', reviewId: p.reviewId });
     case 'removeTemplate':
       return chooseItem(
         'Remove Template',
@@ -547,17 +548,22 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'agentActivity':
       chooseItem(
         'Agent Activity',
-        activity.map((a, i) => ({
-          key: String(i),
-          label:
-            (a.action || 'Activity') +
-            ' · ' +
-            (db.notes.find((n) => n.id === a.id)?.title || a.id || 'Library'),
-          detail: new Date(a.time).toLocaleTimeString(getLocale()),
+        activity.map((a) => ({
+          key: a.eventId,
+          label: activityLabel(a) + ' · ' + (db.notes.find((n) => n.id === a.id)?.title || tr('Untitled')),
+          detail: [
+            a.client,
+            a.sessionKey && '#' + a.sessionKey.slice(0, 4),
+            a.line && 'L' + a.line,
+            new Date(a.time).toLocaleTimeString(getLocale()),
+          ]
+            .filter(Boolean)
+            .join(' · '),
           noteId: a.id,
+          anchor: a.anchor,
         })),
         (r) => {
-          if (db.notes.some((n) => n.id === r.noteId)) reveal(r.noteId);
+          if (db.notes.some((n) => n.id === r.noteId)) reveal(r.noteId, r.anchor);
         },
       );
       return;

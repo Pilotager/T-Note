@@ -1,21 +1,26 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { diffLines } from 'diff';
 import { fold } from '../../lib/bridge';
+import { activityLabel } from '../../lib/agent-activity';
 import { tr } from '../../lib/locale';
 import { Dialog } from '../../components/Dialogs';
-export default function AgentReview({ onClose, reload }) {
+export default function AgentReview({ initialId, onClose, reload }) {
   const [rows, set] = useState([]),
     [id, pick] = useState(''),
     [data, load] = useState(),
     [excluded, exclude] = useState([]),
     [error, fail] = useState('');
-  const refresh = async () => {
+  const refresh = async (requested) => {
     const r = await fold.command('agent.list');
+    if (requested && !r.some((row) => row.id === requested)) {
+      fail(tr('This change is no longer pending.'));
+      return;
+    }
     set(r);
-    pick(r[0]?.id || '');
+    pick(requested || r[0]?.id || '');
   };
   useEffect(() => {
-    refresh().catch((e) => fail(e.message));
+    refresh(initialId).catch((e) => fail(e.message));
   }, []);
   useEffect(() => {
     let live = true;
@@ -25,7 +30,7 @@ export default function AgentReview({ onClose, reload }) {
       fold
         .command('agent.detail', { id })
         .then((x) => {
-          if (live) load(x);
+          if (live) load({ ...x, reviewId: id });
         })
         .catch((e) => fail(e.message));
     return () => {
@@ -64,12 +69,13 @@ export default function AgentReview({ onClose, reload }) {
           <select value={id} onChange={(e) => pick(e.target.value)}>
             {rows.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.title || tr('Untitled')} · {r.client} · {r.action} · {new Date(r.time).toLocaleString()}
+                {r.title || tr('Untitled')} · {r.client} · {activityLabel(r)} ·{' '}
+                {new Date(r.time).toLocaleString()}
               </option>
             ))}
           </select>
         )}
-        {data && id && (
+        {data && data.reviewId === id && (
           <>
             {data.stale && <p>{tr('Edited again. Undo is disabled to preserve later changes.')}</p>}
             <div className="work-results">

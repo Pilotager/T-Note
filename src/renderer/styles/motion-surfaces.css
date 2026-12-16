@@ -230,27 +230,6 @@
 .agent-section .agent-status {
   width: 100%;
 }
-.agent-history {
-  padding: 3px 7px;
-  max-height: 155px;
-  overflow: auto;
-}
-.agent-history button {
-  font-size: 11px;
-  color: var(--dim);
-  width: 100%;
-  padding: 3px 5px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  text-align: left;
-}
-.agent-history button:hover {
-  background: var(--hover);
-}
-.agent-status-icon {
-  display: inline-flex;
-}
 @keyframes fold-agent-bounce {
   0%,
   50%,

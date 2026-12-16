@@ -351,7 +351,14 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   const choices = JSON.parse((await callTool('list_decisions', { id: plan.id })).raw);
   assert.equal(choices.version, plan.version);
   assert.deepEqual(choices.decisions, [
-    { line: 2, end: 7, question: 'Cache?', options: ['Local', 'Shared'], selected: 'Shared', reason: 'Fresh data' },
+    {
+      line: 2,
+      end: 7,
+      question: 'Cache?',
+      options: ['Local', 'Shared'],
+      selected: 'Shared',
+      reason: 'Fresh data',
+    },
   ]);
   library.command('note.trash', { id: plan.id });
   assert.equal((await callTool('list_decisions', { id: plan.id })).isError, true);
@@ -601,4 +608,56 @@ test('incremental backups verify all referenced blocks and restore journal histo
   const id = JSON.parse(readFileSync(file)).notes[0];
   writeFileSync(path.join(root, 'objects', id), 'corrupt');
   assert.throws(() => readSnapshot(file), /checksum/);
+});
+
+test('MCP activity keeps sessions separate, tracks only committed reviews and preserves locations', async (t) => {
+  const { library, services } = service(t);
+  const note = library.command('note.create', {
+    body: '# Intro\nNotes\n\n# Work\n- [ ] Ship\n\n```decision\nWhich?\n- [ ] A\n- [ ] B\n```',
+  });
+  await services.call('settings:set', {
+    mcpPort: await ephemeralPort(),
+    mcpEnabled: true,
+    mcpWritable: true,
+  });
+  const { url, token } = await services.call('mcp:credentials');
+  const rpc = async (method, params, session) => {
+    const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+    if (session) headers['mcp-session-id'] = session;
+    return fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+  };
+  const connect = async () =>
+    (await rpc('initialize', { clientInfo: { name: 'Codex' } })).headers.get('mcp-session-id');
+  const a = await connect(),
+    b = await connect();
+  const tool = async (session, name, args) =>
+    (await (await rpc('tools/call', { name, arguments: args }, session)).json()).result;
+  await tool(a, 'get_section', { id: note.id, heading: 'Work' });
+  await rpc('resources/read', { uri: 't-note://note/' + note.id + '#L2' }, b);
+  const check = { id: note.id, line: 5, expectedVersion: note.version, checked: true };
+  assert.ok(!(await tool(a, 'toggle_task', check)).isError);
+  assert.ok((await tool(a, 'toggle_task', check)).isError);
+  const state = await services.call('settings:get');
+  assert.equal(state.mcpSessions.length, 2);
+  assert.equal(state.activity.length, 3);
+  assert.ok(!JSON.stringify(state).includes(a) && !JSON.stringify(state).includes(b));
+  const [toggle, resource, section] = state.activity;
+  assert.ok(state.mcpSessions.some((s) => s.sessionKey === section.sessionKey));
+  assert.notEqual(resource.sessionKey, section.sessionKey);
+  assert.equal(toggle.sessionKey, section.sessionKey);
+  assert.deepEqual([toggle.line, resource.line, section.line], [5, 2, 4]);
+  const overview = () => library.command('agent.overview', { ids: [note.id], reviews: [toggle.reviewId] });
+  assert.deepEqual(overview().pending, [toggle.reviewId]);
+  assert.equal(overview().notes[0].undecided, 1);
+  assert.equal(overview().notes[0].checkedTaskCount, 1);
+  assert.ok(!Object.hasOwn(overview().notes[0], 'body'));
+  library.command('agent.resolve', { id: toggle.reviewId });
+  assert.equal(overview().count, 0);
+  library.command('note.update', { id: note.id, body: 'New line\n' + note.body.replace('[ ] A', '[x] A') });
+  assert.equal(overview().notes[0].undecided, 0);
+  assert.equal(library.command('reference.resolve', { id: note.id, anchor: section.anchor }).anchor, 'L5-L5');
 });

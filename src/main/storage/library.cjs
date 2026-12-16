@@ -275,6 +275,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     });
   }
   let mutationCounter = 0;
+  const decisionCounts = new Map();
   let depth = 0;
   function transaction(fn) {
     if (depth) return fn();
@@ -949,8 +950,9 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return created;
       }
       case 'agent.record': {
+        const reviewId = randomUUID();
         sql('INSERT INTO agent_changes VALUES(?,?,?,?,?,?,?)').run(
-          randomUUID(),
+          reviewId,
           p.id,
           String(p.client).slice(0, 120),
           p.action,
@@ -958,7 +960,40 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
           p.before ? JSON.stringify(p.before) : null,
           note(p.id).version,
         );
-        return;
+        return reviewId;
+      }
+      case 'agent.overview': {
+        const count = sql('SELECT count(*) AS n FROM agent_changes').get().n;
+        const pending =
+          count && p.reviews?.length
+            ? sql('SELECT id FROM agent_changes WHERE id IN (SELECT value FROM json_each(?))')
+                .all(JSON.stringify(p.reviews.slice(0, 100)))
+                .map((r) => r.id)
+            : [];
+        const notes = [];
+        if (p.ids?.length) {
+          const rows = sql(
+            'SELECT id, version, taskCount, checkedTaskCount FROM notes WHERE trashed=0 AND id IN (SELECT value FROM json_each(?))',
+          ).all(JSON.stringify(p.ids.slice(0, 100)));
+          for (const row of rows) {
+            let decision = decisionCounts.get(row.id);
+            if (decision?.version !== row.version) {
+              const source = sql("SELECT body FROM notes WHERE id=? AND instr(body,'decision')>0").get(
+                row.id,
+              );
+              const open = source
+                ? require('../decisions.cjs')
+                    .listDecisions(source.body)
+                    .filter((d) => !d.selected)
+                : [];
+              decision = { version: row.version, undecided: open.length, line: open[0]?.line };
+              decisionCounts.set(row.id, decision);
+              if (decisionCounts.size > 100) decisionCounts.delete(decisionCounts.keys().next().value);
+            }
+            notes.push({ ...row, ...decision });
+          }
+        }
+        return { count, pending, notes };
       }
       case 'agent.list':
         return sql(
@@ -1492,6 +1527,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   const READ_ONLY_COMMANDS = new Set([
     'replace.preview',
     'agent.list',
+    'agent.overview',
     'agent.detail',
     'daily.get',
     'task.list',

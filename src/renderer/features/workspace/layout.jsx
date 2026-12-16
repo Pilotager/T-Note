@@ -24,6 +24,7 @@ export const commandCatalog = [
   ['views', 'Smart Notebooks'],
   ['saveView', 'Save Search'],
   ['replaceLibrary', 'Replace Across Notes'],
+  ['agentActivity', 'Agent Activity'],
   ['review', 'Review AI Changes'],
   ['removeTemplate', 'Remove Template'],
   ['fromTemplate', 'New Note from Template'],
