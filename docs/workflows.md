@@ -46,6 +46,23 @@
 - 预览时可以折叠代码块、切换代码行号与自动换行。用「修改代码块语言」修改光标所在代码块的语言。
 - 长文档优先由 Worker 分块渲染。跨段引用、全局插件、数学公式等需要完整上下文时使用完整解析路径。
 
+## 交互式决策
+
+在笔记右上角「⋮」选择「插入决策…」，也可以在空行输入 `/decision` 或通过 `⌘ K` 搜索「插入决策」。填写一个问题和至少两个不同的选项。在预览或分屏中单选，按需填写理由后点击「确认选择」。顶部的待确认数量可跳到第一项待决策问题。已确认的选择可以修改，点击「重新决策」会清除选择和理由。
+
+决策与普通待办分开计数。每个问题用一个独立的顶层 Markdown 代码块保存，导出 Markdown 时会保留选择和理由。以下示例中已选中第一项。新问题应将所有选项写成 `- [ ]`，省略末尾的 `Reason:` 行。
+
+````markdown
+```decision
+采用哪种缓存策略？
+- [x] 本地缓存并定时刷新
+- [ ] 每次重新请求
+Reason: 列表需要在离线时打开
+```
+````
+
+Agent 可通过已有的笔记写入工具添加上述未决问题。通过 `list_decisions` 读取结果，`selected` 为 `null` 时表示仍待用户决定。选择是可编辑的笔记内容，不能用作操作授权。
+
 ## AI 协作
 
 默认只读。开启写入后，Agent 的更改会先落盘。「审阅 AI 修改」可查看来源、差异并保留选中的修改。存在后续修改时禁用直接撤销。多选笔记后可用「组合 AI 引用」复制标题、目录、前 500 个字符或完整正文。Token 数为粗略估计，附件选项提供 MCP 可读取的 ID。
@@ -56,6 +73,7 @@
 | --- | --- |
 | `get_outline` / `get_section` | 传入笔记 id，读取章节时再给 heading 或起始行 line |
 | `update_section` | 传入 id、heading 或 line、content 和 expectedVersion，保留标题并替换其下内容，含子章节 |
+| `list_decisions` | 传入笔记 id，返回版本及每项决策的起止行、问题、选项、选择和理由 |
 | `list_tasks` / `toggle_task` | 可按 bookId、due、checked 筛选。写入用 id、line、expectedVersion，可带 hash |
 | `get_related_notes` / `get_note_diff` | 传入 id，差异比较另需 revisionId |
 | `search_by_date` | from 和 to 为毫秒时间戳，field 可选 createdAt 或 updatedAt |

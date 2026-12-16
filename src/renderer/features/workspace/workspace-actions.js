@@ -180,6 +180,8 @@ export async function runWorkspaceAction(name, p, ctx) {
       );
     case 'pasteTable':
       return dispatchEditorEvent('pasteTable');
+    case 'insertDecision':
+      return dispatchEditorEvent('insertDecision');
     case 'codeLanguage':
       return form('Change Code Language', [{ key: 'lang', label: 'Language', required: true }], (v) =>
         dispatchEditorEvent('codeLanguage', v),

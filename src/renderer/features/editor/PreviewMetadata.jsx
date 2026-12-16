@@ -85,6 +85,8 @@ function MetadataDateTime({ field, value, readonly, onSubmit }) {
 export const PreviewMetadata = memo(function PreviewMetadata({
   note,
   tasks = { total: 0, checked: 0 },
+  decisions = [],
+  goTo,
   backlinks = [],
   tags = [],
   readonly = false,
@@ -100,10 +102,18 @@ export const PreviewMetadata = memo(function PreviewMetadata({
   }, [expandBacklinks]);
 
   if (!note || (!note.createdAt && !note.updatedAt)) return null;
+  const pending = decisions.filter((d) => d.selected === null);
 
   return (
     <div className="ed-preview-metadata">
       <div className="ed-metadata-fields">
+        {decisions.length > 0 && (
+          <button className="decision-count" onClick={() => goTo('L' + (pending[0] || decisions[0]).line)}>
+            {pending.length
+              ? tr('Pending decisions · {n}', { n: pending.length })
+              : tr('Decisions made · {n}', { n: decisions.length })}
+          </button>
+        )}
         {tasks.total > 0 && (
           <MetadataField Icon={ClipboardCheck} label={tr('Progress')}>
             <span className="ed-metadata-tasks">

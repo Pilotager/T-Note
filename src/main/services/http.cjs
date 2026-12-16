@@ -58,6 +58,12 @@ const apiTools = [
   tool('get_daily_note', 'Read the existing daily note for a local date (YYYY-MM-DD). Defaults to today.', {
     date: str,
   }),
+  tool(
+    'list_decisions',
+    'Read decisions in a note. Each top-level decision fence contains a question and at least two "- [ ] Option" lines. A null selection awaits the user. Read the choice and reason before proceeding.',
+    { id: str },
+    ['id'],
+  ),
   tool('get_outline', 'Read note heading ranges and current version.', { id: str }, ['id']),
   tool('get_section', 'Read one section by heading or one-based heading line.', selector, ['id']),
   tool(
@@ -278,6 +284,12 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       return summarizeNote(n);
     }
     if (name === 'get_daily_note') return library.command('daily.get', params) || { found: false };
+    if (name === 'list_decisions') {
+      const n = readActiveNote(library, params.id);
+      const decisions = require('./decisions.cjs').listDecisions(n.body);
+      onActivity('read_note', n.id, client);
+      return { id: n.id, version: n.version, decisions };
+    }
     if (['get_outline', 'get_section', 'update_section'].includes(name)) {
       const md = require('../../shared/markdown-tools.cjs');
       const n = readActiveNote(library, params.id);

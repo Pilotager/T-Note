@@ -11,6 +11,7 @@ function render(text, locale) {
   const lines = text.split('\n'),
     parts = [],
     outline = [],
+    decisions = [],
     slugs = new Set(),
     tasks = { total: 0, checked: 0 };
   let start = 0,
@@ -40,6 +41,7 @@ function render(text, locale) {
         html,
         outline: result.outline.map((h) => ({ ...h, line: h.line + start })),
         tasks: result.tasks,
+        decisions: result.decisions.map((d) => ({ ...d, line: d.line + start, end: d.end + start })),
       };
     }
     for (const h of part.outline) {
@@ -48,12 +50,13 @@ function render(text, locale) {
       outline.push(h);
     }
     tasks.total += part.tasks.total;
+    decisions.push(...part.decisions);
     tasks.checked += part.tasks.checked;
     parts.push(part);
     start = i;
   }
   last = parts;
-  return { html: parts.map((p) => p.html), outline, tasks };
+  return { html: parts.map((p) => p.html), outline, tasks, decisions };
 }
 let current;
 onMarkdownEnhance(() => {

@@ -189,3 +189,15 @@ test('inspector shares one scan and excludes fenced examples', async () => {
   assert.deepEqual(r.ids, ['other']);
   assert.equal(r.stats.tasks.total, 1);
 });
+
+test('decision blocks require complete unambiguous choices outside examples', () => {
+  const { listDecisions } = require('../../src/main/services/decisions.cjs');
+  const { decisionContent } = require('../../src/shared/decisions.cjs');
+  const block = '```decision\n' + decisionContent({ question: '缓存？', options: ['本地', '共享'] }) + '\n```';
+  assert.equal(listDecisions(block)[0].selected, null);
+  assert.deepEqual(listDecisions('````md\n' + block + '\n````'), []);
+  assert.deepEqual(listDecisions(block.slice(0,-3)), []);
+  assert.deepEqual(listDecisions(block.replaceAll('[ ]','[x]')), []);
+  assert.deepEqual(listDecisions(block.replace('本地','共享')), []);
+  assert.deepEqual(listDecisions(block.replace('共享','共享\nother content')), []);
+});

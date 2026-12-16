@@ -1,5 +1,7 @@
 import { thumbnailUrl, imageAlignment } from './markdown-helpers';
 import { tr } from './locale';
+import { decisionFromFence } from '../../shared/decisions.cjs';
+import { decisionHTML } from './decision-html';
 import { applyPluginMarkdownTransforms } from './plugin-runtime';
 import {
   countMarkdownTasks,
@@ -179,6 +181,13 @@ md.core.ruler.after('inline', 'note_structure', (state) => {
     seen = new Map();
   for (let i = 0; i < state.tokens.length; i++) {
     const token = state.tokens[i];
+    if (token.type === 'fence') {
+      const decision = decisionFromFence(token, documentLines);
+      if (decision) {
+        token.meta = { decision };
+        state.env.decisions.push(decision);
+      }
+    }
     if (token.map) {
       token.attrSet('data-source-line', String(token.map[0] + 1));
       token.attrSet('data-source-line-end', String(Math.max(token.map[0] + 1, token.map[1])));
@@ -394,6 +403,7 @@ const GITHUB_SVG =
   '<svg class="ed-fence-gh" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0.28a12 12 0 0 0 -3.72 23.41l0.28 0a1 1 0 0 0 0.7 -0.24 1.05 1.05 0 0 0 0.36 -0.82v-0.21l0 -1.09a0.49 0.49 0 0 0 -0.19 -0.33 0.5 0.5 0 0 0 -0.41 -0.1c-2.69 0.58 -3.26 -1.1 -3.29 -1.21A4.64 4.64 0 0 0 4 17.5l-0.15 -0.11a0.73 0.73 0 0 1 0.38 -0.07 1.48 1.48 0 0 1 1.14 0.88 3 3 0 0 0 4 1.16 0.53 0.53 0 0 0 0.3 -0.36 2 2 0 0 1 0.56 -1.22 0.5 0.5 0 0 0 0.15 -0.53 0.49 0.49 0 0 0 -0.42 -0.35c-2.37 -0.27 -4.8 -1.1 -4.8 -5.19a4 4 0 0 1 1.06 -2.78 0.49 0.49 0 0 0 0.09 -0.52A3.56 3.56 0 0 1 6.32 6a5.57 5.57 0 0 1 2.52 1.15 0.48 0.48 0 0 0 0.42 0.06A10.66 10.66 0 0 1 12 6.85a10.31 10.31 0 0 1 2.75 0.36 0.46 0.46 0 0 0 0.41 -0.06A5.53 5.53 0 0 1 17.68 6a3.54 3.54 0 0 1 0 2.38 0.48 0.48 0 0 0 0.1 0.52 4 4 0 0 1 1.05 2.75c0 4.1 -2.43 4.92 -4.81 5.18a0.49 0.49 0 0 0 -0.42 0.35 0.49 0.49 0 0 0 0.15 0.52 2.23 2.23 0 0 1 0.61 1.75v3.18a1.06 1.06 0 0 0 0.37 0.82 1.18 1.18 0 0 0 1.06 0.19A12 12 0 0 0 12 0.28Z"/></svg>';
 md.renderer.rules.fence = (tokens, i) => {
   const t = tokens[i];
+  if (t.meta?.decision) return decisionHTML(t.meta.decision, escapeHTML);
   const { lang, meta } = parseFenceMeta(t.info);
   const source = t.content.replace(/\n$/, '');
   const lineStart = t.map ? t.map[0] + 1 : 1;
@@ -529,6 +539,7 @@ export function parseNote(body, assetUrl, context = {}) {
   const tagsById = Array.isArray(context.tags) ? new Map(context.tags.map((t) => [t.id, t])) : null;
   const env = {
     outline: [],
+    decisions: [],
     tasks: { total: 0, checked: 0 },
     assetUrl,
     notesById,
@@ -536,7 +547,7 @@ export function parseNote(body, assetUrl, context = {}) {
     printMode: Boolean(context.printMode),
   };
   const html = applyPluginMarkdownTransforms(md.render(body || '', env), context);
-  return { html, outline: env.outline, tasks: env.tasks };
+  return { html, outline: env.outline, tasks: env.tasks, decisions: env.decisions };
 }
 
 export function parseNoteLink(raw) {

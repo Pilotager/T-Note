@@ -252,6 +252,7 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.ok(roTools.includes('list_notes'));
   assert.ok(roTools.includes('get_backlinks'));
   assert.ok(roTools.includes('list_revisions'));
+  assert.ok(roTools.includes('list_decisions'));
   assert.ok(!roTools.includes('patch_note'));
   assert.ok(!roTools.includes('trash_note'));
   assert.equal((await callTool('patch_note', { id: n1.id, append: 'x' })).isError, true);
@@ -343,6 +344,17 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
 
   const missingRes = await (await rpc('resources/read', { uri: 't-note://note/nonexistent' })).json();
   assert.equal(missingRes.error.code, -32002);
+
+  const plan = library.command('note.create', {
+    body: '# Plan\r\n```decision\r\nCache?\r\n- [ ] Local\r\n- [x] Shared\r\nReason: Fresh data\r\n```',
+  });
+  const choices = JSON.parse((await callTool('list_decisions', { id: plan.id })).raw);
+  assert.equal(choices.version, plan.version);
+  assert.deepEqual(choices.decisions, [
+    { line: 2, end: 7, question: 'Cache?', options: ['Local', 'Shared'], selected: 'Shared', reason: 'Fresh data' },
+  ]);
+  library.command('note.trash', { id: plan.id });
+  assert.equal((await callTool('list_decisions', { id: plan.id })).isError, true);
 
   // Enable write mode and test patch_note + trash_note
   await services.call('settings:set', { mcpWritable: true });
@@ -556,7 +568,8 @@ test('MCP token persists in a 0600 local file without touching macOS safeStorage
   assert.equal(c3.token, c2.token);
   const probe = await s2.call('mcp:test');
   assert.equal(probe.ok, true);
-  assert.equal(probe.toolCount, 15);
+  assert.equal(probe.toolCount, 16);
+  assert.ok(probe.tools.includes('list_decisions'));
   assert.ok(probe.tools.includes('list_notes'));
   assert.ok(probe.resourceCount >= 2);
   // Self-test must clean up its temporary MCP session

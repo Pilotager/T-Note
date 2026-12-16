@@ -453,6 +453,7 @@ export function createExtensions(api) {
       const q = slash.text.trim().slice(1).toLowerCase();
       const allSlash = [
         ...Object.entries(insertions),
+        ['Decision', null],
         ...getPluginSlashCommands().map((c) => [c.label, c.insert]),
       ];
       return {
@@ -465,6 +466,10 @@ export function createExtensions(api) {
             label: tr(label),
             type: 'keyword',
             apply: (v, _, from, to) => {
+              if (text === null) {
+                hostApi.current.command('insertDecision', { from, to });
+                return;
+              }
               const caret = text.indexOf('\n\n');
               v.dispatch({
                 changes: { from, to, insert: text },

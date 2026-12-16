@@ -12,6 +12,7 @@ export const commandCatalog = [
   ['toolbar', 'Customize Formatting Toolbar'],
   ['writing', 'Writing Preferences'],
   ['pasteTable', 'Paste CSV or TSV as Table'],
+  ['insertDecision', 'Insert decision…'],
   ['codeLanguage', 'Change Code Language'],
   ['codeNumbers', 'Toggle Code Line Numbers'],
   ['wrapCode', 'Toggle Code Wrapping'],

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseNote } from '../../lib/markdown';
 import { hasMarkdownTransforms } from '../../lib/plugin-runtime';
-const empty = { html: '', outline: [], tasks: { total: 0, checked: 0 } };
+const empty = { html: '', outline: [], tasks: { total: 0, checked: 0 }, decisions: [] };
 const recent = new Map();
 export function usePreview(enabled, key, text, notes, tags, assetUrl, locale, revision) {
   const worker = useRef(),

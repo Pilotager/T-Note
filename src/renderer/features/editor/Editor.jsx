@@ -38,6 +38,8 @@ import { usePreview } from './use-preview';
 import { morphPreviewBody } from './preview-morph';
 import { previewSelectionReference } from './preview-selection';
 import { PreviewMetadata } from './PreviewMetadata';
+import { DecisionDialog } from './DecisionDialog';
+import { decisionContent } from '../../../shared/decisions.cjs';
 import {
   getEditorTopLine,
   getPreviewTopLine,
@@ -139,6 +141,7 @@ const Editor = React.memo(function Editor({
   const [imageTool, setImageTool] = useState(null);
   const [imageDialog, editImage] = useState(null);
   const [tableDialog, editTable] = useState(null);
+  const [decisionDialog, setDecisionDialog] = useState(null);
   const [tableTool, setTableTool] = useState(null);
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
@@ -216,6 +219,7 @@ const Editor = React.memo(function Editor({
   const deferredBody = deferred.sessionKey === sessionKey ? deferred.body : input.body;
   const previewBody = mode === 'split' ? deferredBody : note?.body || '';
   const parsed = usePreview(needsParsed, sessionKey, previewBody, notes, tags, assetUrl, locale, mdRevision);
+  const decisionDisabled = readonly || !!parsed.pending || previewBody !== note?.body;
   const pendingScroll = useRef(null);
   const getOutline = () =>
     needsParsed ? parsed.outline : parseNote(note?.body || '', assetUrl, { notes, tags }).outline;
@@ -333,6 +337,48 @@ const Editor = React.memo(function Editor({
       v.dispatch(v.state.replaceSelection(text));
       v.focus();
     }
+  }
+
+  function insertDecision(block) {
+    const view = viewRef.current;
+    const { doc, from, to } = decisionDialog;
+    setDecisionDialog(null);
+    if (!view || readonly || view.state.doc !== doc) return toast(tr('Document changed'));
+    const prefix = from > doc.lineAt(from).from ? '\n\n' : '';
+    const insert = prefix + block + '\n';
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+      scrollIntoView: true,
+    });
+    if (mode === 'preview') {
+      pendingScroll.current = {
+        sessionKey,
+        anchor: 'L' + view.state.doc.lineAt(from + prefix.length).number,
+      };
+    } else view.focus();
+  }
+
+  function saveDecision(form, reopen = false) {
+    const view = viewRef.current;
+    const item = parsed.decisions.find((d) => d.line === Number(form.dataset.sourceLine));
+    if (
+      !view ||
+      decisionDisabled ||
+      !item ||
+      view.state.doc.toString() !== previewBody.replace(/\r\n?/g, '\n')
+    ) {
+      toast(tr('Document changed'));
+      return;
+    }
+    const data = new FormData(form);
+    const selected = reopen ? null : item.options[Number(data.get('choice'))];
+    if (!reopen && (!data.has('choice') || !selected)) return;
+    const reason = reopen ? '' : String(data.get('reason') || '').trim();
+    const from = view.state.doc.line(item.line + 1).from;
+    const to = view.state.doc.line(item.end - 1).to;
+    const insert = decisionContent({ ...item, selected, reason });
+    if (view.state.sliceDoc(from, to) !== insert) view.dispatch({ changes: { from, to, insert } });
   }
 
   async function insertFiles(files, v = viewRef.current) {
@@ -799,6 +845,15 @@ const Editor = React.memo(function Editor({
       case 'actions':
         togglePanel('actions');
         break;
+      case 'insertDecision': {
+        const view = viewRef.current;
+        if (!view || readonly) return;
+        const { doc, selection } = view.state;
+        const pos = mode === 'preview' ? doc.length : doc.lineAt(selection.main.head).to;
+        setPanel('');
+        setDecisionDialog({ doc, from: detail.from ?? pos, to: detail.to ?? pos });
+        break;
+      }
       case 'backlinks':
         togglePanel('backlinks');
         break;
@@ -1401,6 +1456,7 @@ const Editor = React.memo(function Editor({
     setLinkTool(null);
     setImageTool(null);
     editTable(null);
+    setDecisionDialog(null);
     editImage(null);
     setTableTool(null);
     setMessage('');
@@ -1644,7 +1700,13 @@ const Editor = React.memo(function Editor({
       pendingScroll.current = null;
       goTo(anchor);
     }
-  }, [parsed.html, mode, dark, parsed.pending]);
+  }, [sessionKey, parsed.html, mode, dark, parsed.pending]);
+
+  useLayoutEffect(() => {
+    if (!parsed.decisions.length || !previewBodyRef.current) return;
+    for (const fieldset of previewBodyRef.current.querySelectorAll('.ed-decision fieldset'))
+      fieldset.disabled = decisionDisabled;
+  }, [sessionKey, parsed.decisions, parsed.html, mode, decisionDisabled]);
 
   useEffect(() => {
     if (mode === 'edit' || !preview.current) return;
@@ -1761,6 +1823,8 @@ const Editor = React.memo(function Editor({
 
   const handlePreview = async (e) => {
     const target = e.target;
+    const reopen = target.closest('.ed-decision [data-reopen]');
+    if (reopen) return saveDecision(reopen.form, true);
     const task = target.closest('[data-task-line]');
     if (task) {
       if (readonly || parsed.pending || previewBody !== note.body) {
@@ -2043,6 +2107,10 @@ const Editor = React.memo(function Editor({
           hidden={mode === 'edit'}
           aria-label={tr('Markdown preview')}
           onClick={handlePreview}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (event.target.matches('.ed-decision')) saveDecision(event.target);
+          }}
           onCopy={(e) => {
             const sel = window.getSelection();
             if (!sel || sel.isCollapsed || !sel.rangeCount) return;
@@ -2068,6 +2136,8 @@ const Editor = React.memo(function Editor({
             <PreviewMetadata
               note={note}
               tasks={parsed.tasks}
+              decisions={parsed.decisions}
+              goTo={goTo}
               backlinks={backlinks}
               tags={tags}
               readonly={readonly}
@@ -2076,7 +2146,12 @@ const Editor = React.memo(function Editor({
               onEdit={onEdit}
               openNote={openNote}
             />
-            <div className="ed-preview-body" aria-busy={!!parsed.pending} ref={previewBodyRef} />
+            <div
+              key={sessionKey}
+              className="ed-preview-body"
+              aria-busy={!!parsed.pending}
+              ref={previewBodyRef}
+            />
             {prefs.scrollPastEnd !== false && (
               <div className="ed-preview-scroll-past-end" aria-hidden="true" />
             )}
@@ -2135,6 +2210,7 @@ const Editor = React.memo(function Editor({
           />
         </React.Suspense>
       )}
+      {decisionDialog && <DecisionDialog close={() => setDecisionDialog(null)} insert={insertDecision} />}
       {tableDialog && (
         <React.Suspense fallback={null}>
           <TableEditor

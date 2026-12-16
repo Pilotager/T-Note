@@ -58,9 +58,11 @@ async function run() {
       await p.locator('.picker-items button').filter({ hasText: name }).first().click();
       await p.getByRole('dialog', { name, exact: true }).waitFor();
     };
+    // The picker and its next dialog can both be animating out. Wait for both.
+    const waitForDialogsToClose = () => p.waitForFunction(() => !document.querySelector('.modal-shade'));
     const leave = async () => {
       await p.keyboard.press('Escape');
-      await p.locator('.modal-shade').waitFor({ state: 'detached' });
+      await waitForDialogsToClose();
     };
     const doc = p.locator('.cm-content');
     await doc.waitFor();
@@ -81,7 +83,7 @@ async function run() {
     await p.waitForFunction(async () =>
       (await window.fold.command('note.get', { id: 'doc' })).body.includes('changed'),
     );
-    await p.locator('.modal-shade').waitFor({ state: 'detached' });
+    await waitForDialogsToClose();
     await open('Note Connections');
     await p.locator('.link-network button').filter({ hasText: 'Next' }).waitFor();
     await leave();
@@ -107,7 +109,7 @@ async function run() {
     await p.waitForFunction(
       async () => (await window.fold.command('prefs.get')).prefs.templates?.[0].name === 'Review template',
     );
-    await p.locator('.modal-shade').waitFor({ state: 'detached' });
+    await waitForDialogsToClose();
     await p.keyboard.press('Meta+Control+t');
     await p.getByRole('dialog', { name: 'Task Center' }).waitFor();
     await leave();
@@ -116,7 +118,7 @@ async function run() {
     await p.locator('.work-panel input').nth(1).fill('new');
     await p.locator('.work-panel button').filter({ hasText: 'Preview' }).click();
     await btn('Replace in 2 notes').click();
-    await p.locator('.modal-shade').waitFor({ state: 'detached' });
+    await waitForDialogsToClose();
     await p.locator('.undo-action').click();
     await p.waitForFunction(async () =>
       (await window.fold.command('note.get', { id: 'doc' })).body.includes('changed'),

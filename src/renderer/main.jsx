@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { MotionSettings } from './components/MotionSurfaces';
 // Keep global shell, motion, and macOS glass stylesheets after feature styles to preserve cascade order.
 import './styles/editor.css';
+import './styles/decisions.css';
 import './styles/vim.css';
 import './styles/preferences.css';
 import './styles/shortcuts.css';

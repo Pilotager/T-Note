@@ -39,6 +39,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
       [note.pinned ? 'Unpin Note' : 'Pin to Top', 'pin'],
     ],
     [
+      ['Insert decision…', 'insertDecision'],
       ['Copy Note Link', 'copyLink'],
       ...(!note.isDraft && !note.trashed ? [['Copy Note Reference for AI', 'copyAIReference']] : []),
       ['Linked to This Note', 'backlinks'],
@@ -67,7 +68,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
   }, [present]);
 
   function activate(name) {
-    if (name === 'backlinks') command(name);
+    if (name === 'backlinks' || name === 'insertDecision') command(name);
     else act(name);
   }
 
