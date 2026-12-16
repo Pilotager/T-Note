@@ -1524,9 +1524,6 @@ html:has(.print-note) {
   .ed-body .ed-preview {
     padding-inline: 10px;
   }
-  .ed-body .cm-content {
-    padding-inline: 8px;
-  }
 }
 @media (max-width: 1099px) {
   .desktop:not(.compact) .pane-slot:has(.rail) {

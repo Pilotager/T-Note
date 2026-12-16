@@ -188,10 +188,6 @@ export async function runWorkspaceAction(name, p, ctx) {
       return prefs({ hideCodeNumbers: !db.prefs.hideCodeNumbers });
     case 'wrapCode':
       return prefs({ wrapCode: !db.prefs.wrapCode });
-    case 'unfoldAll':
-      return dispatchEditorEvent('unfoldAll');
-    case 'toggleFold':
-      return dispatchEditorEvent('toggleFold');
     case 'livePreview':
       setMode('edit');
       return prefs({ livePreview: !db.prefs.livePreview });

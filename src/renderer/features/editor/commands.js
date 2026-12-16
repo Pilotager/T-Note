@@ -23,8 +23,6 @@ import {
 import { history, historyKeymap, defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
 import {
-  foldGutter,
-  foldKeymap,
   syntaxTree,
   syntaxHighlighting,
   HighlightStyle,
@@ -499,8 +497,6 @@ export function createExtensions(api) {
         .join(' '),
     })),
     history(),
-    foldGutter(),
-    keymap.of(foldKeymap),
     drawSelection(),
     rectangularSelection(),
     highlightActiveLine(),

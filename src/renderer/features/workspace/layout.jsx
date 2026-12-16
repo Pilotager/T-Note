@@ -15,8 +15,6 @@ export const commandCatalog = [
   ['codeLanguage', 'Change Code Language'],
   ['codeNumbers', 'Toggle Code Line Numbers'],
   ['wrapCode', 'Toggle Code Wrapping'],
-  ['unfoldAll', 'Expand All Sections'],
-  ['toggleFold', 'Fold or Unfold Section'],
   ['livePreview', 'Live Preview'],
   ['captureClipboard', 'Toggle Auto-Paste in Quick Capture'],
   ['clearSearchHistory', 'Clear Search History'],

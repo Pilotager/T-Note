@@ -9,6 +9,7 @@ async function checkEditorKeymap(page) {
   await page.evaluate(async () => {
     await window.fold.command('prefs.set', { key: 'vimMode', value: false });
     await window.fold.command('prefs.set', { key: 'sublimeKeymap', value: false });
+    await window.fold.command('prefs.set', { key: 'showLineNumbers', value: true });
   });
   await page.reload();
   const body = page.getByRole('textbox', { name: 'Markdown editor' }),
@@ -39,6 +40,24 @@ async function checkEditorKeymap(page) {
   }
   await replaceBody('alpha\nBeta\ngamma');
   await keyboard.press('Meta+Home');
+  await keyboard.press('Meta+Alt+[');
+  assert.equal(await page.locator('.cm-foldGutter, .cm-foldPlaceholder').count(), 0);
+  const layout = await page.locator('.cm-scroller').evaluate((scroller) => {
+    const textRect = (selector) => {
+      const range = document.createRange();
+      range.selectNodeContents(scroller.querySelector(selector));
+      return range.getClientRects()[0];
+    };
+    const number = textRect('.cm-lineNumbers .cm-activeLineGutter');
+    const line = textRect('.cm-line.cm-activeLine');
+    return {
+      inset: line.left - scroller.getBoundingClientRect().left,
+      gap: line.left - number.right,
+      offset: number.bottom - line.bottom,
+    };
+  });
+  assert.ok(layout.inset <= 30 && layout.gap >= 4, 'Keep line numbers compact and clear of the text');
+  assert.ok(Math.abs(layout.offset) < 1, 'Line number and text must share a baseline');
   await keyboard.press('Alt+ArrowDown');
   await expectBody('Beta\nalpha\ngamma');
   // CodeMirror groups adjacent edits for 500 ms. Test the independent delete/undo path.
@@ -124,9 +143,11 @@ async function checkEditorKeymap(page) {
   await keyboard.press('Meta+e');
   await page.evaluate(async () => {
     await window.fold.command('prefs.set', { key: 'sublimeKeymap', value: true });
+    await window.fold.command('prefs.set', { key: 'showLineNumbers', value: false });
   });
   await page.reload();
   await body.waitFor();
+  assert.equal(await page.locator('.cm-gutters').count(), 0);
   await replaceBody('word word word');
   await keyboard.press('Meta+Home');
   await keyboard.press('Meta+d');
@@ -138,6 +159,7 @@ async function checkEditorKeymap(page) {
   await page.evaluate(async (prefs) => {
     await window.fold.command('prefs.set', { key: 'vimMode', value: prefs.vimMode ?? false });
     await window.fold.command('prefs.set', { key: 'sublimeKeymap', value: prefs.sublimeKeymap ?? false });
+    await window.fold.command('prefs.set', { key: 'showLineNumbers', value: prefs.showLineNumbers ?? false });
   }, prefs);
 }
 module.exports = { checkEditorKeymap };

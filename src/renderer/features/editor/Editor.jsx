@@ -1,5 +1,4 @@
 import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { foldedRanges, foldEffect, toggleFold, unfoldAll } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { closeSearchPanel, openSearchPanel } from '@codemirror/search';
@@ -82,13 +81,7 @@ function remember(id, view, preview, mode) {
   try {
     const entries = positions();
     delete entries[id];
-    const folds = [];
-    foldedRanges(view.state).between(0, view.state.doc.length, (from, to) => {
-      folds.push([from, to, view.state.doc.lineAt(from).text.slice(0, 100)]);
-    });
     entries[id] = {
-      folds,
-      length: view.state.doc.length,
       head: view.state.selection.main.head,
       scroll: view.scrollDOM.scrollTop,
       preview: preview?.scrollTop || 0,
@@ -829,10 +822,6 @@ const Editor = React.memo(function Editor({
         } else toast(tr('Place the cursor in a code block'));
         break;
       }
-      case 'toggleFold':
-      case 'unfoldAll':
-        if (viewRef.current) (name === 'toggleFold' ? toggleFold : unfoldAll)(viewRef.current);
-        break;
       case 'focus-title':
         titleInput.current?.focus();
         break;
@@ -1447,18 +1436,6 @@ const Editor = React.memo(function Editor({
     } else {
       initialLangViewRef.current = v;
       initialDisplayViewRef.current = v;
-      if (stored?.length === v.state.doc.length && stored.folds?.length) {
-        const effects = stored.folds
-          .filter(
-            ([from, to, line]) =>
-              from >= 0 &&
-              to > from &&
-              to <= v.state.doc.length &&
-              v.state.doc.lineAt(from).text.slice(0, 100) === line,
-          )
-          .map(([from, to]) => foldEffect.of({ from, to }));
-        if (effects.length) v.dispatch({ effects });
-      }
       if (saved || stored) {
         const p = Math.min(saved?.state.selection.main.head ?? stored.head, body.length);
         v.dispatch({ selection: { anchor: p } });
