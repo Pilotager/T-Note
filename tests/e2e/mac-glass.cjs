@@ -53,13 +53,20 @@ async function run() {
     await page.getByRole('button', { name: 'Distraction free mode', exact: true }).click();
     await page.locator('.fold-editor.ed-focus-mode').waitFor();
     await page.waitForFunction(() => document.querySelector('.editor-shell').getBoundingClientRect().left < 1);
-    const focusInset = await page.evaluate(() => ({
-      paddingLeft: parseFloat(getComputedStyle(document.querySelector('.ed-top')).paddingLeft),
-      buttonLeft: document.querySelector('.ed-top-start button').getBoundingClientRect().left,
-    }));
+    const focusLayout = await page.evaluate(() => {
+      const modes = document.querySelector('.ed-modes').getBoundingClientRect();
+      return {
+        buttonLeft: document.querySelector('.ed-top-start button').getBoundingClientRect().left,
+        modeOffset: modes.left + modes.width / 2 - window.innerWidth / 2,
+      };
+    });
     assert.ok(
-      focusInset.paddingLeft >= 82 && focusInset.buttonLeft >= 82,
-      `Expected focus-mode toolbar clear of traffic lights, got ${JSON.stringify(focusInset)}`,
+      focusLayout.buttonLeft >= 84,
+      `Expected focus-mode toolbar clear of traffic lights, got ${focusLayout.buttonLeft}px`,
+    );
+    assert.ok(
+      Math.abs(focusLayout.modeOffset) <= 0.5,
+      `Expected view controls centered in the window, got ${focusLayout.modeOffset}px offset`,
     );
     await page.getByRole('button', { name: 'Exit distraction free mode', exact: true }).click();
     await page.locator('#workspace-sidebar').waitFor();

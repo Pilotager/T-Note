@@ -173,12 +173,13 @@
   display: none !important;
 }
 .fold-editor .ed-top {
+  --ed-top-inset: 7px;
   height: 40px;
   min-height: 40px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: 1px 7px 0;
+  padding-top: 1px;
   gap: 5px;
   -webkit-app-region: drag;
   app-region: drag;
@@ -196,7 +197,12 @@
   display: flex;
   align-items: center;
 }
+/* Keep the grid centered even when the window controls need extra room on the left. */
+.ed-top-start {
+  padding-left: var(--ed-top-inset);
+}
 .ed-top-end {
+  padding-right: var(--ed-top-inset);
   justify-content: flex-end;
 }
 .fold-editor .ed-button {
@@ -1282,8 +1288,8 @@
 }
 @media (max-width: 820px) {
   .fold-editor .ed-top {
+    --ed-top-inset: 4px;
     gap: 1px;
-    padding-inline: 4px;
   }
   .fold-editor .ed-button {
     width: 22px;
@@ -1372,7 +1378,8 @@
   opacity: 1 !important;
   color: var(--ed-accent, #98bb6c);
 }
-.ed-focus-mode .ed-top {
+.ed-focus-mode .ed-top-start,
+.ed-focus-mode .ed-empty-top {
   padding-left: 84px;
 }
 .ed-empty-top {

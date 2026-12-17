@@ -1219,8 +1219,8 @@ html:has(.print-note) {
   padding-top: 8px;
   padding-left: 84px;
 }
-.focus-mode .editor-tabs + .fold-editor.ed-focus-mode .ed-top {
-  padding-left: 10px;
+.focus-mode .editor-tabs + .fold-editor.ed-focus-mode .ed-top-start {
+  padding-left: var(--ed-top-inset);
 }
 .editor-tabs-strip {
   display: flex;
@@ -1502,7 +1502,7 @@ html:has(.print-note) {
 .compact:has(.pane-slot:not([inert])) .drawer-toggle {
   display: none;
 }
-.compact:not(.focus-mode) .ed-top,
+.compact:not(.focus-mode) .ed-top-start,
 .compact:not(.focus-mode) .editor-tabs {
   padding-left: 110px;
 }

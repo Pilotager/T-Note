@@ -169,12 +169,9 @@
 
   /* Seamless unified top toolbar — no horizontal grey strip above the title. */
   .fold-editor .ed-top {
+    --ed-top-inset: 10px;
     background: transparent;
-    padding: 0 10px;
-  }
-
-  .fold-editor.ed-focus-mode .ed-top {
-    padding-left: 84px;
+    padding-top: 0;
   }
 
   .fold-editor .cm-gutters {
