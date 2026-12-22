@@ -18,6 +18,17 @@ import { AgentPanel } from './AgentPanel';
 import { NotebookIcon } from '../../components/NotebookIcon';
 import { bookBranch, StateIcon, statuses } from './helpers';
 
+function RailShortcut({ icon: Icon, children, onClick, title }) {
+  return (
+    <div className="navline">
+      <button className="railitem rail-shortcut" title={title} onClick={onClick}>
+        <Icon />
+        <span>{children}</span>
+      </button>
+    </div>
+  );
+}
+
 function NavigationGroup({ id, open, children }) {
   return (
     <AnimatePresence initial={false}>
@@ -160,7 +171,7 @@ export const Rail = React.memo(function Rail({
         <button
           className="railitem"
           data-scope={key}
-          style={{ paddingLeft: 12 + indent }}
+          style={indent ? { '--rail-indent': indent + 'px' } : undefined}
           onClick={() => choose(key)}
           draggable={key.startsWith('book:')}
           onDragStart={
@@ -270,28 +281,19 @@ export const Rail = React.memo(function Rail({
                 </button>
               )}
               {row('all', 'All Notes', <SquareMenu />, notes.length)}
-              <button className="railitem rail-shortcut" onClick={() => action('tasks')}>
-                <ListChecks />
+              <RailShortcut icon={ListChecks} onClick={() => action('tasks')}>
                 {tr('Task Center')}
-              </button>
-              <button className="railitem rail-shortcut" onClick={() => action('daily')}>
-                <CalendarDays />
+              </RailShortcut>
+              <RailShortcut icon={CalendarDays} onClick={() => action('daily')}>
                 {tr('Open Daily Note')}
-              </button>
-              <button className="railitem rail-shortcut" onClick={() => action('views')}>
-                <FolderSearch />
+              </RailShortcut>
+              <RailShortcut icon={FolderSearch} onClick={() => action('views')}>
                 {tr('Smart Notebooks')}
-              </button>
+              </RailShortcut>
               {db.prefs.savedSearches?.map((v) => (
-                <button
-                  key={v.name}
-                  title={v.query}
-                  className="railitem rail-shortcut"
-                  onClick={() => action('runView', v)}
-                >
-                  <Bookmark />
-                  <span>{v.name}</span>
-                </button>
+                <RailShortcut key={v.name} icon={Bookmark} title={v.query} onClick={() => action('runView', v)}>
+                  {v.name}
+                </RailShortcut>
               ))}
               {heading(
                 'books',

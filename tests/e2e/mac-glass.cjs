@@ -18,6 +18,17 @@ async function surfaces(page, selectors) {
   }, selectors);
 }
 
+async function checkSidebarAlignment(page) {
+  const rows = await page.locator('.railitem[data-scope="all"], .rail-shortcut').evaluateAll((items) =>
+    items.map((item) => ({
+      icon: item.querySelector('svg').getBoundingClientRect().left,
+      label: item.querySelector('span').getBoundingClientRect().left,
+    })),
+  );
+  assert.ok(rows.length >= 4);
+  for (const row of rows.slice(1)) assert.deepEqual(row, rows[0], 'Sidebar icons and labels must align');
+}
+
 async function run() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-glass-'));
   englishProfile(profile);
@@ -37,6 +48,7 @@ async function run() {
       });
     const nativeAppearance = () => session.evaluate(({ nativeTheme }) => nativeTheme.themeSource);
     await setMedia('no-preference');
+    await checkSidebarAlignment(page);
     const [canvas, rail, list, header, body] = await surfaces(page, [
       'body',
       '.rail',
@@ -115,6 +127,7 @@ async function run() {
       ['no-preference', 'no-preference', 'print'],
     ]) {
       await setMedia(transparency, contrast, type);
+      if (type === 'screen') await checkSidebarAlignment(page);
       // Existing theme color transitions can still be settling after a media change.
       await page.evaluate(async () => {
         await new Promise(requestAnimationFrame);

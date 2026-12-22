@@ -241,7 +241,7 @@ textarea:focus-visible,
   height: 28px;
   line-height: 1;
   font-size: 14px;
-  padding: 0 8px;
+  padding: 0 8px 0 calc(12px + var(--rail-indent, 0px));
   color: var(--ink);
   border-radius: 4px;
 }
@@ -1563,17 +1563,6 @@ html:has(.print-note) {
   }
 }
 
-.rail-shortcut {
-  width: calc(100% - 16px);
-  margin: 0 8px;
-  gap: 8px;
-  display: flex;
-  align-items: center;
-}
-.rail-shortcut svg {
-  width: 15px;
-  height: 15px;
-}
 .work-panel {
   display: flex;
   flex-direction: column;
