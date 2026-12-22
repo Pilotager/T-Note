@@ -13,6 +13,7 @@ import { buildTelescopeModal } from './telescope';
 export async function runWorkspaceAction(name, p, ctx) {
   const {
     db,
+    projectBooks,
     note,
     draft,
     rows,
@@ -820,6 +821,8 @@ export async function runWorkspaceAction(name, p, ctx) {
       setModal(
         buildTelescopeModal({
           source: p.source,
+          projectBooks,
+          openNoteInTab,
           db,
           note,
           target,

@@ -1,5 +1,6 @@
 import { tr, getLocale, commandLabel } from '../lib/locale';
 import { useControlKeys, moveIndex } from './ControlKeys';
+import { DiscoveryFilters, DiscoveryPreview, useDiscovery, resultIcons } from './Discovery';
 import { MotionSurface } from './MotionSurfaces';
 import { useIsPresent } from 'motion/react';
 import { IconPicker } from './NotebookIcon';
@@ -158,14 +159,28 @@ function renderHighlighted(text, indices) {
 
 const PICKER_VISIBLE_LIMIT = 120;
 
-export function Picker({ title, items, onChoose, onClose, initial = '', placeholder = 'Search…' }) {
+export function Picker({
+  title,
+  items,
+  onChoose,
+  onClose,
+  initial = '',
+  placeholder = 'Search…',
+  projectBooks,
+}) {
   const [query, setQuery] = useState(initial),
     [index, setIndex] = useState(0),
-    active = useRef(null);
+    active = useRef(null),
+    inputRef = useRef(null);
   const listId = useId();
   const locale = getLocale();
-  const source = query.match(/^([>nbth#])\s+/)?.[1],
-    search = query.replace(/^([>nbth#])\s+/, '').toLocaleLowerCase();
+  const telescope = title === 'Telescope';
+  const prefix = telescope && query.match(/^([>nbth#fsacd])\s+/);
+  const source = prefix?.[1];
+  const term = prefix ? query.slice(prefix[0].length) : query;
+  const search = term.toLocaleLowerCase();
+  const remote = useDiscovery(telescope, source, search, projectBooks);
+  const preferred = useMemo(() => new Set(projectBooks), [projectBooks]);
 
   const indexed = useMemo(() => {
     return items.map((item) => {
@@ -198,12 +213,30 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
         scored.push({ ...entry, score: combinedHit.score, indices: [] });
       }
     }
-    if (search) scored.sort((a, b) => b.score - a.score);
+    const localHeadings = new Set(
+      scored.filter((r) => r.item.source === '#').map((r) => r.item.previewId + '-' + r.item.line),
+    );
+    for (const item of remote.items) {
+      if (localHeadings.has(item.noteId + '-' + item.line)) continue;
+      const at = item.label.toLocaleLowerCase().indexOf(search);
+      const indices = at < 0 ? [] : Array.from({ length: search.length }, (_, i) => at + i);
+      scored.push({
+        item,
+        label: item.label,
+        detail: item.detail,
+        score: search ? search.length * 4 + (at === 0 ? 6 : 0) : 0,
+        indices,
+      });
+    }
+    if (telescope) {
+      for (const entry of scored) if (preferred.has(entry.item.bookId)) entry.score += 10;
+    }
+    if (search || telescope) scored.sort((a, b) => b.score - a.score);
     return {
       visible: scored.length > PICKER_VISIBLE_LIMIT ? scored.slice(0, PICKER_VISIBLE_LIMIT) : scored,
       totalMatched: scored.length,
     };
-  }, [indexed, source, search]);
+  }, [indexed, source, search, remote.items, preferred, telescope]);
 
   const rows = useMemo(() => visible.map((entry) => entry.item), [visible]);
   const scope = title === 'Telescope' ? 'telescope' : 'notebookPicker';
@@ -228,14 +261,20 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
   });
   useEffect(() => {
     active.current?.scrollIntoView({ block: 'nearest' });
-  }, [index, query]);
+  }, [index, query, rows]);
   const activeOptionId = rows[index] ? `${listId}-opt-${index}` : undefined;
   return (
-    <Dialog title={title} onClose={onClose} animated={title !== 'Telescope'} className="picker-modal">
+    <Dialog
+      title={title}
+      onClose={onClose}
+      animated={title !== 'Telescope'}
+      className={telescope ? 'picker-modal discovery' : 'picker-modal'}
+    >
       <div className="picker-input" data-key-scope={scope} ref={control}>
         <Search size={17} />
         <input
           autoFocus
+          ref={inputRef}
           aria-controls={listId}
           aria-activedescendant={activeOptionId}
           aria-autocomplete="list"
@@ -248,43 +287,63 @@ export function Picker({ title, items, onChoose, onClose, initial = '', placehol
           }}
         />
       </div>
-      <div className="picker-items" id={listId} aria-label={tr(title)}>
-        {visible.map(({ item, label, detail, indices }, i) => (
-          <button
-            id={`${listId}-opt-${i}`}
-            aria-current={index === i ? 'true' : undefined}
-            className={index === i ? 'picked' : ''}
-            ref={i === index ? active : null}
-            key={item.key || item.label}
-            title={detail ? `${label} — ${detail}` : label}
-            onMouseEnter={() => {
-              if (index !== i) setIndex(i);
-            }}
-            onClick={(e) => onChoose(item, e)}
-          >
-            {item.source === 'b' ? (
-              <Notebook />
-            ) : item.source === 't' ? (
-              <Tag />
-            ) : item.source === '>' ? (
-              <Command />
-            ) : item.source === '#' ? (
-              item.detailKey === 'Task' ? (
-                <CheckSquare />
+      {telescope && (
+        <DiscoveryFilters
+          source={source}
+          select={(id) => {
+            setQuery((id ? id + ' ' : '') + term);
+            setIndex(0);
+            inputRef.current?.focus();
+          }}
+        />
+      )}
+      <div className={telescope ? 'discovery-body' : 'picker-body'}>
+        <div className="picker-items" id={listId} aria-label={tr(title)}>
+          {visible.map(({ item, label, detail, indices }, i) => (
+            <button
+              id={`${listId}-opt-${i}`}
+              aria-current={index === i ? 'true' : undefined}
+              className={index === i ? 'picked' : ''}
+              ref={i === index ? active : null}
+              key={item.key || item.label}
+              title={detail ? `${label} — ${detail}` : label}
+              onMouseMove={() => {
+                if (index !== i) setIndex(i);
+              }}
+              onClick={(e) => onChoose(item, e)}
+            >
+              {item.line && item.source !== '#' ? (
+                React.createElement(resultIcons[item.source] || FileText)
+              ) : item.source === 'b' ? (
+                <Notebook />
+              ) : item.source === 't' ? (
+                <Tag />
+              ) : item.source === '>' ? (
+                <Command />
+              ) : item.source === '#' ? (
+                item.detailKey === 'Task' ? (
+                  <CheckSquare />
+                ) : (
+                  <Hash />
+                )
               ) : (
-                <Hash />
-              )
-            ) : (
-              <FileText />
-            )}
-            <span>{renderHighlighted(label, indices)}</span>
-            <small>{detail}</small>
-          </button>
-        ))}
-        {!visible.length && <p className="no-results">{tr('No matches')}</p>}
+                <FileText />
+              )}
+              <span>{renderHighlighted(label, indices)}</span>
+              <small>{detail}</small>
+            </button>
+          ))}
+          {!visible.length && (
+            <p className="no-results">
+              {tr(remote.loading ? 'Searching…' : remote.error ? 'Search failed' : 'No matches')}
+            </p>
+          )}
+        </div>
+        {telescope && <DiscoveryPreview {...visible[index]} />}
       </div>
       <footer className="picker-footer">
         {tr('↑ ↓ to select')} <span>{tr('↵ to open')}</span>
+        {telescope && rows[index]?.noteId && <span>{tr('⌘ ↵ new tab')}</span>}
         {totalMatched > visible.length && (
           <span>
             {' '}

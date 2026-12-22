@@ -47,6 +47,8 @@ export function scanNoteOutline(body = '') {
 
 export function buildTelescopeModal({
   source,
+  projectBooks,
+  openNoteInTab,
   db,
   note,
   target,
@@ -91,6 +93,7 @@ export function buildTelescopeModal({
       .map((n) => ({
         key: 'note-' + n.id,
         noteId: n.id,
+        bookId: n.bookId,
         label: n.title || 'Untitled',
         labelKey: n.title ? undefined : 'Untitled',
         detail: bookPathById.get(n.bookId) || '',
@@ -172,6 +175,7 @@ export function buildTelescopeModal({
     kind: 'picker',
     title: 'Telescope',
     items,
+    projectBooks,
     initial:
       source === 'commands'
         ? '> '
@@ -185,7 +189,12 @@ export function buildTelescopeModal({
                 ? 'n '
                 : '',
     fn: (item, e) => {
-      if (item.source === 'n' && item.noteId) return reveal?.(item.noteId);
+      if (item.noteId) {
+        const anchor = item.line ? 'L' + item.line : undefined;
+        if (e?.metaKey || e?.ctrlKey) return openNoteInTab(item.noteId, undefined, anchor);
+        if (item.source === 'd') return act('openDecision', { id: item.noteId, line: item.line });
+        return reveal?.(item.noteId, anchor);
+      }
       if (item.commandId) {
         requestAnimationFrame(() => {
           if (origin?.isConnected) origin.focus({ preventScroll: true });

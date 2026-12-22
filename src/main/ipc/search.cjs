@@ -17,7 +17,6 @@ function createSearch(directory, library) {
     if (!worker) {
       const file = path.join(__dirname, __dirname.endsWith('/ipc') ? '../services' : '', 'search-worker.cjs');
       worker = new Worker(file, { workerData: { directory }, execArgv: [] });
-      worker.unref();
       worker.on('message', ({ id, error, value }) => {
         if (id !== active?.id) return;
         if (error) active.reject(Error(error));
@@ -30,6 +29,7 @@ function createSearch(directory, library) {
         }
         active = null;
         busy = false;
+        worker.unref();
         drain();
       });
       worker.on('error', (err) => {
@@ -40,14 +40,16 @@ function createSearch(directory, library) {
         drain();
       });
     }
-    worker.postMessage({ id: job.id, payload: job.payload });
+    worker.ref();
+    worker.postMessage({ id: job.id, name: job.name, payload: job.payload });
   }
-  return (sender, payload) => {
-    const key = library.mutationSeq() + ':' + JSON.stringify(payload);
+  return (senderId, payload, name = 'note.search') => {
+    const sender = senderId + ':' + name;
+    const key = library.mutationSeq() + ':' + name + ':' + JSON.stringify(payload);
     if (cache.has(key)) return cache.get(key);
     return new Promise((resolve, reject) => {
       queue.get(sender)?.resolve([]);
-      queue.set(sender, { id: ++seq, payload, key, resolve, reject });
+      queue.set(sender, { id: ++seq, name, payload, key, resolve, reject });
       drain();
     });
   };

@@ -276,6 +276,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   }
   let mutationCounter = 0;
   const decisionCounts = new Map();
+  const discovery = require('./discovery.cjs');
   let depth = 0;
   function transaction(fn) {
     if (depth) return fn();
@@ -1139,6 +1140,15 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       }
       case 'note.backlinks':
         return backlinksFor(p.id, p.summary);
+      case 'note.discover':
+        return discovery.discover(sql, hasFts, p);
+      case 'note.peek':
+        return discovery.preview(
+          sql(
+            'SELECT title, status, bookId, taskCount, checkedTaskCount, body FROM notes WHERE id=? AND trashed=0',
+          ).get(p.id),
+          p.line,
+        );
       case 'note.search':
         return searchNotes(p);
       case 'note.create':
@@ -1542,6 +1552,8 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     'note.getMany',
     'note.list',
     'note.backlinks',
+    'note.discover',
+    'note.peek',
     'note.search',
     'book.list',
     'tag.list',

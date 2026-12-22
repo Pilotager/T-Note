@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const { openLibrary } = require('../../src/main/storage/library.cjs');
 const { createProjects } = require('../../src/main/services/projects.cjs');
+const { createSearch } = require('../../src/main/ipc/search.cjs');
 
 function fixture(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tnote-discovery-')));
@@ -64,4 +65,79 @@ test('project bindings inherit locally, encode editor links and reject paths out
   await assert.rejects(reload('project.open', { ...open, line: -5 }));
   await reload('project.unlink', p);
   await assert.rejects(reload('project.open', open), /repository/);
+});
+
+test('structural search uses the right lines, handles quoted filenames and ignores Markdown examples and trash', (t) => {
+  const { lib } = fixture(t);
+  const note = lib.command('note.create', {
+    title: '工程',
+    body: [
+      '## 缓存策略',
+      '- [ ] 测试缓存',
+      '```ts filename="src/api cache.ts"',
+      '// readCache()',
+      '- [ ] fake',
+      '## fake',
+      '```',
+      '```decision',
+      '缓存位置？',
+      '- [ ] 磁盘',
+      '- [ ] 内存',
+      '```',
+      '```decision',
+      '不再提示？',
+      '- [x] 是',
+      '- [ ] 否',
+      '```',
+      '查看 `src/other.ts`',
+      '![x](data:image/png;base64,abcd)',
+    ].join('\r\n'),
+  });
+  const search = (source, query = '') => lib.command('note.discover', { source, query });
+  assert.deepEqual(
+    search('f').map((x) => x.label),
+    ['src/api cache.ts', 'src/other.ts'],
+  );
+  assert.equal(search('c', 'readCache()')[0].line, 4);
+  assert.equal(search('f', 'api cache.ts')[0].line, 3);
+  assert.deepEqual(
+    search('a').map((x) => x.line),
+    [2],
+  );
+  assert.deepEqual(
+    search('s').map((x) => x.line),
+    [1],
+  );
+  assert.deepEqual(
+    search('d').map((x) => x.line),
+    [8],
+  );
+  assert.equal(search('', '缓存').length, 3);
+  assert.equal(search('c', '磁盘').length, 0);
+  assert.equal(search('s', '缓存策略')[0].label, '缓存策略');
+  assert.equal(search('a', '" OR :').length, 0);
+  const preview = lib.command('note.peek', { id: note.id, line: 4 });
+  assert.equal(preview.lines[3].type, 'code');
+  assert.equal(preview.tasks, 1);
+  assert.ok(!JSON.stringify(preview).includes('base64'));
+  lib.command('note.trash', { id: note.id });
+  assert.equal(lib.command('note.peek', { id: note.id }), null);
+  assert.equal(search('s').length, 0);
+});
+
+test('search worker keeps project-first results separate from preview requests', async (t) => {
+  const { dir, lib } = fixture(t);
+  const book = lib.command('book.create', { name: 'Team' });
+  const note = lib.command('note.create', { title: 'Team note', bookId: book.id, body: '# Plan' });
+  lib.command('note.create', { body: '# Plan' });
+  const search = createSearch(dir, lib);
+  const query = { source: 's', query: 'Plan', projectBooks: [book.id] };
+  const [hits, peek] = await Promise.all([
+    search(1, query, 'note.discover'),
+    search(1, { id: note.id }, 'note.peek'),
+  ]);
+  assert.equal(hits[0].noteId, note.id);
+  assert.equal(peek.title, 'Team note');
+  lib.command('note.update', { id: note.id, body: '# Changed' });
+  assert.equal((await search(1, query, 'note.discover')).length, 1);
 });

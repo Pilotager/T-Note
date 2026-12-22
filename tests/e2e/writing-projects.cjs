@@ -160,9 +160,37 @@ async function run() {
     await view('edit');
     await cm.locator('.live-link').click();
     await page.waitForFunction(() => document.querySelector('.ed-title')?.value === 'Cache policy');
+    await page.keyboard.press('Meta+k');
+    const search = page.getByLabel('Telescope search');
+    for (const [query, label] of [
+      ['f cache.ts', 'src/cache.ts'],
+      ['s Offline', 'Offline sync'],
+      ['a integration', 'Run integration tests'],
+      ['d storage', 'Storage format?'],
+      ['c ttl', 'export const ttl'],
+    ]) {
+      await search.fill(query);
+      await page.locator('.picker-items button').filter({ hasText: label }).first().waitFor();
+      await page.locator('.discovery-snippet .target').waitFor();
+    }
+    await shot('search');
+    assert.equal(
+      await page
+        .locator('.discovery-snippet .target')
+        .innerText()
+        .then((t) => t.includes('ttl')),
+      true,
+    );
+    await search.press('Meta+Enter');
+    await page.waitForFunction(() => document.querySelector('.ed-title')?.value === 'Release plan');
+    await page.waitForFunction(() => {
+      const state = document.querySelector('.cm-content').cmTile.view.state;
+      return state.doc.lineAt(state.selection.main.head).number === 16;
+    });
+    assert.equal(await page.locator('.editor-tab').count(), 2);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS live Markdown, image resizing, linked repository',
+      'PASS live Markdown, image resizing, linked repository, Telescope scopes, preview and new tab',
     );
   } finally {
     await app.close();

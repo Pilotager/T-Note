@@ -1264,6 +1264,7 @@ export default function WorkspaceApp() {
     if (name === 'newNote') setDrawer(false);
     return runWorkspaceAction(name, p, {
       db,
+      projectBooks,
       note,
       draft,
       rows,
@@ -1470,6 +1471,11 @@ export default function WorkspaceApp() {
   const canBack = historyState.index > 0;
   const canForward = historyState.index >= 0 && historyState.index < historyState.ids.length - 1;
 
+  const projectBooks = useMemo(() => {
+    const root = bindings.get(note?.bookId);
+    if (root) return [...bindings].filter(([, link]) => link?.root === root.root).map(([bookId]) => bookId);
+    return [...bookBranch(db.books, workspace || note?.bookId || where())];
+  }, [bindings, db.books, workspace, note?.bookId, scope]);
   const editorProps = {
     note,
     project: bindings.get(note?.bookId),
@@ -1799,6 +1805,7 @@ export default function WorkspaceApp() {
             key={modal.title}
             title={modal.title}
             initial={modal.initial}
+            projectBooks={modal.projectBooks}
             items={modal.items}
             onClose={() => setModal(null)}
             onChoose={(item, e) => {
