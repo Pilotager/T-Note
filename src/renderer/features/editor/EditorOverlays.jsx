@@ -39,6 +39,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
       [note.pinned ? 'Unpin Note' : 'Pin to Top', 'pin'],
     ],
     [
+      ['Git project…', 'project'],
       ['Insert decision…', 'insertDecision'],
       ['Copy Note Link', 'copyLink'],
       ...(!note.isDraft && !note.trashed ? [['Copy Note Reference for AI', 'copyAIReference']] : []),

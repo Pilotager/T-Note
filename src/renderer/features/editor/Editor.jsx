@@ -34,6 +34,7 @@ import { EditorDialogs, EditorMenus } from './EditorOverlays';
 import { Button } from './EditorPrimitives';
 import { runEditorKeyCommand } from './keymap';
 import { collectPreviewHighlights, selectPreviewHighlight } from './preview-highlights';
+import { useProjectFiles } from './project-files';
 import { usePreview } from './use-preview';
 import { morphPreviewBody } from './preview-morph';
 import { previewSelectionReference } from './preview-selection';
@@ -110,6 +111,7 @@ function sameTool(a, b) {
 
 const Editor = React.memo(function Editor({
   note,
+  project,
   books = [],
   tags = [],
   notes = [],
@@ -219,6 +221,16 @@ const Editor = React.memo(function Editor({
   const deferredBody = deferred.sessionKey === sessionKey ? deferred.body : input.body;
   const previewBody = mode === 'split' ? deferredBody : note?.body || '';
   const parsed = usePreview(needsParsed, sessionKey, previewBody, notes, tags, assetUrl, locale, mdRevision);
+  const openProjectFile = useProjectFiles({
+    pane,
+    project,
+    note,
+    mode,
+    live: prefs.livePreview,
+    html: parsed.html,
+    onAction,
+    toast,
+  });
   const decisionDisabled = readonly || !!parsed.pending || previewBody !== note?.body;
   const pendingScroll = useRef(null);
   const getOutline = () =>
@@ -1369,6 +1381,7 @@ const Editor = React.memo(function Editor({
     },
     onAction,
     openMedia: setMedia,
+    openProjectFile,
     vimMessage: toast,
     selectionChanged,
     insertFiles,
@@ -1823,6 +1836,8 @@ const Editor = React.memo(function Editor({
 
   const handlePreview = async (e) => {
     const target = e.target;
+    const file = target.closest('.ed-fence [data-project-file]');
+    if (file) return openProjectFile(file.dataset.projectFile, Number(file.dataset.projectLine));
     const reopen = target.closest('.ed-decision [data-reopen]');
     if (reopen) return saveDecision(reopen.form, true);
     const task = target.closest('[data-task-line]');

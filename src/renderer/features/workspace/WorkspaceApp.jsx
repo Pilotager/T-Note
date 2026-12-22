@@ -25,6 +25,8 @@ import { NoteList, Rail, statuses } from '../navigation';
 import { buildContextItems } from './context-menu';
 import { EditorTabBar } from './EditorTabBar';
 import { initDB, PaneSlot, savedLayout } from './layout';
+import { ProjectDialog } from './ProjectDialog';
+import { resolveProjects } from '../../../shared/projects.cjs';
 import { runWorkspaceAction } from './workspace-actions';
 
 const Conflicts = lazy(() => import('./Conflicts'));
@@ -84,6 +86,8 @@ export default function WorkspaceApp() {
   const [plugins, setPlugins] = useState([]);
   const [syncLabel, setSyncLabel] = useState('');
   const [activity, setActivity] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const bindings = useMemo(() => resolveProjects(db.books, projects), [db.books, projects]);
   const [sessions, setSessions] = useState([]);
   const [showGuide, setShowGuide] = useState(false);
   const [osDark, setOsDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
@@ -423,8 +427,17 @@ export default function WorkspaceApp() {
   useEffect(() => {
     let live = true;
     mountedRef.current = true;
+    const loadProjects = () =>
+      fold
+        .system('project.list')
+        .then((list) => {
+          if (live) setProjects(list);
+        })
+        .catch(fail);
+    loadProjects();
     const off = [
       fold.onChanged((info) => {
+        if (info?.type === 'projects') return loadProjects();
         if (info?.type === 'undo') {
           setUndo(info);
           return;
@@ -1459,6 +1472,7 @@ export default function WorkspaceApp() {
 
   const editorProps = {
     note,
+    project: bindings.get(note?.bookId),
     notes: db.notes,
     books: db.books,
     tags: db.tags,
@@ -1771,6 +1785,15 @@ export default function WorkspaceApp() {
         </div>
       )}
       <AnimatePresence initial={false}>
+        {modal?.kind === 'project' && (
+          <ProjectDialog
+            key={modal.bookId}
+            bookId={modal.bookId}
+            books={db.books}
+            link={bindings.get(modal.bookId)}
+            onClose={() => setModal(null)}
+          />
+        )}
         {modal?.kind === 'picker' && (
           <Picker
             key={modal.title}

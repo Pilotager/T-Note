@@ -17,6 +17,7 @@ export function buildContextItems({ menu, db, sort, setSort, runAction }) {
   if (menu.type === 'book') {
     return [
       item('Open as Workspace', 'workspace', menu),
+      item('Git project…', 'project', {bookId:menu.id}),
       item('New Sub Notebook…', 'newBook', { parentId: menu.id }),
       item('Edit Notebook…', 'renameBook', menu),
       item('Set as Default', 'defaultBook', menu),

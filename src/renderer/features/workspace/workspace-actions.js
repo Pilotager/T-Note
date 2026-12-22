@@ -69,6 +69,8 @@ export async function runWorkspaceAction(name, p, ctx) {
   const bulk = (patch) => command('note.bulk', { ids, ...patch });
 
   switch (name) {
+    case 'project':
+      return setModal({ kind: 'project', bookId: p.bookId || note?.bookId || where() });
     case 'conflicts':
       return setModal({ kind: 'conflicts' });
     case 'health':

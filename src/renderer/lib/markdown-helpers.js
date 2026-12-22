@@ -1,33 +1,7 @@
-const FENCE_ATTR = /((?<k1>[^=\s]+)=((?<v1>(["'`])(.*?)\5)|(?<v2>\S+)))|(?<k2>\S+)/g;
+export { parseFenceMeta } from '../../shared/fence-meta.cjs';
 const SIZE_VALUE = String.raw`(?:\d*\.)?\d+(?:%|ch|cm|em|ex|in|mm|pc|pt|px)?|auto`;
 const WIDTH_TOKEN = new RegExp(`^w(?:idth)?:(${SIZE_VALUE})$`, 'i');
 const HEIGHT_TOKEN = new RegExp(`^h(?:eight)?:(${SIZE_VALUE})$`, 'i');
-
-export function parseFenceMeta(info = '') {
-  const trimmed = String(info || '').trim();
-  if (!trimmed) return { lang: '', meta: {} };
-  const space = trimmed.search(/\s/);
-  const lang = space === -1 ? trimmed : trimmed.slice(0, space);
-  const rest = space === -1 ? '' : trimmed.slice(space + 1).trim();
-  const meta = {};
-  if (rest) {
-    for (const match of rest.matchAll(FENCE_ATTR)) {
-      const { k1, k2, v1, v2 } = match.groups || {};
-      const key = k1 ?? k2;
-      if (!key) continue;
-      let val = v1 ?? v2;
-      if (val === undefined) {
-        meta[key] = 'true';
-        continue;
-      }
-      if (val.length >= 2 && (val[0] === '"' || val[0] === "'" || val[0] === '`') && val[0] === val.at(-1)) {
-        val = val.slice(1, -1);
-      }
-      meta[key] = val;
-    }
-  }
-  return { lang, meta };
-}
 
 export function parseImageSize(alt = '') {
   let width;

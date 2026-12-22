@@ -89,6 +89,68 @@
   font-weight: 650;
   letter-spacing: 0.04em;
 }
+.project-form strong,
+.project-line,
+.live-fence {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.project-form strong {
+  margin-top: 10px;
+}
+.project-form code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--ink);
+  padding: 6px 0;
+}
+.project-form [role='alert'] {
+  color: var(--dropped);
+}
+.live-fence {
+  display: inline-flex;
+  width: 100%;
+  vertical-align: top;
+  color: var(--ed-muted);
+  font: 12px/1.5 var(--ed-mono);
+}
+.live-fence .live-copy {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 2px 5px;
+}
+.fold-editor[data-live] .cm-scroller:has(.live-fence) .md-codeblock-copy-button {
+  display: none;
+}
+.fold-editor button[data-project-file] {
+  min-width: 0;
+  flex: 0 1 auto;
+  padding: 0;
+  color: var(--ed-link);
+  text-align: left;
+  font: 500 12px/1.5 var(--ed-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  cursor: pointer;
+}
+.fold-editor button[data-project-file]:hover {
+  text-decoration: underline;
+}
+.local-commit {
+  flex: none;
+  color: var(--ed-muted);
+  font: 11px var(--ed-mono);
+}
+@media print {
+  .local-commit {
+    display: none;
+  }
+}
+
 .fold-editor[data-live] .cm-gutterElement[class*='live-heading-'] {
   line-height: calc(1em * var(--ed-line-height) * var(--heading-scale, 1));
 }
@@ -97,4 +159,29 @@
   color: var(--tone) !important;
   text-decoration: none !important;
   font-style: normal;
+}
+.local-commit:not(:empty) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.local-commit:not(:empty)::before {
+  content: '';
+  width: 14px;
+  height: 12px;
+  background:
+    radial-gradient(circle, var(--ed-surface) 2px, currentColor 2px 3px, transparent 3px),
+    linear-gradient(currentColor, currentColor) center/100% 1px no-repeat;
+}
+.ed-fence-meta-badge[data-lang] {
+  color: var(--ed-link);
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.ed-fence-meta-badge:is([data-lang='js'], [data-lang='javascript'], [data-lang='jsx']) {
+  color: var(--ed-heading);
+}
+.ed-fence-meta-badge:is([data-lang='py'], [data-lang='python'], [data-lang='vue'], [data-lang='bash']) {
+  color: var(--ed-emphasis);
 }

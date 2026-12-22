@@ -28,6 +28,13 @@ function registerIpcHandlers({
   onChanged,
 }) {
   const search = require('./search.cjs').createSearch(userDir, lib);
+  const projects = require('../services/projects.cjs').createProjects({
+    userDir,
+    library: lib,
+    chooseDirectory: windowManager.chooseDirectory,
+    shell,
+    onChanged,
+  });
   const undoByWindow = new WeakMap();
   function rememberUndo(sender, change) {
     const old = undoByWindow.get(sender);
@@ -282,6 +289,7 @@ function registerIpcHandlers({
   });
 
   handle(CHANNELS.system, (e, name, p = {}) => {
+    if (name.startsWith('project.')) return projects(name, p);
     if (name === 'language') return getLanguage();
     if (name === 'openKeymap') return keymapManager.openFile();
     if (name === 'reloadKeymap') {

@@ -1,5 +1,6 @@
 import { thumbnailUrl, imageAlignment } from './markdown-helpers';
 import { tr } from './locale';
+import { fenceLine } from '../../shared/fence-meta.cjs';
 import { decisionFromFence } from '../../shared/decisions.cjs';
 import { decisionHTML } from './decision-html';
 import { applyPluginMarkdownTransforms } from './plugin-runtime';
@@ -401,7 +402,7 @@ md.renderer.rules.image = (tokens, i, options, env, renderer) => {
 };
 const GITHUB_SVG =
   '<svg class="ed-fence-gh" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0.28a12 12 0 0 0 -3.72 23.41l0.28 0a1 1 0 0 0 0.7 -0.24 1.05 1.05 0 0 0 0.36 -0.82v-0.21l0 -1.09a0.49 0.49 0 0 0 -0.19 -0.33 0.5 0.5 0 0 0 -0.41 -0.1c-2.69 0.58 -3.26 -1.1 -3.29 -1.21A4.64 4.64 0 0 0 4 17.5l-0.15 -0.11a0.73 0.73 0 0 1 0.38 -0.07 1.48 1.48 0 0 1 1.14 0.88 3 3 0 0 0 4 1.16 0.53 0.53 0 0 0 0.3 -0.36 2 2 0 0 1 0.56 -1.22 0.5 0.5 0 0 0 0.15 -0.53 0.49 0.49 0 0 0 -0.42 -0.35c-2.37 -0.27 -4.8 -1.1 -4.8 -5.19a4 4 0 0 1 1.06 -2.78 0.49 0.49 0 0 0 0.09 -0.52A3.56 3.56 0 0 1 6.32 6a5.57 5.57 0 0 1 2.52 1.15 0.48 0.48 0 0 0 0.42 0.06A10.66 10.66 0 0 1 12 6.85a10.31 10.31 0 0 1 2.75 0.36 0.46 0.46 0 0 0 0.41 -0.06A5.53 5.53 0 0 1 17.68 6a3.54 3.54 0 0 1 0 2.38 0.48 0.48 0 0 0 0.1 0.52 4 4 0 0 1 1.05 2.75c0 4.1 -2.43 4.92 -4.81 5.18a0.49 0.49 0 0 0 -0.42 0.35 0.49 0.49 0 0 0 0.15 0.52 2.23 2.23 0 0 1 0.61 1.75v3.18a1.06 1.06 0 0 0 0.37 0.82 1.18 1.18 0 0 0 1.06 0.19A12 12 0 0 0 12 0.28Z"/></svg>';
-md.renderer.rules.fence = (tokens, i) => {
+md.renderer.rules.fence = (tokens, i, options, env) => {
   const t = tokens[i];
   if (t.meta?.decision) return decisionHTML(t.meta.decision, escapeHTML);
   const { lang, meta } = parseFenceMeta(t.info);
@@ -455,17 +456,39 @@ md.renderer.rules.fence = (tokens, i) => {
     '">' +
     escapeHTML(tr('Copy')) +
     '</button>';
+  const badge = lang
+    ? '<span class="ed-fence-meta-badge" data-lang="' +
+      escapeHTML(lang.toLowerCase()) +
+      '">' +
+      escapeHTML(lang) +
+      '</span>'
+    : '';
   const hasRichMeta = Boolean(title || filename || safeUrl || lineRange || ref);
   let header;
   if (hasRichMeta) {
-    const icon = isGithub
-      ? '<div class="ed-fence-meta-icon">' + GITHUB_SVG + '</div>'
-      : lang
-        ? '<div class="ed-fence-meta-badge">' + escapeHTML(lang) + '</div>'
-        : '';
+    const icon = isGithub ? '<div class="ed-fence-meta-icon">' + GITHUB_SVG + '</div>' : badge;
     const details = [];
     if (title) details.push('<div class="ed-fence-title">' + escapeHTML(title) + '</div>');
-    if (safeUrl) {
+    if (filename && !env.printMode) {
+      details.push(
+        '<div class="project-line"><button type="button" data-project-file="' +
+          escapeHTML(filename) +
+          '" data-project-line="' +
+          fenceLine(meta) +
+          '">' +
+          escapeHTML(filename) +
+          '</button>' +
+          '<span class="local-commit"></span>' +
+          (safeUrl
+            ? '<a target="_blank" rel="noopener noreferrer" href="' +
+              escapeHTML(safeUrl) +
+              '" title="' +
+              escapeHTML(safeUrl) +
+              '">↗</a>'
+            : '') +
+          '</div>',
+      );
+    } else if (safeUrl) {
       details.push(
         '<a class="ed-fence-filename" href="' +
           escapeHTML(safeUrl) +
@@ -514,7 +537,7 @@ md.renderer.rules.fence = (tokens, i) => {
   } else {
     header =
       '<div class="ed-fence-label"><span>' +
-      escapeHTML(lang || tr('Plain text')) +
+      (badge || escapeHTML(tr('Plain text'))) +
       '</span>' +
       copyBtn +
       '</div>';

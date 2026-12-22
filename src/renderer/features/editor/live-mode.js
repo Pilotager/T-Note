@@ -1,6 +1,7 @@
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { hostFacet } from './cm-extensions';
+import { LiveFence } from './live-fence';
 import { alignTable } from './live-table';
 import { isInsideCode } from './cm-markdown-ui';
 
@@ -34,6 +35,7 @@ function compute(view) {
   const selected = (from, to) => state.selection.ranges.some((r) => r.to >= from && r.from <= to);
   const tree = syntaxTree(state);
   const hide = Decoration.replace({});
+  const seen = new Set();
   const lineStyle = (at, name) => marks.push(Decoration.line({ class: name }).range(at));
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
@@ -42,7 +44,28 @@ function compute(view) {
       enter(n) {
         const start = state.doc.lineAt(n.from),
           end = state.doc.lineAt(n.to);
-        if (n.name === 'FencedCode' || n.name === 'CodeBlock') return false;
+        if (n.name === 'FencedCode') {
+          const info = start.text.match(/^ {0,3}(?:`{3,}|~{3,})(.*)$/);
+          if (info && !selected(start.from, start.to) && !seen.has(n.from)) {
+            seen.add(n.from);
+            marks.push(
+              Decoration.replace({ widget: new LiveFence(info[1], n.to - start.from) }).range(
+                start.from,
+                start.to,
+              ),
+            );
+          }
+          if (
+            info &&
+            end.number > start.number &&
+            /^\s*(`{3,}|~{3,})\s*$/.test(end.text) &&
+            !selected(end.from, end.to)
+          ) {
+            marks.push(hide.range(end.from, end.to));
+          }
+          return false;
+        }
+        if (n.name === 'CodeBlock') return false;
         if (n.name === 'Table') {
           alignTable(
             state.doc,

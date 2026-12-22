@@ -2,12 +2,31 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { launchTNote } = require('../helpers/electron.cjs');
 const { openLibrary } = require('../../src/main/storage/library.cjs');
 
 async function run() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tnote-writing-'));
+  const repo = path.join(dir, 'Example project');
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'src/cache.ts'), 'export const ttl = 12;\n');
+  const git = (...args) => execFileSync('/usr/bin/git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('add', 'src/cache.ts');
+  git(
+    '-c',
+    'user.name=Tester',
+    '-c',
+    'user.email=test@example.org',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    'Initial cache',
+  );
+  const hash = git('rev-parse', '--short', 'HEAD');
   const lib = openLibrary(dir);
   const book = lib.command('book.create', { name: 'Travel planner' });
   lib.command('prefs.set', { key: 'language', value: 'en' });
@@ -51,6 +70,15 @@ async function run() {
   lib.close();
   const app = await launchTNote(dir);
   try {
+    await app.evaluate(({ dialog, shell, clipboard }, repo) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [repo] });
+      shell.openExternal = async (url) => {
+        globalThis.lastOpened = url;
+      };
+      clipboard.writeText = async (text) => {
+        globalThis.lastCopied = text;
+      };
+    }, repo);
     const page = await app.firstWindow();
     page.setDefaultTimeout(5000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -67,6 +95,8 @@ async function run() {
     });
     const cm = page.locator('.cm-content');
     const read = () => cm.evaluate((el) => el.cmTile.view.state.doc.toString());
+    const view = (id) => page.locator('.ed-modes [data-view=' + id + ']').click();
+    const btn = (name) => page.getByRole('button', { name, exact: true });
     async function shot(name) {
       if (process.env.T_NOTE_SCREENSHOTS)
         await page.screenshot({
@@ -103,6 +133,17 @@ async function run() {
     assert.equal(await page.locator('.cm-lineNumbers .live-heading-1').count(), 1);
     await cm.locator('.live-heading-1').click();
     assert.equal(await cm.locator('.cm-activeLine').innerText(), '# Release plan');
+    await cm.locator('.live-copy').click();
+    assert.equal(await app.evaluate(() => globalThis.lastCopied), 'export const ttl = 12;');
+    await cm.locator('[data-project-file]').click();
+    await page.getByRole('dialog', { name: 'Git project…' }).waitFor();
+    await page.getByLabel('Code editor').selectOption('cursor');
+    await btn('Choose repository…').click();
+    await cm.locator('.local-commit').filter({ hasText: hash }).waitFor();
+    await cm.locator('[data-project-file]').click();
+    await app
+      .evaluate(() => globalThis.lastOpened)
+      .then((url) => assert.match(url, /^cursor:\/\/file\/.*Example%20project\/src\/cache.ts:12:1$/));
     const img = page.locator('.ed-inline-img');
     await img.hover();
     const handle = await page.locator('.live-resize').boundingBox();
@@ -114,11 +155,14 @@ async function run() {
     await cm.focus();
     await page.keyboard.press('Meta+z');
     assert.equal(await read(), body);
+    await view('split');
+    await page.locator('.ed-preview .local-commit').filter({ hasText: hash }).waitFor();
+    await view('edit');
     await cm.locator('.live-link').click();
     await page.waitForFunction(() => document.querySelector('.ed-title')?.value === 'Cache policy');
     assert.deepEqual(errors, []);
     console.log(
-      'PASS live Markdown, image resizing, links and undo',
+      'PASS live Markdown, image resizing, linked repository',
     );
   } finally {
     await app.close();
