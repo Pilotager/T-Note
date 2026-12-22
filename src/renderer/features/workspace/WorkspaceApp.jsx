@@ -1476,8 +1476,15 @@ export default function WorkspaceApp() {
     if (root) return [...bindings].filter(([, link]) => link?.root === root.root).map(([bookId]) => bookId);
     return [...bookBranch(db.books, workspace || note?.bookId || where())];
   }, [bindings, db.books, workspace, note?.bookId, scope]);
+  const agentEdit =
+    note && !pending.current.has(note.id) && typeof note.body === 'string'
+      ? activity.find(
+          (entry) => entry.id === note.id && entry.version === note.version && entry.lines?.length,
+        )
+      : null;
   const editorProps = {
     note,
+    agentEdit,
     project: bindings.get(note?.bookId),
     projectBooks,
     notes: db.notes,

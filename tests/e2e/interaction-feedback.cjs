@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { launchTNote } = require('../helpers/electron.cjs');
@@ -34,6 +35,7 @@ async function run() {
     const wait = (ms) => page.waitForTimeout(ms);
     await row('one').waitFor();
     await wait(250);
+    const cm = page.locator('.cm-content');
     const saving = page.locator('.save-indicator[role=status]');
     const animating = (selector) =>
       page.waitForFunction(
@@ -141,7 +143,58 @@ async function run() {
       next.id,
     );
     await page.locator('.drop-description').waitFor({ state: 'detached' });
+    await cm.evaluate((el) => {
+      const view = el.cmTile.view;
+      view.dispatch({ selection: { anchor: view.state.doc.line(3).from + 4 } });
+    });
+
+    const server = net.createServer();
+    const port = await new Promise((resolve, reject) =>
+      server.on('error', reject).listen(0, '127.0.0.1', () => {
+        const p = server.address().port;
+        server.close(() => resolve(p));
+      }),
+    );
+    const { url, token } = await page.evaluate(async (port) => {
+      await window.fold.service('settings:set', { mcpPort: port, mcpEnabled: true, mcpWritable: true });
+      return window.fold.service('mcp:credentials');
+    }, port);
+    async function call(name, args) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: '2.0',
+          method: 'tools/call',
+          params: { name, arguments: args },
+        }),
+      });
+      const result = (await response.json()).result;
+      assert.ok(!result.isError, result.content[0].text);
+    }
+    await call('read_note', { id: 'one' });
+    await page.locator('.agent-flash.read').waitFor();
+    assert.equal(await page.locator('.agent-edited').count(), 0);
+    await call('patch_note', { id: 'one', find: 'item', replace: 'change', replaceAll: true });
+    await page.locator('.cm-line.agent-edited').first().waitFor();
+    await page.locator('.ed-preview-body .agent-edited').first().waitFor();
+    for (const selector of ['.cm-line.agent-edited', '.ed-preview-body .agent-edited'])
+      assert.deepEqual(await page.locator(selector).allTextContents(), ['First change', 'Last change']);
+    const cursor = () =>
+      cm.evaluate((el) => {
+        const s = el.cmTile.view.state;
+        return s.doc.lineAt(s.selection.main.head).number;
+      });
+    assert.equal(await cursor(), 3);
+    await page.waitForFunction(() => !document.querySelector('.agent-edited'));
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await call('patch_note', { id: 'one', find: 'First change', replace: 'Updated' });
+    await page.locator('.cm-line.agent-edited').waitFor();
+    assert.equal(
+      await page.locator('.cm-line.agent-edited').evaluate((el) => getComputedStyle(el).animationName),
+      'none',
+    );
     await mode('preview').click();
     assert.equal(await page.locator('.ed-source-pane').evaluate((el) => el.offsetWidth), 0);
     await mode('edit').click();
@@ -164,7 +217,7 @@ async function run() {
     );
     assert.deepEqual(errors, []);
     console.log(
-      'PASS note and scope reveals, divider, progress, saves, theme, drag targets, and reduced motion',
+      'PASS note and scope reveals, divider, progress, saves, theme, drag targets, agent highlights and reduced motion',
     );
   } finally {
     await app.close();

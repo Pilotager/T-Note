@@ -1,3 +1,5 @@
+import { applyExternalBody } from './external-update';
+import { agentHighlights } from './agent-highlight';
 import { editorNumbers } from './line-numbers';
 import { liveMode } from './live-mode';
 import { fold } from '../../lib/bridge';
@@ -494,6 +496,7 @@ export function createExtensions(api) {
     hostCompartment.of(hostFacet.of(api)),
     languageSettings.of(languageExtensions(api.current.readonly)),
     suggestionField,
+    agentHighlights,
     ...editingKeyExtensions,
     EditorView.editorAttributes.of((view) => ({
       class: [
@@ -579,14 +582,7 @@ export function createExtensions(api) {
           } else if (typeof live.pendingExternalBody === 'string') {
             const nextBody = live.pendingExternalBody;
             live.pendingExternalBody = null;
-            if (v.state.doc.toString() !== nextBody) {
-              live.applyingExternal = true;
-              try {
-                v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: nextBody } });
-              } finally {
-                live.applyingExternal = false;
-              }
-            }
+            applyExternalBody(v, live, nextBody);
           }
         });
         return false;

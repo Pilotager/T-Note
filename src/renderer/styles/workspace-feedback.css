@@ -64,6 +64,34 @@
   }
 }
 
+/* The indicator remains visible without motion and never moves the caret. */
+.fold-editor .agent-edited {
+  --change-edge: inset 2px 0;
+  --change-tint: color-mix(in srgb, var(--ed-heading) 17%, transparent);
+  background-color: var(--change-tint);
+  box-shadow: var(--change-edge) var(--ed-heading);
+}
+.ed-preview-body .agent-edited {
+  --change-edge: -3px 0;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .fold-editor .agent-edited {
+    animation: agent-edited 1800ms ease-out both;
+  }
+  @keyframes agent-edited {
+    0%,
+    100% {
+      background-color: transparent;
+      box-shadow: var(--change-edge) transparent;
+    }
+    9%,
+    88% {
+      background-color: var(--change-tint);
+      box-shadow: var(--change-edge) var(--ed-heading);
+    }
+  }
+}
+
 .editor-tab[data-drop='before'] {
   box-shadow: inset 2px 0 var(--accent);
 }

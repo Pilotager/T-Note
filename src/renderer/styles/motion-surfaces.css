@@ -299,6 +299,7 @@
   }
   .note-row .agent-flash {
     animation-name: fold-agent-flash-still;
+    animation-timing-function: step-end;
   }
 }
 .guide {

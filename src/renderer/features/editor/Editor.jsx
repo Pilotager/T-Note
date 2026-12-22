@@ -11,6 +11,8 @@ import { headingSlug, onMarkdownEnhance, parseNote, parseNoteLink } from '../../
 import { updateImageSizeInAlt } from '../../lib/markdown-helpers';
 import { lineAnchor, noteMarkdownLink } from '../../lib/note-links';
 import { useControlKeys } from '../../components/ControlKeys';
+import { applyExternalBody } from './external-update';
+import { useAgentHighlight } from './agent-highlight';
 import { useContentReveal } from '../../components/ContentMotion';
 import { FloatingViewActions } from '../../components/MotionSurfaces';
 import { hostCompartment, hostFacet, imageAtCursor, linkAtCursor } from './cm-extensions';
@@ -112,6 +114,7 @@ function sameTool(a, b) {
 
 const Editor = React.memo(function Editor({
   note,
+  agentEdit,
   project,
   projectBooks,
   books = [],
@@ -1603,13 +1606,7 @@ const Editor = React.memo(function Editor({
       return;
     }
     api.current.pendingExternalBody = null;
-    if (v.state.doc.toString() === note.body) return;
-    api.current.applyingExternal = true;
-    try {
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: note.body } });
-    } finally {
-      api.current.applyingExternal = false;
-    }
+    applyExternalBody(v, api.current, note.body);
   }, [sessionKey, note?.body]);
 
   useLayoutEffect(() => {
@@ -1718,6 +1715,15 @@ const Editor = React.memo(function Editor({
       goTo(anchor);
     }
   }, [sessionKey, parsed.html, mode, dark, parsed.pending]);
+
+  useAgentHighlight(
+    agentEdit,
+    viewRef,
+    previewBodyRef,
+    parsed.html,
+    mode !== 'edit' && !parsed.pending && previewBody === note?.body,
+    sessionKey,
+  );
 
   useLayoutEffect(() => {
     if (!parsed.decisions.length || !previewBodyRef.current) return;

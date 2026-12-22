@@ -250,7 +250,15 @@ export const NoteList = React.memo(function NoteList({
       if (
         event.id &&
         !map.has(event.id) &&
-        ['read_note', 'create_note', 'update_note', 'patch_note'].includes(event.action)
+        [
+          'read_note',
+          'create_note',
+          'update_note',
+          'patch_note',
+          'update_section',
+          'toggle_task',
+          'batch_update_notes',
+        ].includes(event.action)
       ) {
         map.set(event.id, event);
       }

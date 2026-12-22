@@ -201,3 +201,27 @@ test('decision blocks require complete unambiguous choices outside examples', ()
   assert.deepEqual(listDecisions(block.replace('本地','共享')), []);
   assert.deepEqual(listDecisions(block.replace('共享','共享\nother content')), []);
 });
+
+test('external edits preserve selections between changes and keep remote changes out of local undo', async () => {
+  const { EditorState, Transaction } = await import('@codemirror/state');
+  const { applyExternalBody } = await loadEsm('../../src/renderer/features/editor/external-update.js');
+  const host = {};
+  const view = {
+    state: EditorState.create({
+      doc: 'first\nuntouched\nlast',
+      selection: { anchor: 6, head: 15 },
+    }),
+    scrollSnapshot: () => ({ map: () => undefined }),
+    dispatch(spec) {
+      assert.equal(host.applyingExternal, true);
+      const tr = this.state.update(spec);
+      assert.equal(tr.annotation(Transaction.addToHistory), false);
+      this.state = tr.state;
+    },
+  };
+  applyExternalBody(view, host, '第一段 📝\r\nuntouched\r\n末尾');
+  assert.equal(view.state.doc.toString(), '第一段 📝\nuntouched\n末尾');
+  const { from, to } = view.state.selection.main;
+  assert.equal(view.state.sliceDoc(from, to), 'untouched');
+  assert.equal(host.applyingExternal, false);
+});

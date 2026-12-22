@@ -198,6 +198,29 @@ function firstChange(previous, next) {
   return line;
 }
 
+// Only send locations to the UI. Keep large replacements and diff time bounded.
+function changedLines(previous, next) {
+  const parts =
+    previous.length + next.length < 300000
+      ? require('diff').diffLines(previous, next, { timeout: 12 })
+      : null;
+  if (!parts) return [firstChange(previous, next)];
+  const lines = new Set();
+  let line = 1;
+  for (const part of parts) {
+    if (part.removed) {
+      lines.add(line);
+      continue;
+    }
+    if (part.added) {
+      for (let i = 0; i < part.count && lines.size < 120; i++) lines.add(line + i);
+    }
+    line += part.count;
+    if (lines.size >= 120) break;
+  }
+  return [...lines];
+}
+
 function noteLocation(note, line) {
   if (!line) return {};
   return { line, anchor: require('../../shared/markdown-tools.cjs').makeReference(note, 'L' + line) };
@@ -248,8 +271,11 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         if (['patch_note', 'update_note'].includes(name)) {
           const old = before.get(id).body;
           if (value.body !== old) {
-            const start = firstChange(old, value.body);
-            Object.assign(event, noteLocation(value, start));
+            const lines = changedLines(old, value.body);
+            Object.assign(event, noteLocation(value, firstChange(old, value.body)), {
+              version: value.version,
+              lines,
+            });
           }
         }
       }
@@ -317,7 +343,7 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     if (name === 'list_tasks') return library.command('task.list', { limit: 100, ...params });
     if (name === 'toggle_task') {
       const n = library.command('task.toggle', params);
-      mark(name, n.id, noteLocation(n, params.line));
+      mark(name, n.id, { ...noteLocation(n, params.line), version: n.version, lines: [params.line] });
       return summarizeNote(n);
     }
     if (name === 'get_daily_note') return library.command('daily.get', params) || { found: false };
@@ -339,7 +365,11 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
           body,
           expectedVersion: params.expectedVersion,
         });
-        mark(name, n.id, noteLocation(saved, section.line));
+        mark(name, n.id, {
+          ...noteLocation(saved, section.line),
+          version: saved.version,
+          lines: changedLines(n.body, saved.body),
+        });
         return { id: saved.id, version: saved.version };
       }
       const data =
