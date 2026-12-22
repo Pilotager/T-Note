@@ -11,6 +11,8 @@ async function run() {
   const lib = openLibrary(dir);
   lib.command('prefs.set', { key: 'language', value: 'en' });
   const book = lib.command('book.create', { name: 'Build' });
+  const next = lib.command('book.create', { name: 'Archive' });
+  const child = lib.command('book.create', { parentId: book.id, name: 'Docs' });
   const body =
     '# Notes\n\nKeep the cursor here.\n\nFirst item\n\nMiddle\n\nLast item\n\n- [ ] Ship\n- [ ] Test';
   lib.command('note.create', { id: 'two', title: 'Second note', bookId: book.id, body, updatedAt: 2 });
@@ -97,12 +99,63 @@ async function run() {
       ),
     );
     await wait(220);
+    const drag = async (from, to, position = 0.5, drop = false) => {
+      const target = await to.elementHandle();
+      await from.evaluate(
+        (el, { target, position, drop }) => {
+          const rect = target.getBoundingClientRect();
+          const dataTransfer = new DataTransfer();
+          const send = (node, type) =>
+            node.dispatchEvent(
+              new DragEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer,
+                clientY: rect.top + position * rect.height,
+              }),
+            );
+          send(el, 'dragstart');
+          send(target, 'dragover');
+          if (drop) {
+            send(target, 'drop');
+            send(el, 'dragend');
+          }
+        },
+        { target, position, drop },
+      );
+    };
+    await drag(row('two'), group(next.id));
+    await page.locator('.navline.drop-inside').waitFor();
+    await page.locator('.drop-description', { hasText: 'Archive' }).waitFor();
+    await row('two').dispatchEvent('dragend');
+    await page.locator('.drop-description').waitFor({ state: 'detached' });
+    await drag(group(book.id), group(child.id));
+    assert.equal(await page.locator('.drop-description').count(), 0);
+    await group(book.id).dispatchEvent('dragend');
+    await drag(group(next.id), group(book.id), 0.04);
+    await page.locator('.navline.drop-before').waitFor();
+    await group(next.id).dispatchEvent('dragend');
+    await drag(row('two'), group(next.id), 0.5, true);
+    await page.waitForFunction(
+      async (id) => (await window.fold.command('note.get', { id: 'two' })).bookId === id,
+      next.id,
+    );
+    await page.locator('.drop-description').waitFor({ state: 'detached' });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mode('preview').click();
     assert.equal(await page.locator('.ed-source-pane').evaluate((el) => el.offsetWidth), 0);
     await mode('edit').click();
     await page.locator('[data-scope="all"]').click();
     await row('one').click();
+    await row('two').click({ button: 'middle' });
+    const tabs = page.locator('.editor-tab');
+    await tabs.nth(1).waitFor();
+    await drag(tabs.first(), tabs.nth(1));
+    assert.equal(await tabs.nth(1).getAttribute('data-drop'), 'after');
+    await tabs.first().dispatchEvent('dragend');
+    assert.equal(await page.locator('.editor-tab[data-drop]').count(), 0);
+    await drag(tabs.first(), tabs.nth(1), 0.5, true);
+    await tabs.first().filter({ hasText: 'Second note' }).waitFor();
     assert.equal(
       await page
         .locator('.ed-panes,.note-scroll')
@@ -111,7 +164,7 @@ async function run() {
     );
     assert.deepEqual(errors, []);
     console.log(
-      'PASS note and scope reveals, divider, progress, saves, theme, and reduced motion',
+      'PASS note and scope reveals, divider, progress, saves, theme, drag targets, and reduced motion',
     );
   } finally {
     await app.close();

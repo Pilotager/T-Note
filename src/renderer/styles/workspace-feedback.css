@@ -63,3 +63,10 @@
       border-color 180ms ease-out;
   }
 }
+
+.editor-tab[data-drop='before'] {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.editor-tab[data-drop='after'] {
+  box-shadow: inset -2px 0 var(--accent);
+}

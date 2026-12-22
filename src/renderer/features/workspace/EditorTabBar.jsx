@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pin, Plus, X } from 'lucide-react';
 import { tr } from '../../lib/locale';
 
@@ -14,6 +14,8 @@ export const EditorTabBar = React.memo(function EditorTabBar({
   onMove,
   onRename,
 }) {
+  const dragging = useRef(null);
+  const [dropId, setDropId] = useState(null);
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
 
   React.useLayoutEffect(() => {
@@ -40,7 +42,7 @@ export const EditorTabBar = React.memo(function EditorTabBar({
   return (
     <div className="editor-tabs" role="tablist" aria-label={tr('Open tabs')}>
       <div className="editor-tabs-strip">
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const n = notesById.get(tab.id);
           if (!n || n.trashed) return null;
           const active = tab.id === activeId;
@@ -50,6 +52,9 @@ export const EditorTabBar = React.memo(function EditorTabBar({
               key={tab.id}
               role="tab"
               aria-selected={active}
+              data-drop={
+                dropId === tab.id ? (dragging.current?.index < index ? 'after' : 'before') : undefined
+              }
               className={'editor-tab' + (active ? ' active' : '') + (tab.pinned ? ' pinned' : '')}
               title={[label, n.excerpt || n.body?.slice(0, 180)].filter(Boolean).join('\n')}
               draggable
@@ -58,10 +63,29 @@ export const EditorTabBar = React.memo(function EditorTabBar({
                 if (e.target === e.currentTarget && e.key === 'Enter') onSelect(tab.id);
               }}
               onDoubleClick={() => onRename(tab.id)}
-              onDragStart={(e) => e.dataTransfer.setData('application/x-tnote-tab', tab.id)}
-              onDragOver={(e) => e.preventDefault()}
+              onDragStart={(e) => {
+                dragging.current = { ...tab, index };
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('application/x-tnote-tab', tab.id);
+              }}
+              onDragOver={(e) => {
+                const from = dragging.current;
+                if (!from || from.id === tab.id || from.pinned !== tab.pinned) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                setDropId(tab.id);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget))
+                  setDropId((prev) => (prev === tab.id ? null : prev));
+              }}
+              onDragEnd={() => {
+                dragging.current = null;
+                setDropId(null);
+              }}
               onDrop={(e) => {
                 e.preventDefault();
+                setDropId(null);
                 onMove(e.dataTransfer.getData('application/x-tnote-tab'), tab.id);
               }}
               onClick={() => onSelect(tab.id)}

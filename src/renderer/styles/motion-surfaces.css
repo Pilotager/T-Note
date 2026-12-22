@@ -24,6 +24,7 @@
 .fold-editor .ed-inspector,
 .fold-editor .ed-preview-metadata,
 .fold-editor .ed-fence,
+.rail-selection,
 .editor-tabs {
   transition:
     background-color var(--motion-base) ease-out,
@@ -272,6 +273,7 @@
   .fold-editor .ed-inspector,
   .fold-editor .ed-preview-metadata,
   .fold-editor .ed-fence,
+  .rail-selection,
   .editor-tabs,
   .disclose svg,
   .section-toggle svg,

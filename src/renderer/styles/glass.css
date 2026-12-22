@@ -250,7 +250,7 @@
     background: var(--glass-hover);
   }
 
-  .rail .navline.picked {
+  .rail .rail-selection {
     background-color: var(--glass-nav-active);
     box-shadow: var(--glass-nav-active-shadow);
     border-radius: 7px;

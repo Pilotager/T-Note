@@ -310,6 +310,7 @@ export const NoteList = React.memo(function NoteList({
         draggable={!n.isDraft}
         onDragStart={(e) => {
           if (n.isDraft) return;
+          e.dataTransfer.effectAllowed = 'copyMove';
           e.dataTransfer.setData(
             'application/x-t-note-notes',
             JSON.stringify(selectedSet.has(n.id) ? selected : [n.id]),

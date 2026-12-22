@@ -1,11 +1,12 @@
 import { CalendarDays, ListChecks, FolderSearch, Bookmark } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
-import { AnimatePresence } from 'motion/react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
   ChevronRight,
   CirclePlus,
   Cloud,
+  FolderInput,
   Search,
   Settings,
   SquareMenu,
@@ -13,10 +14,17 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { bookName, tr } from '../../lib/locale';
-import { MotionSurface, workspaceSpring } from '../../components/MotionSurfaces';
+import { MotionSurface, useReducedWorkspaceMotion } from '../../components/MotionSurfaces';
 import { AgentPanel } from './AgentPanel';
 import { NotebookIcon } from '../../components/NotebookIcon';
 import { bookBranch, StateIcon, statuses } from './helpers';
+
+function dropPosition(event, book) {
+  if (!book) return 'inside';
+  const rect = event.currentTarget.getBoundingClientRect();
+  const fraction = (event.clientY - rect.top) / rect.height;
+  return fraction < 0.25 ? 'before' : fraction > 0.75 ? 'after' : 'inside';
+}
 
 function RailShortcut({ icon: Icon, children, onClick, title }) {
   return (
@@ -86,12 +94,28 @@ export const Rail = React.memo(function Rail({
     [db.books],
   );
   const [dropTarget, setDropTarget] = useState(null);
+  const reduced = useReducedWorkspaceMotion();
+  const draggedBranch = useRef(null);
+  useEffect(() => {
+    const reset = () => {
+      setDropTarget(null);
+      draggedBranch.current = null;
+    };
+    window.addEventListener('dragend', reset);
+    window.addEventListener('drop', reset);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('dragend', reset);
+      window.removeEventListener('drop', reset);
+      window.removeEventListener('blur', reset);
+    };
+  }, []);
   const enteredWorkspace = Boolean(workspace);
   const navigationTransition = {
-    initial: { opacity: 0, x: enteredWorkspace ? 80 : -80 },
+    initial: { opacity: 0, x: enteredWorkspace ? 18 : -18 },
     animate: { opacity: 1, x: 0 },
-    exit: { opacity: 0, x: enteredWorkspace ? 0 : -80 },
-    transition: workspaceSpring,
+    exit: { opacity: 0, x: enteredWorkspace ? 0 : -18 },
+    transition: { duration: 0.18, ease: [0.22, 0.75, 0.25, 1] },
   };
 
   const row = (key, name, icon, count, ctx, indent = 0, extra = null) => {
@@ -108,7 +132,16 @@ export const Rail = React.memo(function Rail({
         onDragOver={
           isBook
             ? (e) => {
+                const types = Array.from(e.dataTransfer.types);
+                const book = types.includes('application/x-t-note-book');
+                if (!book && !types.includes('application/x-t-note-notes')) return;
+                if (book && draggedBranch.current?.has(key.slice(5))) {
+                  e.dataTransfer.dropEffect = 'none';
+                  setDropTarget(null);
+                  return;
+                }
                 e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
                 const scroller = e.currentTarget.closest('.rail-scroll');
                 if (scroller) {
                   const edge = scroller.getBoundingClientRect();
@@ -116,16 +149,10 @@ export const Rail = React.memo(function Rail({
                     Math.max(0, 40 - (edge.bottom - e.clientY)) - Math.max(0, 40 - (e.clientY - edge.top));
                   if (dy) scroller.scrollBy(0, dy);
                 }
-                const isBookDrag = Array.from(e.dataTransfer?.types || []).includes(
-                  'application/x-t-note-book',
+                const zone = dropPosition(e, book);
+                setDropTarget((prev) =>
+                  prev?.key === key && prev.zone === zone ? prev : { key, zone, name },
                 );
-                let zone = 'inside';
-                if (isBookDrag) {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const frac = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
-                  zone = frac < 0.25 ? 'before' : frac > 0.75 ? 'after' : 'inside';
-                }
-                setDropTarget((prev) => (prev?.key === key && prev?.zone === zone ? prev : { key, zone }));
               }
             : undefined
         }
@@ -153,20 +180,27 @@ export const Rail = React.memo(function Rail({
                     }
                   } catch {}
                 }
-                if (book && book !== key.slice(5)) {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const frac = (e.clientY - rect.top) / rect.height;
+                if (book && !bookBranch(db.books, book).has(key.slice(5))) {
+                  const zone = dropPosition(e, true);
                   action('dropBook', {
                     id: book,
                     parentId: key.slice(5),
-                    sibling: frac < 0.25 || frac > 0.75 ? key.slice(5) : null,
-                    after: frac > 0.75,
+                    sibling: zone === 'inside' ? null : key.slice(5),
+                    after: zone === 'after',
                   });
                 }
               }
             : undefined
         }
       >
+        {scope === key && (
+          <motion.span
+            className="rail-selection"
+            aria-hidden="true"
+            layoutId={reduced ? undefined : 'rail-selection-' + (workspace || 'root')}
+            transition={{ duration: reduced ? 0 : 0.17, ease: [0.22, 0.75, 0.25, 1] }}
+          />
+        )}
         {extra}
         <button
           className="railitem"
@@ -177,6 +211,7 @@ export const Rail = React.memo(function Rail({
           onDragStart={
             key.startsWith('book:')
               ? (e) => {
+                  draggedBranch.current = bookBranch(db.books, key.slice(5));
                   e.dataTransfer.setData('application/x-t-note-book', key.slice(5));
                   e.dataTransfer.setData('text/plain', name);
                 }
@@ -291,7 +326,12 @@ export const Rail = React.memo(function Rail({
                 {tr('Smart Notebooks')}
               </RailShortcut>
               {db.prefs.savedSearches?.map((v) => (
-                <RailShortcut key={v.name} icon={Bookmark} title={v.query} onClick={() => action('runView', v)}>
+                <RailShortcut
+                  key={v.name}
+                  icon={Bookmark}
+                  title={v.query}
+                  onClick={() => action('runView', v)}
+                >
                   {v.name}
                 </RailShortcut>
               ))}
@@ -369,8 +409,17 @@ export const Rail = React.memo(function Rail({
         onClick={() => action('preferences', { tab: 'sync' })}
         title={tr('Synchronization settings')}
       >
-        {syncLabel ? <Cloud /> : <WifiOff />}
-        {syncLabel === 'Syncing' ? (
+        {dropTarget ? <FolderInput /> : syncLabel ? <Cloud /> : <WifiOff />}
+        {dropTarget ? (
+          <span className="drop-description" role="status">
+            {tr(
+              { inside: 'Move to {name}', before: 'Place above {name}', after: 'Place below {name}' }[
+                dropTarget.zone
+              ],
+              { name: dropTarget.name },
+            )}
+          </span>
+        ) : syncLabel === 'Syncing' ? (
           <span className="sync-in-progress">{tr('Syncing')}</span>
         ) : (
           tr(syncLabel || 'Local only')
