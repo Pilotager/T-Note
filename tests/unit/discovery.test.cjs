@@ -125,6 +125,34 @@ test('structural search uses the right lines, handles quoted filenames and ignor
   assert.equal(search('s').length, 0);
 });
 
+test('related notes use links, shared files, tags and Chinese text, invalidating on edits', (t) => {
+  const { lib } = fixture(t);
+  const tag = lib.command('tag.create', { name: 'travel' });
+  const create = (id, body, tagIds = []) => lib.command('note.create', { id, body, tagIds });
+  create('a', '离线缓存管理\n\n```ts file=lib/refresh.ts\nabc\n```', [tag.id]);
+  create('b', '比价记录', [tag.id]);
+  create('c', '[参考](t-note://note/a)');
+  create('d', 'Reference `lib/refresh.ts`');
+  create('e', '离线缓存优化');
+  create('x', '烹饪技巧');
+  const suggestions = () => lib.command('note.suggest', { id: 'a', projectBooks: ['inbox'] });
+  const results = suggestions();
+  for (const [id, why] of [
+    ['b', 'tag'],
+    ['c', 'incoming'],
+    ['d', 'file'],
+    ['e', 'topic'],
+  ])
+    assert.ok(
+      results.find((r) => r.id === id)?.reasons.some(([key]) => key === why),
+      id + ' missing ' + why,
+    );
+  assert.ok(!results.some((r) => ['a', 'x'].includes(r.id)));
+  lib.command('note.update', { id: 'd', body: 'other' });
+  lib.command('note.trash', { id: 'b' });
+  assert.ok(!suggestions().some((r) => ['d', 'b'].includes(r.id)));
+});
+
 test('search worker keeps project-first results separate from preview requests', async (t) => {
   const { dir, lib } = fixture(t);
   const book = lib.command('book.create', { name: 'Team' });

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowUpRight, CornerDownLeft, Hash, Link2, X } from 'lucide-react';
+import { ArrowUpRight, CornerDownLeft, Hash, Link2, Network, X } from 'lucide-react';
 import { tr } from '../../lib/locale';
 import { createPortal } from 'react-dom';
 import { fold } from '../../lib/bridge';
@@ -7,6 +7,7 @@ import { activeHeadingLine, inspectMarkdown, extractBacklinkContext } from './in
 
 export const EditorInspector = React.memo(function EditorInspector({
   note,
+  projectBooks,
   body,
   notes,
   backlinks,
@@ -49,6 +50,35 @@ export const EditorInspector = React.memo(function EditorInspector({
       })),
     [backlinks, note?.id],
   );
+
+  const [suggestions, setSuggestions] = React.useState(null);
+  React.useEffect(() => {
+    if (!note?.id || note.isDraft || note.trashed) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fold
+        .command('note.suggest', { id: note.id, projectBooks })
+        .then((items) => {
+          if (!cancelled) setSuggestions({ id: note.id, items });
+        })
+        .catch(() => {
+          if (!cancelled) setSuggestions(null);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [note?.id, note?.isDraft, note?.trashed, notes, projectBooks]);
+  const suggested = suggestions?.id === note?.id ? suggestions.items : [];
+  const labels = {
+    file: 'Same file',
+    tag: 'Shared tag',
+    incoming: 'Backlinks',
+    outgoing: 'Outgoing Links',
+    topic: 'Similar text',
+    project: 'Same project',
+  };
 
   const [hover, show] = React.useState(null);
   const [snippet, setSnippet] = React.useState('');
@@ -122,6 +152,34 @@ export const EditorInspector = React.memo(function EditorInspector({
           </div>
         </section>
 
+        {suggested.length > 0 && (
+          <section className="ed-inspector-section ed-suggestions">
+            <h3>
+              <Network size={12} />
+              <span>{tr('Related notes')}</span>
+              <small>{suggested.length}</small>
+            </h3>
+            <div className="ed-inspector-links">
+              {suggested.map((item) => {
+                const evidence = item.reasons.map(([key, value]) =>
+                  [tr(labels[key]), value].filter(Boolean).join(' · '),
+                );
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="ed-inspector-link"
+                    title={evidence.join(' / ')}
+                    {...hoverProps(item)}
+                  >
+                    <strong>{item.title || tr('Untitled')}</strong>
+                    <span className="ed-inspector-context">{evidence.slice(0, 2).join(' / ')}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
         <section className="ed-inspector-section">
           <h3>
             <Hash size={12} />

@@ -1479,6 +1479,7 @@ export default function WorkspaceApp() {
   const editorProps = {
     note,
     project: bindings.get(note?.bookId),
+    projectBooks,
     notes: db.notes,
     books: db.books,
     tags: db.tags,

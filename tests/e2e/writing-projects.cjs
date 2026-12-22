@@ -158,6 +158,10 @@ async function run() {
     await view('split');
     await page.locator('.ed-preview .local-commit').filter({ hasText: hash }).waitFor();
     await view('edit');
+    await btn('Toggle Inspector').click();
+    await page.locator('.ed-suggestions button').filter({ hasText: 'Cache policy' }).waitFor();
+    await shot('related');
+    await btn('Toggle Inspector').click();
     await cm.locator('.live-link').click();
     await page.waitForFunction(() => document.querySelector('.ed-title')?.value === 'Cache policy');
     await page.keyboard.press('Meta+k');
@@ -190,7 +194,7 @@ async function run() {
     assert.equal(await page.locator('.editor-tab').count(), 2);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS live Markdown, image resizing, linked repository, Telescope scopes, preview and new tab',
+      'PASS live Markdown, image resizing, linked repository, local recommendations, Telescope scopes, preview and new tab',
     );
   } finally {
     await app.close();

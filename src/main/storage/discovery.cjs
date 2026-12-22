@@ -130,4 +130,146 @@ function preview(note, line) {
   };
 }
 
-module.exports = { discover, preview, entries };
+const stop = new Set([
+  'and',
+  'the',
+  'that',
+  'from',
+  'this',
+  'function',
+  'const',
+  'return',
+  'import',
+  'export',
+  'https',
+  'note',
+  'true',
+  'false',
+  'with',
+  '方案',
+  '相关',
+  '问题',
+  '实现',
+  '我们',
+  '进行',
+  '可以',
+  '需要',
+  '当前',
+  '使用',
+]);
+function terms(text) {
+  const set = new Set();
+  for (const [word] of normalized(text).matchAll(/\p{Script=Han}+|[\p{L}\p{N}_-]{3,}/gu)) {
+    if (/^\p{Script=Han}/u.test(word)) {
+      for (let i = 0; i + 1 < word.length; i++) set.add(word.slice(i, i + 2));
+    } else if (word.length < 50) set.add(word);
+  }
+  for (const w of stop) set.delete(w);
+  return set;
+}
+
+function features(row) {
+  const files = new Set();
+  for (const entry of entries(row.body, 'f')) files.add(entry.label.replace(/^\.\//, ''));
+  const title = terms(row.title);
+  const words = terms(row.body.slice(0, 6000).replace(/\]\([^)]+\)/g, ']'));
+  const vector = new Map();
+  for (const word of title) vector.set(word, 3);
+  for (const word of words) {
+    if (vector.size >= 180) break;
+    if (!vector.has(word)) vector.set(word, 1);
+  }
+  return { version: row.version, files, vector };
+}
+
+// Versioned features stay in the search worker. Only a small ranked result and
+// the evidence for it travel to the renderer, never a copy of the library.
+function createSuggestions(sql) {
+  const cache = new Map();
+  return ({ id, projectBooks = [] }) => {
+    const rows = sql(
+      'SELECT id, title, bookId, version FROM notes WHERE trashed=0 ORDER BY updatedAt DESC',
+    ).all();
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    for (const key of cache.keys()) if (!byId.has(key)) cache.delete(key);
+    const here = byId.get(id);
+    if (!here) return [];
+    const freq = new Map();
+    for (const row of rows) {
+      if (cache.get(row.id)?.version !== row.version) {
+        const data = sql('SELECT body FROM notes WHERE id=?').get(row.id);
+        if (!data) continue;
+        cache.set(row.id, features({ ...row, body: data.body }));
+      }
+      row.features = cache.get(row.id);
+      for (const key of row.features.vector.keys()) freq.set(key, 1 + (freq.get(key) || 0));
+    }
+    if (!here.features) return [];
+    const linked = new Map(
+      sql(`SELECT CASE WHEN sourceId=? THEN targetId ELSE sourceId END AS id,
+      CASE WHEN sourceId=? THEN 'outgoing' ELSE 'incoming' END AS direction
+      FROM note_links WHERE sourceId=? OR targetId=?`)
+        .all(id, id, id, id)
+        .map((x) => [x.id, x.direction]),
+    );
+    const tagged = new Map(
+      sql(`SELECT nt.noteId,t.name FROM note_tags nt JOIN tags t ON nt.tagId=t.id
+      WHERE nt.tagId IN (SELECT tagId FROM note_tags WHERE noteId=?) ORDER BY t.name`)
+        .all(id)
+        .map((x) => [x.noteId, x.name]),
+    );
+    const project = new Set(projectBooks);
+    const idf = new Map([...freq].map(([key, n]) => [key, 1 + Math.log((1 + rows.length) / (1 + n))]));
+    function norm(v) {
+      let n = 0;
+      for (const [word, weight] of v) n += (weight * idf.get(word)) ** 2;
+      return Math.sqrt(n) || 1;
+    }
+    const origin = here.features.vector,
+      magnitude = norm(origin);
+    const ranked = [];
+    for (const row of rows) {
+      if (row.id === id || !row.features) continue;
+      const reasons = [];
+      let score = 0;
+      const file = [...row.features.files].find((f) => here.features.files.has(f));
+      if (file) {
+        score += 9;
+        reasons.push(['file', file]);
+      }
+      if (linked.has(row.id)) {
+        score += 7;
+        reasons.push([linked.get(row.id)]);
+      }
+      if (tagged.has(row.id)) {
+        score += 4;
+        reasons.push(['tag', tagged.get(row.id)]);
+      }
+      let dot = 0,
+        best = 0,
+        term = '';
+      for (const [word, w] of row.features.vector) {
+        if (!origin.has(word)) continue;
+        const match = w * origin.get(word) * idf.get(word) ** 2;
+        dot += match;
+        if (match > best) {
+          best = match;
+          term = word;
+        }
+      }
+      const similarity = dot / (magnitude * norm(row.features.vector));
+      if (similarity >= 0.1) {
+        score += 8 * similarity;
+        reasons.push(['topic', term]);
+      }
+      if (!score) continue;
+      if (project.has(row.bookId) || here.bookId === row.bookId) {
+        score += 2;
+        reasons.push(['project']);
+      }
+      ranked.push({ id: row.id, title: row.title, score, reasons });
+    }
+    return ranked.sort((a, b) => b.score - a.score).slice(0, 6);
+  };
+}
+module.exports = { discover, createSuggestions, preview, entries };

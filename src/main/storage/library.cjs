@@ -277,6 +277,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
   let mutationCounter = 0;
   const decisionCounts = new Map();
   const discovery = require('./discovery.cjs');
+  const suggestions = discovery.createSuggestions(sql);
   let depth = 0;
   function transaction(fn) {
     if (depth) return fn();
@@ -1142,6 +1143,8 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         return backlinksFor(p.id, p.summary);
       case 'note.discover':
         return discovery.discover(sql, hasFts, p);
+      case 'note.suggest':
+        return suggestions(p);
       case 'note.peek':
         return discovery.preview(
           sql(
@@ -1553,6 +1556,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     'note.list',
     'note.backlinks',
     'note.discover',
+    'note.suggest',
     'note.peek',
     'note.search',
     'book.list',

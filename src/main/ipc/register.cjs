@@ -68,8 +68,8 @@ function registerIpcHandlers({
   handle(CHANNELS.command, (e, name, p = {}) => {
     if (name === 'prefs.set' && p.key === 'language' && !languageChoices.includes(p.value))
       throw Error('Unsupported language.');
-    if (['note.discover', 'note.peek'].includes(name)) {
-      if (drafts.hasPending()) drafts.flush();
+    if (['note.discover', 'note.suggest', 'note.peek'].includes(name)) {
+      if (name !== 'note.suggest' && drafts.hasPending()) drafts.flush();
       return search(e.sender.id, p, name);
     }
     const readOnlyCommands = new Set([

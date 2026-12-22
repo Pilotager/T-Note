@@ -112,6 +112,7 @@ function sameTool(a, b) {
 const Editor = React.memo(function Editor({
   note,
   project,
+  projectBooks,
   books = [],
   tags = [],
   notes = [],
@@ -2175,6 +2176,7 @@ const Editor = React.memo(function Editor({
         {inspectorOpen && (
           <EditorInspector
             note={note}
+            projectBooks={projectBooks}
             body={deferredBody}
             notes={notes}
             backlinks={backlinks}
