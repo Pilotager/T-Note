@@ -1,3 +1,4 @@
+import { attachResizeHandle } from './resize-handle';
 import { thumbnailUrl, imageAlignment } from '../../lib/markdown-helpers';
 import { ensureLanguage, hljs, onHljsReady } from '../../lib/hljs';
 import { Compartment, Facet, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
@@ -144,8 +145,9 @@ export const fencedCodeHighlightPlugin = ViewPlugin.fromClass(
 );
 
 class InlineImageWidget extends WidgetType {
-  constructor(src, rawSrc, alt, width, height) {
+  constructor(src, rawSrc, alt, width, height, offset) {
     super();
+    this.offset = offset;
     this.src = src;
     this.rawSrc = rawSrc;
     this.alt = alt;
@@ -156,6 +158,7 @@ class InlineImageWidget extends WidgetType {
     return (
       other.src === this.src &&
       other.rawSrc === this.rawSrc &&
+      other.offset === this.offset &&
       other.alt === this.alt &&
       other.width === this.width &&
       other.height === this.height
@@ -179,18 +182,17 @@ class InlineImageWidget extends WidgetType {
     img.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      view.state
-        .facet(hostFacet)
-        ?.current?.openMedia?.({
-          src: this.src,
-          alt: this.alt,
-          origin: img.getBoundingClientRect().toJSON(),
-        });
+      view.state.facet(hostFacet)?.current?.openMedia?.({
+        src: this.src,
+        alt: this.alt,
+        origin: img.getBoundingClientRect().toJSON(),
+      });
     });
     img.addEventListener('error', () => {
       wrap.classList.add('broken');
     });
     wrap.appendChild(img);
+    attachResizeHandle(view, wrap, img, this.offset, this.alt);
     return wrap;
   }
   ignoreEvent() {
@@ -210,7 +212,7 @@ function collectLineImageWidgets(line, assetUrl, out) {
     const { width, height } = parseImageSize(alt);
     out.push(
       Decoration.widget({
-        widget: new InlineImageWidget(resolved, rawSrc, alt, width, height),
+        widget: new InlineImageWidget(resolved, rawSrc, alt, width, height, match.index + 2),
         block: true,
         side: 1,
       }).range(line.to),

@@ -1,5 +1,5 @@
 import { Prec } from '@codemirror/state';
-import { EditorView, GutterMarker, ViewPlugin, gutter } from '@codemirror/view';
+import { EditorView, ViewPlugin } from '@codemirror/view';
 import { moveCompletionSelection } from '@codemirror/autocomplete';
 import { Vim, getCM, vim } from '@replit/codemirror-vim';
 import { fold } from '../../lib/bridge';
@@ -132,30 +132,6 @@ const vimModeAttributes = EditorView.editorAttributes.of((view) => ({
 export function vimExtensions() {
   return [Prec.highest(vim()), bindings, vimModeAttributes];
 }
-
-class Distance extends GutterMarker {
-  constructor(value) {
-    super();
-    this.value = value;
-  }
-  eq(other) {
-    return this.value === other.value;
-  }
-  toDOM() {
-    return document.createTextNode(String(this.value));
-  }
-}
-export const relativeNumbers = gutter({
-  class: 'cm-lineNumbers',
-  lineMarker(view, line) {
-    const n = view.state.doc.lineAt(line.from).number;
-    const cursor = view.state.doc.lineAt(view.state.selection.main.head).number;
-    return new Distance(n === cursor ? n : Math.abs(n - cursor));
-  },
-  lineMarkerChange: (update) => update.selectionSet || update.docChanged,
-  initialSpacer: (view) => new Distance(view.state.doc.lines),
-  updateSpacer: (_, update) => new Distance(update.state.doc.lines),
-});
 
 // A saved EditorState can outlive its EditorView. Vim's dialog DOM belongs to the
 // old view; carrying only its visible bit into a new view leaves an empty command line.

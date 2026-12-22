@@ -1,0 +1,100 @@
+.fold-editor[data-live] .live-heading {
+  font-size: calc(1em * var(--heading-scale, 1));
+  font-weight: 600;
+  color: var(--ed-heading);
+  letter-spacing: -0.015em;
+}
+.fold-editor[data-live] .live-heading-1 {
+  --heading-scale: 1.45;
+}
+.fold-editor[data-live] .live-heading-2 {
+  --heading-scale: 1.28;
+}
+.fold-editor[data-live] .live-heading-3 {
+  --heading-scale: 1.14;
+}
+.fold-editor[data-live] .live-heading-4 {
+  --heading-scale: 1.06;
+}
+.fold-editor[data-live] .live-heading-6 {
+  color: var(--ed-muted);
+}
+.live-link,
+.live-link * {
+  color: var(--ed-link);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.live-cell-space {
+  display: inline-block;
+  height: 1px;
+  pointer-events: none;
+}
+.fold-editor[data-live] .cm-line.live-quote {
+  --tone: var(--ed-quote);
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  border-color: var(--tone);
+  font-style: normal;
+}
+.fold-editor[data-live] .cm-line.live-note {
+  --tone: var(--ed-link);
+}
+.fold-editor[data-live] .cm-line.live-tip {
+  --tone: var(--ed-emphasis);
+}
+.fold-editor[data-live] .cm-line.live-warning {
+  --tone: #d99b36;
+}
+.fold-editor[data-live] .cm-line.live-important {
+  --tone: var(--ed-heading);
+}
+.fold-editor[data-live] .cm-line.live-caution {
+  --tone: var(--ed-strong);
+}
+.ed-inline-img-wrap {
+  position: relative;
+}
+.fold-editor .live-resize {
+  display: none;
+}
+.fold-editor[data-live] .live-resize {
+  display: block;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  border: 3px solid var(--ed-bg);
+  background: var(--ed-link);
+  touch-action: none;
+  cursor: ew-resize;
+  opacity: 0;
+}
+.fold-editor[data-live] .ed-inline-img-wrap:is(:hover, :focus-within, .sizing) .live-resize {
+  opacity: 1;
+}
+.fold-editor[data-live] .ed-inline-img-wrap .live-resize:hover {
+  background: var(--ed-heading);
+}
+.fold-editor[data-live] .ed-inline-img[style*='width'],
+.ed-inline-img-wrap.sizing img {
+  max-width: 100%;
+  max-height: none;
+}
+.live-alert-title {
+  color: var(--tone);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.fold-editor[data-live] .cm-gutterElement[class*='live-heading-'] {
+  line-height: calc(1em * var(--ed-line-height) * var(--heading-scale, 1));
+}
+.live-alert-title,
+.live-alert-title * {
+  color: var(--tone) !important;
+  text-decoration: none !important;
+  font-style: normal;
+}

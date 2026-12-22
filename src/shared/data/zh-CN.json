@@ -632,6 +632,8 @@
   "Getting Started": "入门指南",
   "Getting Started…": "入门指南…",
   "GitHub did not return a text file; check its size, path and access.": "未能从 GitHub 获取文本文件，请检查大小、路径和权限。",
+  "Drag to resize or use the arrow keys": "拖动或按左右方向键调整宽度",
+  "Resize image": "调整图片尺寸",
   "GitHub returned HTTP {value}. Check your repository access.": "GitHub 返回 HTTP {value}，请检查仓库访问权限。",
   "Global Quick Note": "全局快速笔记",
   "go": "跳转",

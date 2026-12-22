@@ -1,3 +1,4 @@
+import { editorNumbers } from './line-numbers';
 import { liveMode } from './live-mode';
 import { fold } from '../../lib/bridge';
 import { tr, getLocale } from '../../lib/locale';
@@ -341,6 +342,7 @@ export const displaySettings = new Compartment();
 export function displayExtensions(prefs = {}, api, vimMod = null) {
   const tabSize = prefs.editorTabSize === 4 ? 4 : 2;
   const activeVim = prefs.vimMode ? vimMod || api?.current?.vimMod : null;
+  const relative = !!(activeVim && prefs.vimRelativeLineNumbers);
   return [
     api?.current?.dark ? darkEditorTheme : lightEditorTheme,
     EditorState.tabSize.of(tabSize),
@@ -359,7 +361,7 @@ export function displayExtensions(prefs = {}, api, vimMod = null) {
     prefs.wrapLines !== false && prefs.unwrapAtCursor === true ? unwrapAtCursorPlugin : [],
     prefs.showLineNumbers === true
       ? [
-          activeVim && prefs.vimRelativeLineNumbers ? activeVim.relativeNumbers : lineNumbers(),
+          relative || prefs.livePreview ? editorNumbers(relative, prefs.livePreview) : lineNumbers(),
           highlightActiveLineGutter(),
         ]
       : [],

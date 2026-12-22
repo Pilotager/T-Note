@@ -1,5 +1,7 @@
-import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
+import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
+import { hostFacet } from './cm-extensions';
+import { alignTable } from './live-table';
 import { isInsideCode } from './cm-markdown-ui';
 
 class Formula extends WidgetType {
@@ -32,6 +34,7 @@ function compute(view) {
   const selected = (from, to) => state.selection.ranges.some((r) => r.to >= from && r.from <= to);
   const tree = syntaxTree(state);
   const hide = Decoration.replace({});
+  const lineStyle = (at, name) => marks.push(Decoration.line({ class: name }).range(at));
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
       from,
@@ -39,20 +42,80 @@ function compute(view) {
       enter(n) {
         const start = state.doc.lineAt(n.from),
           end = state.doc.lineAt(n.to);
+        if (n.name === 'FencedCode' || n.name === 'CodeBlock') return false;
+        if (n.name === 'Table') {
+          alignTable(
+            state.doc,
+            Math.max(start.number, state.doc.lineAt(from).number),
+            Math.min(end.number, state.doc.lineAt(to).number),
+            marks,
+          );
+          return false;
+        }
+        if (n.name === 'Blockquote') {
+          const alert = start.text
+            .match(/^\s*>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/i)?.[1]
+            .toLowerCase();
+          for (
+            let i = Math.max(start.number, state.doc.lineAt(from).number);
+            i <= Math.min(end.number, state.doc.lineAt(to).number);
+            i++
+          ) {
+            const line = state.doc.line(i);
+            if (!selected(line.from, line.to))
+              lineStyle(line.from, 'live-quote' + (alert ? ' live-' + alert : ''));
+          }
+        }
         if (selected(start.from, end.to)) return;
+        if (/^(?:ATX|Setext)Heading[1-6]$/.test(n.name)) {
+          lineStyle(start.from, 'live-heading live-heading-' + n.name.at(-1));
+        }
+        if (n.name === 'Link' && start.number === end.number) {
+          if (
+            /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i.test(state.sliceDoc(n.from, n.to)) &&
+            /^\s*>\s*$/.test(state.sliceDoc(start.from, n.from))
+          ) {
+            marks.push(hide.range(n.from, n.from + 2), hide.range(n.to - 1, n.to));
+            marks.push(Decoration.mark({ class: 'live-alert-title' }).range(n.from + 2, n.to - 1));
+            return false;
+          }
+          const url = n.node.getChild('URL');
+          const labelEnd = n.node.getChildren('LinkMark')[1];
+          if (!url || !labelEnd) return;
+          const href = state.sliceDoc(url.from, url.to).replace(/^<|>$/g, '');
+          if (!/^(?:https?:\/\/|mailto:|#|t-note:\/\/note[/:])/i.test(href) || labelEnd.from <= n.from + 1)
+            return;
+          marks.push(hide.range(n.from, n.from + 1), hide.range(labelEnd.from, n.to));
+          marks.push(
+            Decoration.mark({
+              class: 'live-link',
+              attributes: { 'data-live-link': href, title: href },
+            }).range(n.from + 1, labelEnd.from),
+          );
+          return false;
+        }
+        if (n.name === 'HeaderMark' || n.name === 'QuoteMark') {
+          const space = state.sliceDoc(n.to, n.to + 1) === ' ' ? 1 : 0;
+          marks.push(hide.range(n.from, n.to + space));
+          return;
+        }
         if (
-          ['EmphasisMark', 'StrikethroughMark', 'HeaderMark', 'QuoteMark', 'LinkMark'].includes(n.name) ||
-          (n.name === 'CodeMark' && n.node.parent?.name === 'InlineCode') ||
-          (n.name === 'URL' && n.node.parent?.name === 'Link')
+          ['EmphasisMark', 'StrikethroughMark'].includes(n.name) ||
+          (n.name === 'CodeMark' && n.node.parent?.name === 'InlineCode')
         ) {
           if (n.to > n.from && start.number === end.number) marks.push(hide.range(n.from, n.to));
         }
         if (n.name === 'Image') {
-          if (start.number === end.number)
+          const url = n.node.getChild('URL');
+          const src = url && state.sliceDoc(url.from, url.to).replace(/^<|>$/g, '');
+          if (
+            start.number === end.number &&
+            state.facet(hostFacet)?.current?.prefs.inlineImageWidgets !== false &&
+            /^(?:https?:|data:image|t-note-asset:)/i.test(src)
+          )
             marks.push(Decoration.mark({ class: 'live-image-source' }).range(n.from, n.to));
           return false;
         }
-        if (n.name === 'Blockquote') marks.push(Decoration.line({ class: 'live-quote' }).range(start.from));
       },
     });
     for (let i = state.doc.lineAt(from).number; i <= state.doc.lineAt(to).number; i++) {
@@ -86,5 +149,16 @@ export const liveMode = ViewPlugin.fromClass(
         this.decorations = compute(u.view);
     }
   },
-  { decorations: (p) => p.decorations },
+  {
+    decorations: (p) => p.decorations,
+    eventHandlers: {
+      mousedown(event, view) {
+        const link = event.target.closest?.('[data-live-link]');
+        if (!link || event.button || event.shiftKey || event.altKey || event.ctrlKey) return false;
+        event.preventDefault();
+        view.state.facet(hostFacet)?.current?.followLink(link.dataset.liveLink, link.textContent);
+        return true;
+      },
+    },
+  },
 );
