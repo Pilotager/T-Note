@@ -32,6 +32,7 @@ async function run() {
     const wait = (ms) => page.waitForTimeout(ms);
     await row('one').waitFor();
     await wait(250);
+    const saving = page.locator('.save-indicator[role=status]');
     const animating = (selector) =>
       page.waitForFunction(
         (s) =>
@@ -66,6 +67,23 @@ async function run() {
       widths.some(([a, b]) => b > 0 && a > b + 1),
       'divider should move through intermediate widths',
     );
+    const task = page.locator('.ed-preview-body .preview-task').first();
+    await task.check();
+    await page.waitForFunction(() => {
+      const fill = document.querySelector('.ed-task-progress-bar .progress');
+      const x = new DOMMatrix(getComputedStyle(fill).transform).a;
+      return x > 0 && x < 0.5;
+    });
+    await saving.filter({ hasText: 'Saving' }).waitFor();
+    await saving.filter({ hasText: 'Saved locally' }).waitFor();
+    await page.waitForFunction(
+      () =>
+        Math.abs(
+          new DOMMatrix(
+            getComputedStyle(document.querySelector('.note-row.selected .list-task-bar .progress')).transform,
+          ).a - 0.5,
+        ) < 0.001,
+    );
     await page.keyboard.press('Meta+k');
     await page.getByLabel('Telescope search').fill('h Default Light');
     await page.getByLabel('Telescope search').press('Enter');
@@ -93,7 +111,7 @@ async function run() {
     );
     assert.deepEqual(errors, []);
     console.log(
-      'PASS note and scope reveals, divider, theme, and reduced motion',
+      'PASS note and scope reveals, divider, progress, saves, theme, and reduced motion',
     );
   } finally {
     await app.close();

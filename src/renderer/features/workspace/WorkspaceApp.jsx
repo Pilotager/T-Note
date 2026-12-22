@@ -9,7 +9,7 @@ import React, {
   useState,
 } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
-import { ClipboardList } from 'lucide-react';
+import { Check, ClipboardList, Clock3 } from 'lucide-react';
 import { fold } from '../../lib/bridge';
 import { filterNotes, queryTerms } from '../../lib/catalog';
 import { dispatchEditorEvent, onPluginsChanged } from '../../lib/events';
@@ -1518,6 +1518,7 @@ export default function WorkspaceApp() {
         ]
       : buildContextItems({ menu, db, sort, setSort, runAction: stableAction });
   const reduceMotion = useReducedWorkspaceMotion();
+  const saving = draft ? draftCommitRef.current?.draftKey === draft.sessionKey : pending.current.has(id);
 
   return (
     <div
@@ -1939,10 +1940,18 @@ export default function WorkspaceApp() {
             {tr('Review conflict copy')}
           </button>
         ) : (
-          (pending.current.has(id) || draftCommitRef.current || savedId?.id === id) && (
-            <span className="save-indicator" role="status">
-              {tr(pending.current.has(id) || draftCommitRef.current ? 'Saving…' : 'Saved locally')}
-            </span>
+          (saving || (id && !draft && savedId?.id === id)) && (
+            <MotionSurface
+              as="span"
+              key="save"
+              effect="save"
+              className="save-indicator"
+              role="status"
+              data-saving={saving}
+            >
+              {saving ? <Clock3 size={13} /> : <Check size={13} />}
+              {tr(saving ? 'Saving…' : 'Saved locally')}
+            </MotionSurface>
           )
         )}
         {undo && (

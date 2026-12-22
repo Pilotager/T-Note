@@ -3,8 +3,7 @@ import { ClipboardCheck, Clock, CornerDownLeft, FilePenLine } from 'lucide-react
 import { tr } from '../../lib/locale';
 import { countMarkdownTasks } from '../../lib/markdown-helpers';
 import { formatMetadataDateTime, parseMetadataDateTime } from './preview-metadata';
-
-const BAR_WIDTH = 32;
+import { TaskProgressBar } from '../../components/TaskProgressBar';
 
 function MetadataField({ Icon, label, children }) {
   return (
@@ -17,17 +16,6 @@ function MetadataField({ Icon, label, children }) {
         {children}
       </div>
     </div>
-  );
-}
-
-function TaskProgressBar({ total, checked }) {
-  const completed = total > 0 && total === checked;
-  const fillWidth = total > 0 ? (checked / total) * BAR_WIDTH : 0;
-  return (
-    <span className={'ed-task-progress-bar' + (completed ? ' completed' : '')} aria-hidden="true">
-      <span className="progress" style={{ width: fillWidth + 'px' }} />
-      <span className="progress-remaining" />
-    </span>
   );
 }
 
@@ -117,7 +105,7 @@ export const PreviewMetadata = memo(function PreviewMetadata({
         {tasks.total > 0 && (
           <MetadataField Icon={ClipboardCheck} label={tr('Progress')}>
             <span className="ed-metadata-tasks">
-              <TaskProgressBar total={tasks.total} checked={tasks.checked} />
+              <TaskProgressBar key={note.id} total={tasks.total} checked={tasks.checked} />
               <span>{tr('{done} of {total} tasks', { done: tasks.checked, total: tasks.total })}</span>
             </span>
           </MetadataField>

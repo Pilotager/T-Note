@@ -40,6 +40,7 @@ const notification = { opacity: 0, x: 120 };
 const profiles = {
   row: { ...fade, transition: workspaceSpring },
   note: { ...collapse, transition: { duration: 0.18, ease: 'easeOut' } },
+  save: { ...fade, transition: { duration: 0.15, ease: 'easeOut' } },
   tag: { initial: tag, animate: { opacity: 1, scale: 1 }, exit: tag },
   dropdown: { ...collapse, initial: { opacity: 1, height: 0 }, transition: { duration: 0.2 } },
   accordion: { ...collapse, transition: { duration: 0.2 } },

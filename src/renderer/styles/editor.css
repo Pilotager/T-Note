@@ -619,6 +619,7 @@
   height: 6px;
   margin-left: 2px;
   margin-right: 6px;
+  background-color: var(--ed-task-bar-bg);
   border: 1px solid var(--ed-task-bar-border);
   border-radius: 12px;
   overflow: hidden;
@@ -626,11 +627,6 @@
 }
 .ed-task-progress-bar .progress {
   background-color: var(--ed-task-bar-fg);
-  transition: width 150ms ease;
-}
-.ed-task-progress-bar .progress-remaining {
-  background-color: var(--ed-task-bar-bg);
-  flex: 1;
 }
 .ed-task-progress-bar.completed {
   border-color: var(--ed-task-bar-completed);
@@ -2379,10 +2375,6 @@ a.ed-fence-filename {
   }
   .preview-task:checked {
     animation: task-check 165ms ease-out;
-  }
-  .ed-task-progress-bar .progress,
-  .ed-task-progress-bar .progress-remaining {
-    transition: width 180ms ease-out;
   }
   .ed-preview li.task-item {
     transition: color 160ms ease;

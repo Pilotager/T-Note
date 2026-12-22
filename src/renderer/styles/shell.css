@@ -1073,9 +1073,6 @@ html:has(.print-note) {
 .list-task-bar .progress {
   background: color-mix(in srgb, var(--ink) 62%, transparent);
 }
-.list-task-bar .progress-remaining {
-  flex: 1;
-}
 .list-task-progress.completed .list-task-bar {
   border-color: #22c55e;
 }
@@ -1549,18 +1546,19 @@ html:has(.print-note) {
   background: var(--paper);
   border-radius: 6px;
   pointer-events: none;
-  animation: save-in 0.25s both;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.save-indicator[data-saving='false'] svg {
+  color: var(--done);
 }
 .save-indicator.failed {
   pointer-events: auto;
   max-width: 65%;
   color: var(--dropped);
   border: 1px solid currentColor;
-}
-@keyframes save-in {
-  from {
-    opacity: 0;
-  }
 }
 
 .work-panel {
@@ -1678,9 +1676,6 @@ html:has(.print-note) {
     transition:
       background-color 0.12s,
       color 0.12s;
-  }
-  .note-row .progress {
-    transition: width 180ms ease-out;
   }
 }
 .modal .fieldform {

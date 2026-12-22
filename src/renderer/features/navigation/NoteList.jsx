@@ -16,6 +16,7 @@ import { queryTerms } from '../../lib/catalog';
 import { getLocale, tr } from '../../lib/locale';
 import { countMarkdownTasks } from '../../lib/markdown-helpers';
 import { useContentReveal } from '../../components/ContentMotion';
+import { TaskProgressBar } from '../../components/TaskProgressBar';
 import { MotionSurface } from '../../components/MotionSurfaces';
 import { formatRelativeTime, notebookPath, StateIcon } from './helpers';
 
@@ -361,10 +362,7 @@ export const NoteList = React.memo(function NoteList({
           </time>
           {total > 0 && (
             <small className={'list-task-progress' + (checked === total ? ' completed' : '')}>
-              <span className="list-task-bar" aria-hidden="true">
-                <span className="progress" style={{ width: (checked / total) * 28 + 'px' }} />
-                <span className="progress-remaining" />
-              </span>
+              <TaskProgressBar compact total={total} checked={checked} />
               {tr('{done} of {total}', { done: checked, total })}
             </small>
           )}
