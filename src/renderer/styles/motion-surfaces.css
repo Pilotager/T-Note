@@ -1,10 +1,10 @@
-/* Shared UI timings recovered from the macOS 6.4 renderer. */
+/* Shared desktop feedback. Keep the native drag regions free of transforms. */
 .desktop :where(button, input, select, textarea) {
   transition:
-    background-color 100ms,
-    color 100ms,
+    background-color var(--motion-base),
+    color var(--motion-base),
     box-shadow 100ms,
-    border-color 100ms,
+    border-color var(--motion-base),
     outline-offset 100ms,
     outline-color 100ms;
 }
@@ -17,11 +17,19 @@
 .notepane,
 .editor-shell,
 .fold-editor,
-.fold-editor .cm-editor {
+.fold-editor .cm-editor,
+.fold-editor .cm-gutters,
+.fold-editor .ed-modes,
+.fold-editor .ed-body,
+.fold-editor .ed-inspector,
+.fold-editor .ed-preview-metadata,
+.fold-editor .ed-fence,
+.editor-tabs {
   transition:
-    background-color 160ms ease-out,
-    color 160ms ease-out,
-    border-color 160ms ease-out;
+    background-color var(--motion-base) ease-out,
+    color var(--motion-base) ease-out,
+    border-color var(--motion-base) ease-out,
+    box-shadow var(--motion-base) ease-out;
 }
 .rail-scroll {
   position: relative;
@@ -258,6 +266,13 @@
   .editor-shell,
   .fold-editor,
   .fold-editor .cm-editor,
+  .fold-editor .cm-gutters,
+  .fold-editor .ed-modes,
+  .fold-editor .ed-body,
+  .fold-editor .ed-inspector,
+  .fold-editor .ed-preview-metadata,
+  .fold-editor .ed-fence,
+  .editor-tabs,
   .disclose svg,
   .section-toggle svg,
   .filter-box svg,

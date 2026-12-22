@@ -211,8 +211,11 @@ async function checkVimParity(app, page, { hostCommands = true } = {}) {
   await ex('preview');
   await exFromEditor('side');
   async function exFromEditor(cmd) {
-    if (!(await input.isVisible())) await page.getByRole('button', { name: 'Editor', exact: true }).click();
+    // The outgoing pane can still be painted during the transition but no longer accepts input.
+    if (await input.evaluate((el) => !!el.closest('[hidden], [inert]')))
+      await page.getByRole('button', { name: 'Editor', exact: true }).click();
     await input.focus();
+    assert.ok(await input.evaluate((el) => el === document.activeElement));
     await ex(cmd);
   }
   await exFromEditor('cmd core:find-global');

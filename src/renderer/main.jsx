@@ -15,6 +15,7 @@ import './styles/motion-surfaces.css';
 import './styles/agent-panel.css';
 import './styles/glass.css';
 import './styles/discovery.css';
+import './styles/workspace-feedback.css';
 
 const WorkspaceApp = lazy(() => import('./features/workspace/WorkspaceApp'));
 const PreferencesWindow = lazy(() => import('./features/preferences/PreferencesWindow'));

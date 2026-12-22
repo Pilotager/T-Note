@@ -7,7 +7,7 @@ import { BookOpen, Columns2 } from 'lucide-react';
 const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
 const Reduced = createContext(false);
 const still = { duration: 0 };
-export const workspaceSpring = { type: 'spring', duration: 0.4, bounce: 0 };
+export const workspaceSpring = { type: 'spring', duration: 0.2, bounce: 0 };
 
 function subscribe(listener) {
   preference.addEventListener('change', listener);
@@ -39,7 +39,7 @@ const notification = { opacity: 0, x: 120 };
 
 const profiles = {
   row: { ...fade, transition: workspaceSpring },
-  note: collapse,
+  note: { ...collapse, transition: { duration: 0.18, ease: 'easeOut' } },
   tag: { initial: tag, animate: { opacity: 1, scale: 1 }, exit: tag },
   dropdown: { ...collapse, initial: { opacity: 1, height: 0 }, transition: { duration: 0.2 } },
   accordion: { ...collapse, transition: { duration: 0.2 } },

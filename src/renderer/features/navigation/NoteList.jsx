@@ -15,6 +15,7 @@ import {
 import { queryTerms } from '../../lib/catalog';
 import { getLocale, tr } from '../../lib/locale';
 import { countMarkdownTasks } from '../../lib/markdown-helpers';
+import { useContentReveal } from '../../components/ContentMotion';
 import { MotionSurface } from '../../components/MotionSurfaces';
 import { formatRelativeTime, notebookPath, StateIcon } from './helpers';
 
@@ -83,6 +84,7 @@ export const NoteList = React.memo(function NoteList({
   activity = [],
 }) {
   const scrollRef = useRef(null);
+  useContentReveal(scrollRef, scope, !searching);
   const scrollFrame = useRef(0);
   const [height, setHeight] = useState(800);
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 40 });

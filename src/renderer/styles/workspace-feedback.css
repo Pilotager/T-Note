@@ -1,0 +1,48 @@
+/* Keep the editor and preview mounted, with the inspector outside the moving divider. */
+@media screen {
+  .ed-panes {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    overflow: hidden;
+    container-type: inline-size;
+  }
+  .mode-edit .ed-panes {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 0fr);
+  }
+  .mode-preview .ed-panes {
+    grid-template-columns: minmax(0, 0fr) minmax(0, 2fr);
+  }
+  .ed-source-pane {
+    grid-area: 1 / 1;
+  }
+  .ed-preview-scroll {
+    grid-area: 1 / 2;
+  }
+  .ed-panes > [hidden] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ed-panes .ed-cm,
+  .ed-panes .ed-preview {
+    min-width: 50cqw;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .ed-panes {
+    transition: grid-template-columns 200ms cubic-bezier(0.22, 0.75, 0.25, 1);
+  }
+  .ed-panes > :is(.ed-source-pane, .ed-preview-scroll) {
+    transition:
+      opacity 150ms ease-out,
+      display 200ms allow-discrete;
+  }
+  @starting-style {
+    .ed-panes > :is(.ed-source-pane, .ed-preview-scroll) {
+      opacity: 0;
+    }
+  }
+}

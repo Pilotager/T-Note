@@ -11,6 +11,7 @@ import { headingSlug, onMarkdownEnhance, parseNote, parseNoteLink } from '../../
 import { updateImageSizeInAlt } from '../../lib/markdown-helpers';
 import { lineAnchor, noteMarkdownLink } from '../../lib/note-links';
 import { useControlKeys } from '../../components/ControlKeys';
+import { useContentReveal } from '../../components/ContentMotion';
 import { FloatingViewActions } from '../../components/MotionSurfaces';
 import { hostCompartment, hostFacet, imageAtCursor, linkAtCursor } from './cm-extensions';
 import {
@@ -180,6 +181,7 @@ const Editor = React.memo(function Editor({
     });
   };
 
+  const surfaces = useRef(null);
   const host = useRef(null);
   const pane = useRef(null);
   const preview = useRef(null);
@@ -1462,6 +1464,7 @@ const Editor = React.memo(function Editor({
   }, [panel]);
 
   const bodyLoaded = typeof note?.body === 'string';
+  useContentReveal(surfaces, sessionKey, bodyLoaded);
   useLayoutEffect(() => {
     setPanel('');
     setAI(null);
@@ -2112,65 +2115,68 @@ const Editor = React.memo(function Editor({
         <button ref={chapter} className="chapter-progress" onClick={() => command('outline')} />
       )}
       <div className={'ed-body mode-' + mode}>
-        <div className="ed-source-pane" hidden={mode === 'preview'}>
-          {!bodyLoaded && <div className="note-loading">{note.excerpt || tr('Loading…')}</div>}
-          <div className="ed-cm" ref={host} />
-        </div>
-        <div
-          className="ed-preview-scroll"
-          tabIndex={0}
-          ref={preview}
-          hidden={mode === 'edit'}
-          aria-label={tr('Markdown preview')}
-          onClick={handlePreview}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (event.target.matches('.ed-decision')) saveDecision(event.target);
-          }}
-          onCopy={(e) => {
-            const sel = window.getSelection();
-            if (!sel || sel.isCollapsed || !sel.rangeCount) return;
-            const container = document.createElement('div');
-            for (let i = 0; i < sel.rangeCount; i++) {
-              container.appendChild(sel.getRangeAt(i).cloneContents());
-            }
-            if (container.innerHTML.includes('t-note-asset://')) {
-              e.preventDefault();
-              fold.system('copyRich', { text: sel.toString(), html: container.innerHTML }).catch(() => {});
-            }
-          }}
-          onDoubleClick={(e) => {
-            if (e.target.tagName === 'IMG')
-              setMedia({
-                src: e.target.dataset.originalSrc || e.target.currentSrc || e.target.src,
-                alt: e.target.alt,
-                origin: e.target.getBoundingClientRect().toJSON(),
-              });
-          }}
-        >
-          <div className="ed-preview">
-            <PreviewMetadata
-              note={note}
-              tasks={parsed.tasks}
-              decisions={parsed.decisions}
-              goTo={goTo}
-              backlinks={backlinks}
-              tags={tags}
-              readonly={readonly}
-              expandBacklinks={Boolean(prefs.expandBacklinks)}
-              onExpandBacklinks={(expandBacklinks) => onPrefs?.({ expandBacklinks })}
-              onEdit={onEdit}
-              openNote={openNote}
-            />
-            <div
-              key={sessionKey}
-              className="ed-preview-body"
-              aria-busy={!!parsed.pending}
-              ref={previewBodyRef}
-            />
-            {prefs.scrollPastEnd !== false && (
-              <div className="ed-preview-scroll-past-end" aria-hidden="true" />
-            )}
+        <div className="ed-panes" ref={surfaces}>
+          <div className="ed-source-pane" hidden={mode === 'preview'} inert={mode === 'preview'}>
+            {!bodyLoaded && <div className="note-loading">{note.excerpt || tr('Loading…')}</div>}
+            <div className="ed-cm" ref={host} />
+          </div>
+          <div
+            className="ed-preview-scroll"
+            tabIndex={0}
+            ref={preview}
+            hidden={mode === 'edit'}
+            inert={mode === 'edit'}
+            aria-label={tr('Markdown preview')}
+            onClick={handlePreview}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (event.target.matches('.ed-decision')) saveDecision(event.target);
+            }}
+            onCopy={(e) => {
+              const sel = window.getSelection();
+              if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+              const container = document.createElement('div');
+              for (let i = 0; i < sel.rangeCount; i++) {
+                container.appendChild(sel.getRangeAt(i).cloneContents());
+              }
+              if (container.innerHTML.includes('t-note-asset://')) {
+                e.preventDefault();
+                fold.system('copyRich', { text: sel.toString(), html: container.innerHTML }).catch(() => {});
+              }
+            }}
+            onDoubleClick={(e) => {
+              if (e.target.tagName === 'IMG')
+                setMedia({
+                  src: e.target.dataset.originalSrc || e.target.currentSrc || e.target.src,
+                  alt: e.target.alt,
+                  origin: e.target.getBoundingClientRect().toJSON(),
+                });
+            }}
+          >
+            <div className="ed-preview">
+              <PreviewMetadata
+                note={note}
+                tasks={parsed.tasks}
+                decisions={parsed.decisions}
+                goTo={goTo}
+                backlinks={backlinks}
+                tags={tags}
+                readonly={readonly}
+                expandBacklinks={Boolean(prefs.expandBacklinks)}
+                onExpandBacklinks={(expandBacklinks) => onPrefs?.({ expandBacklinks })}
+                onEdit={onEdit}
+                openNote={openNote}
+              />
+              <div
+                key={sessionKey}
+                className="ed-preview-body"
+                aria-busy={!!parsed.pending}
+                ref={previewBodyRef}
+              />
+              {prefs.scrollPastEnd !== false && (
+                <div className="ed-preview-scroll-past-end" aria-hidden="true" />
+              )}
+            </div>
           </div>
         </div>
         {inspectorOpen && (
