@@ -626,6 +626,56 @@ test('incremental backups verify all referenced blocks and restore journal histo
   assert.throws(() => readSnapshot(file), /checksum/);
 });
 
+test('backup checkpoints survive restart, cover settings and attachments, retry failures and preserve previous JSON', async (t) => {
+  const dir = temp(t),
+    userDir = temp(t);
+  const library = openLibrary(userDir);
+  let svc = createServices({ userDir, library });
+  const note = library.command('note.create', { title: 'Original', body: 'Source' });
+  for (let i = 0; i < 70; i++)
+    library.command('note.create', { title: 'row ' + i, body: '这是第' + i + '行' });
+  await svc.call('settings:set', { backupDirectory: dir });
+  const first = await svc.call('backup:run');
+  const inode = statSync(first.path).ino;
+  await svc.close();
+  library.close();
+  const db = openLibrary(userDir);
+  t.after(() => db.close());
+  svc = createServices({ library: db, userDir });
+  t.after(() => svc.close());
+  assert.equal((await svc.call('backup:run')).time, first.time);
+  assert.equal(statSync(first.path).ino, inode);
+  db.command('prefs.set', { key: 'editorFontSize', value: 17 });
+  await svc.call('backup:run');
+  assert.equal(JSON.parse(readFileSync(first.path)).prefs.editorFontSize, 17);
+  db.command('attachment.add', { name: 'proof.png', data: Buffer.from('example') });
+  const tag = db.command('tag.create', { name: 'test' });
+  db.command('note.update', { id: note.id, tagIds: [tag.id], body: 'Edited' });
+  db.command('agent.record', { id: note.id, before: note, action: 'patch_note', client: 'test' });
+  const objects = path.join(dir, 'T-Note-history', 'objects');
+  rmSync(objects, { recursive: true });
+  writeFileSync(objects, 'broken directory');
+  await assert.rejects(svc.call('backup:run'));
+  assert.equal(JSON.parse(readFileSync(first.path)).attachments.length, 0);
+  rmSync(objects);
+  await svc.call('backup:run');
+  const snapshot = JSON.parse(readFileSync(first.path));
+  assert.equal(snapshot.notes.length, 71);
+  assert.equal(snapshot.attachments[0].data, Buffer.from('example').toString('base64'));
+  assert.equal(snapshot.agentReviews.length, 1);
+  assert.deepEqual(snapshot.notes.find((n) => n.id === note.id).tagIds, [tag.id]);
+  const copy = openLibrary(temp(t));
+  try {
+    copy.restore(snapshot);
+    assert.deepEqual(copy.dump(), db.dump());
+  } finally {
+    copy.close();
+  }
+  writeFileSync(first.path, 'truncated');
+  await svc.call('backup:run');
+  assert.deepEqual(JSON.parse(readFileSync(first.path)), snapshot);
+});
+
 test('MCP activity keeps sessions separate, tracks only committed reviews and preserves locations', async (t) => {
   const { library, services } = service(t);
   const note = library.command('note.create', {

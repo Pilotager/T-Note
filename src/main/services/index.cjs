@@ -53,7 +53,12 @@ function createServices({
   let syncJob = null;
   let lastSync = stored.lastSync || 0;
   let lastBackup = 0;
-  let lastBackupDigest = '';
+  const checkpoint = path.join(userDir, 'backup-checkpoint.json');
+  let savedBackup;
+  try {
+    savedBackup = JSON.parse(fs.readFileSync(checkpoint, 'utf8'));
+  } catch {}
+  let backupError = '';
   let timer;
   let lastError = '';
   let activity = [];
@@ -123,7 +128,7 @@ function createServices({
       lastSync,
       syncing: Boolean(syncJob),
       lastBackup,
-      lastError,
+      lastError: backupError || lastError,
       activity: activity.slice(),
     };
   }
@@ -259,23 +264,31 @@ function createServices({
     return syncJob;
   }
 
-  let lastBackupSeq = -1;
-  let lastBackupTarget = '';
   let backupJob;
+  function stamp(file) {
+    const s = fs.statSync(file, { throwIfNoEntry: false });
+    return s?.isFile() ? [s.ino, s.size, s.mtimeMs, s.ctimeMs].join(':') : '';
+  }
   async function backup() {
-    if (backupJob) await backupJob;
+    if (backupJob) {
+      await backupJob;
+      return backup();
+    }
     if (!config.backupDirectory) throw Error('Choose a backup folder first.');
     const target = path.join(config.backupDirectory, 'T-Note-backup.json');
-    const currentSeq = typeof library.mutationSeq === 'function' ? library.mutationSeq() : null;
     if (
-      currentSeq !== null &&
-      currentSeq === lastBackupSeq &&
-      lastBackupTarget === target &&
-      fs.existsSync(target)
+      savedBackup?.target === target &&
+      savedBackup.token === library.backupToken() &&
+      savedBackup.stamp &&
+      savedBackup.stamp === stamp(target) &&
+      savedBackup.history &&
+      savedBackup.history === stamp(savedBackup.manifest) &&
+      fs.existsSync(path.join(path.dirname(savedBackup.manifest), 'objects'))
     ) {
+      lastBackup = savedBackup.time;
+      backupError = '';
       return { path: target, time: lastBackup };
     }
-    if (backupJob) return backup();
     const { Worker } = require('node:worker_threads');
     backupJob = new Promise((resolve, reject) => {
       const worker = new Worker(path.join(__dirname, 'backup-worker.cjs'), {
@@ -283,7 +296,6 @@ function createServices({
           userDir,
           profileName,
           target,
-          previous: lastBackupTarget === target ? lastBackupDigest : '',
         },
         execArgv: [],
       });
@@ -292,11 +304,22 @@ function createServices({
       worker.once('exit', (code) => reject(Error('Backup worker stopped (' + code + ')')));
     });
     try {
-      const { digest } = await backupJob;
-      lastBackupDigest = digest;
-      lastBackupSeq = currentSeq ?? -1;
-      lastBackupTarget = target;
-      lastBackup = Date.now();
+      const { token, manifest } = await backupJob;
+      const saved = {
+        target,
+        manifest,
+        token,
+        time: Date.now(),
+        stamp: stamp(target),
+        history: stamp(manifest),
+      };
+      atomicFile(checkpoint, saved);
+      savedBackup = saved;
+      lastBackup = saved.time;
+      if (backupError) {
+        backupError = '';
+        changed({ type: 'settings' });
+      }
       return { path: target, time: lastBackup };
     } finally {
       backupJob = null;
@@ -465,7 +488,7 @@ function createServices({
     timer = setInterval(() => {
       if (config.autoBackup && !backupJob)
         backup().catch((e) => {
-          lastError = e.message;
+          backupError = e.message;
           changed({ type: 'settings' });
         });
       if (config.autoSync && Date.now() - syncEpoch > 55000) runSync().catch(() => {});

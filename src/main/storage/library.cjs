@@ -120,6 +120,36 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       UPDATE notes SET version=(SELECT seq FROM generations WHERE singleton=1) WHERE rowid=new.rowid;
     END;
   `);
+    // A persistent identity shared by the writer and the read-only backup worker.
+    // An aborted transaction must roll back its marker as well as the changed rows.
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS backup_state(singleton INTEGER PRIMARY KEY, token TEXT NOT NULL);' +
+        'INSERT OR IGNORE INTO backup_state VALUES(1,hex(randomblob(16)));',
+    );
+    for (const table of [
+      'notes',
+      'books',
+      'tags',
+      'note_tags',
+      'prefs',
+      'attachments',
+      'revisions',
+      'agent_changes',
+    ]) {
+      for (const op of ['INSERT', 'UPDATE', 'DELETE']) {
+        db.exec(
+          'CREATE TRIGGER IF NOT EXISTS backup_' +
+            table +
+            '_' +
+            op +
+            ' AFTER ' +
+            op +
+            ' ON ' +
+            table +
+            ' BEGIN UPDATE backup_state SET token=hex(randomblob(16)) WHERE singleton=1; END;',
+        );
+      }
+    }
   }
   let hasFts = false;
   try {
@@ -1394,6 +1424,41 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
     }
     return { deletedCount: orphans.length, freedBytes };
   }
+  // Consume these iterators inside the same read transaction as the backup token.
+  function backupRows() {
+    function* notes() {
+      const tags = sql('SELECT tagId FROM note_tags WHERE noteId=? ORDER BY rowid');
+      for (const row of sql('SELECT * FROM notes ORDER BY rowid').iterate()) {
+        const value = noteFrom(
+          row,
+          tags.all(row.id).map((t) => t.tagId),
+        );
+        delete value.version;
+        yield value;
+      }
+    }
+    function* revisions() {
+      for (const r of sql('SELECT * FROM revisions ORDER BY rowid').iterate())
+        yield { ...r, snapshot: translateNoteLinks(JSON.parse(r.snapshot), profileScheme) };
+    }
+    function* attachments() {
+      for (const a of sql('SELECT * FROM attachments ORDER BY rowid').iterate())
+        yield { id: a.id, name: a.name, mime: a.mime, data: Buffer.from(a.bytes).toString('base64') };
+    }
+    return {
+      format: backupFormat,
+      version: 1,
+      books: allBooks(),
+      tags: allTags(),
+      prefs: allPrefs(),
+      agentReviews: sql(
+        'SELECT id,noteId,client,action,time,beforeNote FROM agent_changes ORDER BY rowid',
+      ).all(),
+      notes: notes(),
+      revisions: revisions(),
+      attachments: attachments(),
+    };
+  }
   function dumpLight() {
     const data = load();
     for (const n of data.notes) delete n.version;
@@ -1623,6 +1688,8 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       }),
     attachment,
     transaction,
+    backupRows,
+    backupToken: () => sql('SELECT token FROM backup_state WHERE singleton=1').get().token,
     dump: () => transaction(dump),
     dumpLight: () => transaction(dumpLight),
     restore,
