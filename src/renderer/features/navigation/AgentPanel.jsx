@@ -11,10 +11,10 @@ function groupActivity(activity, sessions, db) {
   const groups = new Map();
   const live = new Set(sessions.map((s) => s.sessionKey));
   const notes = new Map(db.notes.map((n) => [n.id, n]));
-  function group({ sessionKey, client }) {
+  function group({ sessionKey, client, workspace }) {
     const key = sessionKey || 'untracked-' + client;
     if (!groups.has(key))
-      groups.set(key, { key, client, sessionKey, connected: live.has(key), projects: new Map() });
+      groups.set(key, { key, client, workspace, sessionKey, connected: live.has(key), projects: new Map() });
     return groups.get(key);
   }
   for (const event of activity) {
@@ -144,7 +144,10 @@ export function AgentPanel({ activity, sessions, db, action }) {
                         className={group.connected ? 'live' : ''}
                         title={tr(group.connected ? 'Connected' : 'Recent activity')}
                       />
-                      <strong title={group.client}>{group.client}</strong>
+                      <strong title={group.client}>
+                        {group.client}
+                        {group.workspace && ' · ' + group.workspace}
+                      </strong>
                       <small>
                         {group.sessionKey ? '#' + group.sessionKey.slice(0, 4) : tr('No session')}
                       </small>

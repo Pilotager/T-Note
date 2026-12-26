@@ -83,13 +83,18 @@ const apiTools = [
     limit: { type: 'integer', minimum: 1, maximum: 100 },
     offset: { type: 'integer', minimum: 0, maximum: 100000 },
   }),
-  tool('search_notes', 'Search titles and Markdown bodies using the SQLite full-text index.', {
-    query: str,
-    bookId: str,
-    tagId: str,
-    status: statusEnum,
-    limit: { type: 'integer', minimum: 1, maximum: 100 },
-  }),
+  tool(
+    'search_notes',
+    'Search titles and Markdown. Returns up to five matching body lines per note with context and anchored URIs.',
+    {
+      query: str,
+      highlight: bool,
+      bookId: str,
+      tagId: str,
+      status: statusEnum,
+      limit: { type: 'integer', minimum: 1, maximum: 100 },
+    },
+  ),
   tool('read_note', 'Read a Markdown note by its stable ID.', { id: str }, ['id']),
   tool('get_backlinks', 'List active notes that link to the specified note ID.', { id: str }, ['id']),
   tool(
@@ -116,9 +121,20 @@ const apiTools = [
   ),
   tool(
     'patch_note',
-    'Apply a targeted text replacement, append, or prepend to a note body without resending the full note.',
+    'Patch one note. Supply edits for 1–100 ordered replacements saved together, or use find, append or prepend.',
     {
       id: str,
+      edits: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 100,
+        items: {
+          type: 'object',
+          properties: { find: str, replace: str, replaceAll: bool },
+          required: ['find', 'replace'],
+          additionalProperties: false,
+        },
+      },
       find: str,
       replace: str,
       replaceAll: bool,
@@ -141,6 +157,49 @@ const apiTools = [
   tool('create_tag', 'Create or find a tag.', { name: str, color: str }, ['name'], true),
 ];
 
+function matchingLines(note, query) {
+  const words = query.normalize('NFKC').toLowerCase().split(/\s+/);
+  const matches = [];
+  const lines = note.body.split(/\r?\n/);
+  for (let i = 0; i < lines.length && matches.length < 5; i++) {
+    const normalized = lines[i].normalize('NFKC').toLowerCase();
+    const hit = words.map((word) => normalized.indexOf(word)).filter((pos) => pos >= 0);
+    if (!hit.length) continue;
+    const start = Math.max(0, Math.min(...hit) - 80);
+    matches.push({
+      line: i + 1,
+      uri: 't-note://note/' + encodeURIComponent(note.id) + '#L' + (i + 1),
+      text: lines[i].slice(start, start + 300),
+      before: lines[i - 1]?.slice(-120) || '',
+      after: lines[i + 1]?.slice(0, 120) || '',
+    });
+  }
+  return matches;
+}
+
+// Keep only a display name. Never retain a client's absolute path.
+function workspaceName(params, headers) {
+  const hint =
+    headers['x-t-note-workspace'] ||
+    params?._meta?.['t-note/workspace'] ||
+    params?.clientInfo?.workspace ||
+    params?.roots?.[0]?.uri;
+  if (typeof hint !== 'string') return '';
+  try {
+    const path = hint.startsWith('file:') ? new URL(hint).pathname : hint;
+    return (
+      decodeURIComponent(path)
+        .split(/[\\/]/)
+        .filter(Boolean)
+        .pop()
+        ?.replace(/[\x00-\x1f]/g, '')
+        .slice(0, 64) || ''
+    );
+  } catch {
+    return '';
+  }
+}
+
 function summarizeNote(n, snippet) {
   const { body, ...meta } = n;
   const excerpt = String(body || '').slice(0, 200);
@@ -158,32 +217,30 @@ function readActiveNote(library, id) {
 }
 
 function applyPatch(library, params) {
-  const hasFind = Object.hasOwn(params, 'find');
-  const hasAppend = Object.hasOwn(params, 'append');
-  const hasPrepend = Object.hasOwn(params, 'prepend');
-  if (!hasFind && !hasAppend && !hasPrepend) {
-    throw Error('Provide at least one of find, append, or prepend.');
-  }
   const existing = readActiveNote(library, params.id);
-  let nextBody = String(existing.body ?? '');
-  if (hasFind) {
-    if (!params.find) throw Error('find must not be empty.');
-    const replacement = params.replace ?? '';
-    const first = nextBody.indexOf(params.find);
+  let nextBody = existing.body ?? '';
+  if (
+    params.edits &&
+    ['find', 'replace', 'replaceAll', 'append', 'prepend'].some((k) => Object.hasOwn(params, k))
+  )
+    throw Error('Do not mix edits with legacy patch fields.');
+  if (!params.edits && !['find', 'append', 'prepend'].some((k) => Object.hasOwn(params, k)))
+    throw Error('Provide edits, find, append or prepend.');
+  const edits = params.edits || (params.find !== undefined ? [params] : []);
+  for (const { find, replace = '', replaceAll } of edits) {
+    if (!find) throw Error('find must not be empty.');
+    const first = nextBody.indexOf(find);
     if (first === -1) throw Error('Target text not found in note body.');
-    if (params.replaceAll) {
-      nextBody = nextBody.split(params.find).join(replacement);
-    } else {
-      if (nextBody.indexOf(params.find, first + params.find.length) !== -1) {
-        throw Error(
-          'Target text matched multiple locations; pass replaceAll: true or provide more surrounding context.',
-        );
-      }
-      nextBody = nextBody.slice(0, first) + replacement + nextBody.slice(first + params.find.length);
-    }
+    if (!replaceAll && nextBody.indexOf(find, first + find.length) !== -1)
+      throw Error(
+        'Target text matched multiple locations; pass replaceAll: true or provide more surrounding context.',
+      );
+    nextBody = replaceAll
+      ? nextBody.split(find).join(replace)
+      : nextBody.slice(0, first) + replace + nextBody.slice(first + find.length);
   }
-  if (hasPrepend) nextBody = params.prepend + nextBody;
-  if (hasAppend) nextBody = nextBody + params.append;
+  if (params.prepend) nextBody = params.prepend + nextBody;
+  if (params.append) nextBody += params.append;
   return library.command('note.update', {
     id: existing.id,
     body: nextBody,
@@ -235,12 +292,12 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
     for (const [id, entry] of sessions) if (entry.lastSeen < earliest) sessions.delete(id);
     return [...sessions.values()]
       .filter((entry) => entry.client !== 't-note-self-test')
-      .map(({ client, sessionKey, lastSeen }) => ({ client, sessionKey, lastSeen }));
+      .map(({ client, workspace, sessionKey, lastSeen }) => ({ client, workspace, sessionKey, lastSeen }));
   }
   // A display key groups activity without sharing the transport's session header.
   function activityFor(session, events) {
     return (action, id, detail = {}) => {
-      const event = { sessionKey: session.sessionKey, ...detail };
+      const event = { sessionKey: session.sessionKey, workspace: session.workspace, ...detail };
       if (events) events.push({ action, id, event });
       else onActivity(action, id, session.client, event);
     };
@@ -306,7 +363,20 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         (spec.type === 'boolean' && typeof v !== 'boolean') ||
         (spec.type === 'number' && !Number.isFinite(v)) ||
         (spec.type === 'integer' && (!Number.isInteger(v) || v < spec.minimum || v > spec.maximum)) ||
-        (spec.type === 'array' && (!Array.isArray(v) || v.some((x) => typeof x !== 'string')))
+        (spec.type === 'array' &&
+          (!Array.isArray(v) ||
+            (k === 'edits'
+              ? v.length < 1 ||
+                v.length > 100 ||
+                v.some(
+                  (edit) =>
+                    !edit ||
+                    typeof edit.find !== 'string' ||
+                    typeof edit.replace !== 'string' ||
+                    (Object.hasOwn(edit, 'replaceAll') && typeof edit.replaceAll !== 'boolean') ||
+                    Object.keys(edit).some((key) => !Object.hasOwn(spec.items.properties, key)),
+                )
+              : v.some((x) => typeof x !== 'string'))))
       )
         throw Error('Invalid ' + k);
     }
@@ -456,7 +526,11 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
       const out = [];
       for (const hit of hits) {
         const n = byId.get(hit.id);
-        if (n && !n.trashed) out.push(summarizeNote(n, hit.snippet));
+        if (n && !n.trashed)
+          out.push({
+            ...summarizeNote(n, hit.snippet),
+            ...(params.highlight !== false ? { matches: matchingLines(n, q) } : {}),
+          });
       }
       return out;
     }
@@ -667,10 +741,16 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         if (msg.id === undefined && msg.method.startsWith('notifications/')) return reply(202);
         const sse = wantsSseOnly(req);
         let result;
+        if (session && !session.workspace) session.workspace = workspaceName(msg.params, req.headers);
         if (msg.method === 'initialize') {
           const client = String(msg.params?.clientInfo?.name || 'MCP client').slice(0, 80),
             key = randomUUID();
-          sessions.set(key, { client, sessionKey: randomUUID(), lastSeen: Date.now() });
+          sessions.set(key, {
+            client,
+            workspace: workspaceName(msg.params, req.headers),
+            sessionKey: randomUUID(),
+            lastSeen: Date.now(),
+          });
           while (sessions.size > 64) {
             sessions.delete(sessions.keys().next().value);
           }
@@ -751,7 +831,10 @@ function startServer({ library, port, token, writable, onChange, onActivity }) {
         if (url.pathname === '/notes')
           return reply(
             200,
-            dispatch('search_notes', { query: url.searchParams.get('q') || '' }),
+            dispatch('search_notes', {
+              query: url.searchParams.get('q') || '',
+              highlight: url.searchParams.get('highlight') === 'true',
+            }),
             'search_notes',
           );
         if (url.pathname === '/notebooks')

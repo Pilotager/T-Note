@@ -289,6 +289,14 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.equal(ftsHits[0].id, n2.id);
   assert.ok(typeof ftsHits[0].snippet === 'string' && ftsHits[0].snippet.includes('quantum'));
 
+  const lineHit = JSON.parse((await callTool('search_notes', { query: 'token' })).raw)[0];
+  assert.deepEqual(lineHit.matches[0], {
+    line: 2,
+    uri: 't-note://note/' + n1.id + '#L2',
+    text: 'Section: token token',
+    before: 'Initial overview.',
+    after: 'End.',
+  });
   const ftsFilteredOut = JSON.parse(
     (await callTool('search_notes', { query: 'quantum', bookId: workBook.id })).raw,
   );
@@ -437,6 +445,18 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   assert.ok(wrappedNote.body.startsWith('TOP\n'));
   assert.ok(wrappedNote.body.endsWith('\nBOTTOM'));
 
+  const sample = library.command('note.create', { body: 'one two' });
+  const patch = (edits) => callTool('patch_note', { id: sample.id, edits, expectedVersion: sample.version });
+  const first = { find: 'one', replace: 'three' };
+  for (const invalid of [[], [first, { find: 'missing', replace: '' }], [null], [{ find: 'two' }]]) {
+    assert.equal((await patch(invalid)).isError, true);
+    assert.equal(library.command('note.get', { id: sample.id }).body, 'one two');
+  }
+  const saved = await patch([first, { find: 'three two', replace: 'done' }]);
+  assert.ok(!saved.isError);
+  assert.equal(library.command('note.get', { id: sample.id }).body, 'done');
+  assert.equal(library.command('note.get', { id: sample.id }).version, sample.version + 1);
+
   // trash_note moves note to Trash (recoverable, not deleted) and hides it from read_note / resources/read
   const trashed = await callTool('trash_note', { id: n2.id });
   assert.equal(trashed.isError, false);
@@ -488,7 +508,10 @@ test('persistent local backup, plugin setup, configurable AI and retired publish
   assert.equal(await services.call('ai:edit', { instruction: 'shorten', text: 'Text' }), 'Edited');
   assert.equal(requests[0][0], 'http://localhost:9000/v1/chat/completions');
   await assert.rejects(services.call('share:publish', { id: note.id }), /Unknown desktop service/);
-  await assert.rejects(services.call('settings:set', { davURL: 'https://example.org' }), /Unknown preference/);
+  await assert.rejects(
+    services.call('settings:set', { davURL: 'https://example.org' }),
+    /Unknown preference/,
+  );
   assert.equal(requests.length, 1);
 });
 test('imports theme palette and CSS variables without running package scripts', async (t) => {
@@ -624,7 +647,12 @@ test('MCP activity keeps sessions separate, tracks only committed reviews and pr
     });
   };
   const connect = async () =>
-    (await rpc('initialize', { clientInfo: { name: 'Codex' } })).headers.get('mcp-session-id');
+    (
+      await rpc('initialize', {
+        clientInfo: { name: 'Codex' },
+        _meta: { 't-note/workspace': '/private/projects/Alpha' },
+      })
+    ).headers.get('mcp-session-id');
   const a = await connect(),
     b = await connect();
   const tool = async (session, name, args) =>
@@ -637,6 +665,8 @@ test('MCP activity keeps sessions separate, tracks only committed reviews and pr
   const state = await services.call('settings:get');
   assert.equal(state.mcpSessions.length, 2);
   assert.equal(state.activity.length, 3);
+  assert.equal(state.activity[0].workspace, 'Alpha');
+  assert.ok(!JSON.stringify(state).includes('/private/projects'));
   assert.ok(!JSON.stringify(state).includes(a) && !JSON.stringify(state).includes(b));
   const [toggle, resource, section] = state.activity;
   assert.ok(state.mcpSessions.some((s) => s.sessionKey === section.sessionKey));

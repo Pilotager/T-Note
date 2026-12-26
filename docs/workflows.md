@@ -138,3 +138,10 @@ Agent 可通过已有的笔记写入工具添加上述未决问题。通过 `lis
 ## 回归和性能测试
 
 `npm test` 运行单元测试，`npm run test:mac` 构建并执行 10 组 Electron 回归。`npm run benchmark` 创建 1 万篇和 5 万篇的临时库，记录建库、检索、首篇可编辑、列表挂载数量、连续切换及堆内存变化。长文档分屏输入和滚动跟随由 `tests/e2e/deep-workflows.cjs` 验证。测试结束自动清理临时库。
+
+### 精准搜索与批量修改
+
+- MCP 的 `search_notes` 默认每篇返回至多五条 `matches`，包含行号、定位链接、命中行和前后文。可传 `highlight: false` 关闭。HTTP 使用 `GET /notes?q=缓存&highlight=true` 开启。仅命中标题或标签时没有正文行。
+- `patch_note` 可传 `id`、`expectedVersion` 和 `edits: [{ "find": "原文", "replace": "新文" }]`。最多 100 处，依次匹配，全部成功才保存一次。旧版单次替换和追加参数仍有效，两种写法不能混用。
+- MCP 客户端可通过请求头 `X-T-Note-Workspace` 或初始化参数 `_meta["t-note/workspace"]` 提供项目名。界面仅展示最后一个目录名，未提供时仍用会话编号区别。
+- [拆分长笔记的 Agent Skill](../integrations/skills/t-note-split/SKILL.md) 可按需安装。原笔记保留 ID 和目录，详情移入带回链的子笔记。
