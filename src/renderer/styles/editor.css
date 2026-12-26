@@ -1816,54 +1816,6 @@
   color: var(--ed-muted);
   margin-left: 0.2em;
 }
-.note-link-progress {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 0.3em;
-  font-size: 0.78em;
-  color: var(--ed-muted);
-  vertical-align: middle;
-}
-.note-link-progress.completed {
-  color: var(--ed-task-bar-completed);
-}
-.note-link-bar {
-  display: inline-flex;
-  width: 28px;
-  height: 5px;
-  border: 1px solid var(--ed-task-bar-border);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.note-link-bar .progress {
-  background: var(--ed-task-bar-fg);
-}
-.note-link-bar .progress-remaining {
-  background: var(--ed-task-bar-bg);
-  flex: 1;
-}
-.note-link-progress.completed .note-link-bar {
-  border-color: var(--ed-task-bar-completed);
-}
-.note-link-progress.completed .note-link-bar .progress {
-  background: var(--ed-task-bar-completed);
-}
-.note-link-tag {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 0.25em;
-  padding: 0 6px;
-  min-height: 16px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  vertical-align: middle;
-  border: 1px solid color-mix(in srgb, var(--tag-color) 65%, var(--ed-line));
-  color: color-mix(in srgb, var(--tag-color) 54%, var(--ed-fg));
-  background: color-mix(in srgb, var(--tag-color) 15%, var(--ed-bg));
-}
-
 /* Enhanced fenced code block meta header */
 .ed-fence-meta {
   padding: 6px 10px;

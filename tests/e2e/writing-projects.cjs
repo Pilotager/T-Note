@@ -162,13 +162,20 @@ async function run() {
     await page.locator('.ed-preview .local-commit').filter({ hasText: hash }).waitFor();
     await view('edit');
     await btn('Toggle Inspector').click();
-    await page.locator('.ed-suggestions button').filter({ hasText: 'Cache policy' }).waitFor();
+    const links = page.locator('.ed-inspector-link').filter({ hasText: 'Cache policy' });
+    await links.first().waitFor();
+    await page.waitForFunction(async ()=>(await window.fold.command('note.suggest',{id:'plan'})).some(x=>x.id==='related'));
+    assert.equal(await links.count(),1);
+    assert.equal(await page.locator('.ed-suggestions button').filter({hasText:'Cache policy'}).count(),0);
     await shot('related');
     await btn('Toggle Inspector').click();
     await cm.locator('.live-link').click();
     await page.waitForFunction(() => document.querySelector('.ed-title')?.value === 'Cache policy');
     await page.keyboard.press('Meta+k');
     const search = page.getByLabel('Telescope search');
+    await page.locator('.picker-items').getByText('Recent Notes',{exact:true}).waitFor();
+    assert.equal(await page.locator('.picker-items button').count(),2);
+    assert.equal(await page.locator('.discovery-filters button').count(),4);
     for (const [query, label] of [
       ['文档校验', '文档校验'],
       ['p 文档校验', '文档校验'],

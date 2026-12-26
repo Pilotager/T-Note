@@ -1544,5 +1544,6 @@
   "Image edits": "图片编辑",
   "Plugin commands": "插件命令",
   "Open project file": "打开项目文件",
-  "Show agent sessions in sidebar": "在侧栏显示智能体会话"
+  "Show agent sessions in sidebar": "在侧栏显示智能体会话",
+  "Search notes, content or commands…": "搜索笔记、正文或命令…"
 }

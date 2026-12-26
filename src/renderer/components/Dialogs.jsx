@@ -179,6 +179,7 @@ export function Picker({
   const source = prefix?.[1];
   const term = prefix ? query.slice(prefix[0].length) : query;
   const search = term.toLocaleLowerCase();
+  const showRecent = telescope && !source && !search;
   const remote = useDiscovery(telescope, source, search, projectBooks);
   const preferred = useMemo(() => new Set(projectBooks), [projectBooks]);
 
@@ -196,12 +197,19 @@ export function Picker({
   }, [items, locale]);
 
   const { visible, totalMatched } = useMemo(() => {
+    if (showRecent) {
+      const recent = indexed
+        .filter((x) => x.item.source === 'n')
+        .sort((a, b) => (a.item.recent ?? Infinity) - (b.item.recent ?? Infinity))
+        .slice(0, 8)
+        .map((entry) => ({ ...entry, indices: [] }));
+      return { visible: recent, totalMatched: recent.length };
+    }
     const scored = [];
     for (const entry of indexed) {
       if (source && entry.item.source !== source) continue;
       if (!search) {
-        const score = telescope && !source && entry.item.recent !== undefined ? 100 - entry.item.recent : 0;
-        scored.push({ ...entry, score, indices: [] });
+        scored.push({ ...entry, score: 0, indices: [] });
         continue;
       }
       const labelHit = fuzzyMatch(entry.label, search);
@@ -237,7 +245,7 @@ export function Picker({
       visible: scored.length > PICKER_VISIBLE_LIMIT ? scored.slice(0, PICKER_VISIBLE_LIMIT) : scored,
       totalMatched: scored.length,
     };
-  }, [indexed, source, search, remote.items, preferred, telescope]);
+  }, [indexed, source, search, remote.items, preferred, telescope, showRecent]);
 
   const rows = useMemo(() => visible.map((entry) => entry.item), [visible]);
   const scope = title === 'Telescope' ? 'telescope' : 'notebookPicker';
@@ -280,7 +288,7 @@ export function Picker({
           aria-activedescendant={activeOptionId}
           aria-autocomplete="list"
           value={query}
-          placeholder={tr(placeholder)}
+          placeholder={tr(telescope ? 'Search notes, content or commands…' : placeholder)}
           aria-label={tr('{title} search', { title: tr(title) })}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -300,6 +308,9 @@ export function Picker({
       )}
       <div className={telescope ? 'discovery-body' : 'picker-body'}>
         <div className="picker-items" id={listId} aria-label={tr(title)}>
+          {showRecent && visible.length > 0 && (
+            <div className="note-section-header">{tr('Recent Notes')}</div>
+          )}
           {visible.map(({ item, label, detail, indices }, i) => (
             <button
               id={`${listId}-opt-${i}`}

@@ -16,7 +16,7 @@ import {
   Pencil,
   Pin,
 } from 'lucide-react';
-import { tr } from '../../lib/locale';
+import { bookName, tr } from '../../lib/locale';
 import { flattenBookTree } from '../../lib/notebooks';
 import { TagChoices } from '../../components/ControlKeys';
 import { MotionSurface } from '../../components/MotionSurfaces';
@@ -255,7 +255,7 @@ export function EditorHeader({
             onClick={() => togglePanel('books')}
           >
             <Book />
-            <span>{book?.name || tr('Notebook')}</span>
+            <span>{bookName(book) || tr('Notebook')}</span>
             <ChevronDown className="ed-caret" />
           </button>
           <AnimatePresence initial={false}>

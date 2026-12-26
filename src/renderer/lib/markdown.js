@@ -254,35 +254,13 @@ md.core.ruler.after('inline', 'note_structure', (state) => {
                   parts.push('<span class="note-link-anchor">' + escapeHTML(anchorLabel) + '</span>');
                 }
                 const counts = noteTaskCounts(target);
-                if (counts.total > 0) {
-                  const done = counts.checked === counts.total;
-                  const fill = (counts.checked / counts.total) * 28;
-                  parts.push(
-                    '<span class="note-link-progress' +
-                      (done ? ' completed' : '') +
-                      '"><span class="note-link-bar"><span class="progress" style="width:' +
-                      fill.toFixed(1) +
-                      'px"></span><span class="progress-remaining"></span></span>' +
-                      counts.checked +
-                      '\u00a0of\u00a0' +
-                      counts.total +
-                      '</span>',
-                  );
+                const context = [];
+                if (counts.total) context.push(tr('{done} of {total} tasks',{done:counts.checked,total:counts.total}));
+                for (const id of target.tagIds || []) {
+                  const tag=state.env.tagsById?.get(id);
+                  if (tag) context.push('#'+tag.name);
                 }
-                if (target.tagIds?.length && state.env.tagsById) {
-                  for (const tagId of target.tagIds) {
-                    const tag = state.env.tagsById.get(tagId);
-                    if (!tag) continue;
-                    const color = /^#[0-9a-f]{3,8}$/i.test(tag.color || '') ? tag.color : 'var(--ed-muted)';
-                    parts.push(
-                      '<span class="note-link-tag" style="--tag-color:' +
-                        color +
-                        '">' +
-                        escapeHTML(tag.name) +
-                        '</span>',
-                    );
-                  }
-                }
+                if (context.length && !child.attrGet('title')) child.attrSet('title',context.join(' · '));
                 const rich = new state.Token('html_inline', '', 0);
                 rich.content = parts.join('');
                 token.children.splice(j + 1, closeIndex - j - 1, rich);

@@ -74,7 +74,11 @@ export const EditorInspector = React.memo(function EditorInspector({
       clearTimeout(timer);
     };
   }, [note?.id, note?.isDraft, note?.trashed, notes, projectBooks]);
-  const suggested = suggestions?.id === note?.id ? suggestions.items : [];
+  const suggested = useMemo(() => {
+    if (!suggestions || suggestions.id !== note?.id) return [];
+    const linked = new Set([...ids, ...backlinkItems.map((b) => b.id)]);
+    return suggestions.items.filter((item) => !linked.has(item.id));
+  }, [note?.id, suggestions, ids, backlinkItems]);
   const labels = {
     file: 'Same file',
     tag: 'Shared tag',
@@ -160,13 +164,13 @@ export const EditorInspector = React.memo(function EditorInspector({
           )}
         </section>
 
-        <section className="ed-inspector-section">
-          <h3>
-            <CornerDownLeft size={12} />
-            <span>{tr('Backlinks')}</span>
-            {backlinkItems.length > 0 && <small>{backlinkItems.length}</small>}
-          </h3>
-          {backlinkItems.length ? (
+        {backlinkItems.length > 0 && (
+          <section className="ed-inspector-section">
+            <h3>
+              <CornerDownLeft size={12} />
+              <span>{tr('Backlinks')}</span>
+              <small>{backlinkItems.length}</small>
+            </h3>
             <div className="ed-inspector-links">
               {backlinkItems.map((item) => (
                 <button key={item.id} type="button" className="ed-inspector-link" {...hoverProps(item)}>
@@ -175,18 +179,16 @@ export const EditorInspector = React.memo(function EditorInspector({
                 </button>
               ))}
             </div>
-          ) : (
-            <p className="ed-inspector-empty">{tr('No backlinks')}</p>
-          )}
-        </section>
+          </section>
+        )}
 
-        <section className="ed-inspector-section">
-          <h3>
-            <Link2 size={12} />
-            <span>{tr('Outgoing Links')}</span>
-            {outgoing.length > 0 && <small>{outgoing.length}</small>}
-          </h3>
-          {outgoing.length ? (
+        {outgoing.length > 0 && (
+          <section className="ed-inspector-section">
+            <h3>
+              <Link2 size={12} />
+              <span>{tr('Outgoing Links')}</span>
+              <small>{outgoing.length}</small>
+            </h3>
             <div className="ed-inspector-links">
               {outgoing.map((item) => (
                 <button
@@ -201,10 +203,8 @@ export const EditorInspector = React.memo(function EditorInspector({
                 </button>
               ))}
             </div>
-          ) : (
-            <p className="ed-inspector-empty">{tr('No outgoing links')}</p>
-          )}
-        </section>
+          </section>
+        )}
         {suggested.length > 0 && (
           <section className="ed-inspector-section ed-suggestions">
             <h3>
