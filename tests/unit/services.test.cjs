@@ -636,7 +636,7 @@ test('backup checkpoints survive restart, cover settings and attachments, retry 
     library.command('note.create', { title: 'row ' + i, body: '这是第' + i + '行' });
   await svc.call('settings:set', { backupDirectory: dir });
   const first = await svc.call('backup:run');
-  const inode = statSync(first.path).ino;
+  const inode = require('node:fs').statSync(first.path).ino;
   await svc.close();
   library.close();
   const db = openLibrary(userDir);
@@ -644,7 +644,7 @@ test('backup checkpoints survive restart, cover settings and attachments, retry 
   svc = createServices({ library: db, userDir });
   t.after(() => svc.close());
   assert.equal((await svc.call('backup:run')).time, first.time);
-  assert.equal(statSync(first.path).ino, inode);
+  assert.equal(require('node:fs').statSync(first.path).ino, inode);
   db.command('prefs.set', { key: 'editorFontSize', value: 17 });
   await svc.call('backup:run');
   assert.equal(JSON.parse(readFileSync(first.path)).prefs.editorFontSize, 17);
