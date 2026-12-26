@@ -1427,7 +1427,6 @@ export default function WorkspaceApp() {
   const stableContext = useCallback((e, ctx) => handlersRef.current.context(e, ctx), []);
   const stableReveal = useCallback((t, a, r) => handlersRef.current.reveal(t, a, r), []);
   const stableWrite = useCallback((patch, update) => handlersRef.current.write(patch, update), []);
-  const stablePrefs = useCallback((patch) => handlersRef.current.prefs(patch), []);
   const stableAction = useCallback((name, p) => actions.current(name, p), []);
   const stableChangeWorkspace = useCallback((v) => {
     setWorkspace(v);
@@ -1527,7 +1526,6 @@ export default function WorkspaceApp() {
     onFocusMode: stableFocusMode,
     theme: actualTheme,
     prefs: db.prefs,
-    onPrefs: stablePrefs,
     backlinkVersion,
     loading: !ready,
     canBack,
@@ -1763,7 +1761,7 @@ export default function WorkspaceApp() {
                         ['erase', 'Delete Permanently…'],
                       ]
                     : [
-                        ['referencePack', 'Prepare AI References'],
+                        ['copyAIReference', 'Copy for AI'],
                         ['move', 'Move to Notebook…'],
                         ['setTags', 'Add Tags…'],
                         ['setStatus', 'Set Status…'],

@@ -1531,5 +1531,9 @@
   "Favorites": "收藏",
   "Search & Favorites": "搜索与收藏",
   "Task filter": "任务筛选",
-  "Recent searches": "最近搜索"
+  "Recent searches": "最近搜索",
+  "Copy for AI": "复制给 AI",
+  "Manage links…": "管理链接…",
+  "Alignment, crop and quality": "对齐、裁剪与压缩",
+  "Auto-close brackets and quotes": "自动配对括号和引号"
 }

@@ -67,11 +67,17 @@ async function run() {
     const doc = p.locator('.cm-content');
     await doc.waitFor();
     const original = await doc.evaluate((el) => el.cmTile.view.state.doc.toString());
-    await btn('Live Preview').click();
+    const toggleLive = async () => {
+      await p.keyboard.press('Meta+k');
+      await p.getByLabel('Telescope search').fill('> Live Preview');
+      await p.getByLabel('Telescope search').press('Enter');
+      await waitForDialogsToClose();
+    };
+    await toggleLive();
     await p.waitForFunction(() => !!document.querySelector('.fold-editor[data-live]'));
     await p.waitForFunction(() => !document.querySelector('.cm-content').textContent.includes('**bold**'));
     assert.equal(await doc.evaluate((el) => el.cmTile.view.state.doc.toString()), original);
-    await btn('Live Preview').click();
+    await toggleLive();
     await doc.evaluate((el) => {
       const v = el.cmTile.view;
       v.focus();
@@ -84,14 +90,24 @@ async function run() {
       (await window.fold.command('note.get', { id: 'doc' })).body.includes('changed'),
     );
     await waitForDialogsToClose();
-    await open('Note Connections');
+    await open('Manage links…');
     await p.locator('.link-network button').filter({ hasText: 'Next' }).waitFor();
     await leave();
     await open('Library Health');
     await btn('Rebuild indexes and check again').waitFor();
     await leave();
-    await open('Writing Preferences');
-    await leave();
+    const preferences = app.waitForEvent('window');
+    await p.keyboard.press('Meta+k');
+    await p.getByLabel('Telescope search').fill('> Writing Preferences');
+    await p.getByLabel('Telescope search').press('Enter');
+    const settings = await preferences;
+    await settings.getByText('Writing Preferences', { exact: true }).click();
+    await settings.getByRole('switch', { name: 'Typewriter mode' }).waitFor();
+    await settings.getByRole('switch', { name: 'Auto-close brackets and quotes' }).click();
+    await p.waitForFunction(
+      async () => (await window.fold.command('prefs.get')).prefs.autoCloseBrackets === false,
+    );
+    await settings.close();
     await open('Review AI Changes');
     await p.locator('.review-part input').first().uncheck();
     await btn('Keep selected changes').click();

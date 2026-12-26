@@ -130,7 +130,6 @@ const Editor = React.memo(function Editor({
   onFocusMode,
   theme = 'system',
   prefs = {},
-  onPrefs,
   readOnly = false,
   backlinkVersion = 0,
   loading = false,
@@ -141,7 +140,6 @@ const Editor = React.memo(function Editor({
   const peekLink = useRef(null);
   const [panel, setPanel] = useState('');
   const [tagInput, setTagInput] = useState('');
-  const [outlineInput, setOutlineInput] = useState('');
   const [selectionTools, setSelectionTools] = useState(null);
   const [linkTool, setLinkTool] = useState(null);
   const [imageTool, setImageTool] = useState(null);
@@ -220,7 +218,7 @@ const Editor = React.memo(function Editor({
   const readonly = readOnly || !!note?.trashed;
   const dark = theme === 'dark' || theme === 'kanagawa' || (theme === 'system' && systemDark);
   const locale = getLocale();
-  const needsParsed = mode !== 'edit' || panel === 'outline';
+  const needsParsed = mode !== 'edit';
   const input = useMemo(() => ({ sessionKey, body: note?.body || '' }), [sessionKey, note?.body]);
   const deferred = useDeferredValue(input);
   const deferredBody = deferred.sessionKey === sessionKey ? deferred.body : input.body;
@@ -244,7 +242,7 @@ const Editor = React.memo(function Editor({
   const book = books.find((b) => b.id === note?.bookId);
   const [backlinks, setBacklinks] = useState([]);
   useEffect(() => {
-    if (!currentId || note?.isDraft || (mode === 'edit' && !inspectorOpen && panel !== 'backlinks')) {
+    if (!currentId || note?.isDraft || !inspectorOpen) {
       setBacklinks([]);
       return;
     }
@@ -260,7 +258,7 @@ const Editor = React.memo(function Editor({
     return () => {
       cancelled = true;
     };
-  }, [currentId, note?.isDraft, backlinkVersion, mode, inspectorOpen, panel === 'backlinks']);
+  }, [currentId, note?.isDraft, backlinkVersion, inspectorOpen]);
   const chosenTags = (note?.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
   const matchingTags = tags.filter((t) => t.name.toLocaleLowerCase().includes(tagInput.toLocaleLowerCase()));
 
@@ -297,7 +295,6 @@ const Editor = React.memo(function Editor({
 
   function togglePanel(name) {
     setPanel((p) => (p === name ? '' : name));
-    if (name === 'outline') setOutlineInput('');
     if (name === 'tags') setTagInput('');
   }
 
@@ -856,8 +853,7 @@ const Editor = React.memo(function Editor({
         }
         break;
       case 'outline':
-        if (readOnly) togglePanel('outline');
-        else act('telescope', { source: 'toc' });
+        act('telescope', { source: 'toc' });
         break;
       case 'actions':
         togglePanel('actions');
@@ -871,9 +867,6 @@ const Editor = React.memo(function Editor({
         setDecisionDialog({ doc, from: detail.from ?? pos, to: detail.to ?? pos });
         break;
       }
-      case 'backlinks':
-        togglePanel('backlinks');
-        break;
       case 'inspector':
         toggleInspector();
         break;
@@ -1640,6 +1633,7 @@ const Editor = React.memo(function Editor({
     dark,
     vimMod,
     prefs.livePreview,
+    prefs.autoCloseBrackets,
     prefs.wrapLines,
     prefs.unwrapAtCursor,
     prefs.showLineNumbers,
@@ -2035,7 +2029,6 @@ const Editor = React.memo(function Editor({
         </div>
       )}
       <EditorHeader
-        prefs={prefs}
         note={note}
         books={books}
         book={book}
@@ -2059,12 +2052,10 @@ const Editor = React.memo(function Editor({
         chipKeys={chipKeys}
         onEdit={onEdit}
         act={act}
-        command={command}
         canBack={canBack}
         canForward={canForward}
         inspectorOpen={inspectorOpen}
         onToggleInspector={toggleInspector}
-        onToggleLive={() => onPrefs({ livePreview: !prefs.livePreview })}
       />
       <EditorMenus
         note={note}
@@ -2072,10 +2063,6 @@ const Editor = React.memo(function Editor({
         prefs={prefs}
         panel={panel}
         setPanel={setPanel}
-        outlineInput={outlineInput}
-        setOutlineInput={setOutlineInput}
-        outline={parsed.outline}
-        backlinks={backlinks}
         pasted={pasted}
         context={context}
         findQuery={findQuery}
@@ -2090,11 +2077,8 @@ const Editor = React.memo(function Editor({
         linkForm={linkForm}
         setLinkForm={setLinkForm}
         insertURL={insertURL}
-        goTo={goTo}
-        openNote={openNote}
         formatPasted={formatPasted}
         act={act}
-        command={command}
         setMedia={setMedia}
         resizeImage={resizeImage}
         copyAnchor={copyAnchor}
@@ -2164,13 +2148,6 @@ const Editor = React.memo(function Editor({
                 tasks={parsed.tasks}
                 decisions={parsed.decisions}
                 goTo={goTo}
-                backlinks={backlinks}
-                tags={tags}
-                readonly={readonly}
-                expandBacklinks={Boolean(prefs.expandBacklinks)}
-                onExpandBacklinks={(expandBacklinks) => onPrefs?.({ expandBacklinks })}
-                onEdit={onEdit}
-                openNote={openNote}
               />
               <div
                 key={sessionKey}
@@ -2194,6 +2171,9 @@ const Editor = React.memo(function Editor({
             activeLine={activeLine}
             openNote={openNote}
             goTo={goTo}
+            act={act}
+            readonly={readonly}
+            onEdit={onEdit}
             onClose={toggleInspector}
           />
         )}

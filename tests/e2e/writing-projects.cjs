@@ -139,6 +139,8 @@ async function run() {
     await page.getByRole('dialog', { name: 'Git project…' }).waitFor();
     await page.getByLabel('Code editor').selectOption('cursor');
     await btn('Choose repository…').click();
+    await page.getByRole('dialog',{name:'Git project…'}).waitFor({state:'detached'});
+    await cm.locator('[data-project-file]').dispatchEvent('pointerover');
     await cm.locator('.local-commit').filter({ hasText: hash }).waitFor();
     await cm.locator('[data-project-file]').click();
     await app
@@ -156,6 +158,7 @@ async function run() {
     await page.keyboard.press('Meta+z');
     assert.equal(await read(), body);
     await view('split');
+    await page.locator('.ed-preview [data-project-file]').dispatchEvent('pointerover');
     await page.locator('.ed-preview .local-commit').filter({ hasText: hash }).waitFor();
     await view('edit');
     await btn('Toggle Inspector').click();

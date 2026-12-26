@@ -39,7 +39,7 @@ export default function LinkCenter({ note, db, command, reveal, onClose }) {
     </div>
   );
   return (
-    <Dialog wide title="Note Connections" onClose={onClose}>
+    <Dialog wide title="Manage links…" onClose={onClose}>
       <div className="work-panel">
         {error && <p role="alert">{error}</p>}
         {plan ? (

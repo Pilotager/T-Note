@@ -22,6 +22,10 @@ const SETTINGS_INDEX = [
   { id: 'background', tab: 'General', label: 'Menu bar background mode', keywords: 'tray background dock 后台 菜单栏' },
   { id: 'privacy', tab: 'General', label: 'Privacy protection', keywords: 'screenshot privacy 隐私 截屏' },
   { id: 'theme', tab: 'Themes', label: 'Interface theme', keywords: 'theme dark light kanagawa 主题 外观 深色 浅色' },
+  { id: 'livePreview', tab: 'Editing', label: 'Live Preview', keywords: 'markdown 实时编辑' },
+  { id: 'autoCloseBrackets', tab: 'Editing', label: 'Auto-close brackets and quotes', keywords: '括号 引号 配对' },
+  { id: 'writing', tab: 'Editing', label: 'Writing Preferences', keywords: 'paste caret typewriter 光标 聚焦 打字机 粘贴' },
+  { id: 'toolbar', tab: 'Editing', label: 'Customize Formatting Toolbar', keywords: 'format 工具栏 格式' },
   { id: 'editorFontSize', tab: 'Editing', label: 'Font size', keywords: 'editor font size px 字号 字体 大小' },
   { id: 'editorLineHeight', tab: 'Editing', label: 'Line height', keywords: 'line height spacing 行高 行距' },
   { id: 'tabSize', tab: 'Editing', label: 'Tab size', keywords: 'tab indent spaces 缩进 制表符' },
@@ -277,6 +281,7 @@ export default function Preferences({
       requestAnimationFrame(() => {
         const el = scrollRef.current?.querySelector(`[data-setting-id="${CSS.escape(focusId)}"]`);
         if (!el) return;
+        if (el.tagName === 'DETAILS') el.open = true;
         const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
         el.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'center' });
         el.classList.remove('fp-jump-highlight');
@@ -428,7 +433,7 @@ export default function Preferences({
                   />
                 )}
                 {tab === 'Themes' && <ThemesTab prefs={prefs} plugins={plugins} updatePrefs={updatePrefs} />}
-                {tab === 'Editing' && <EditingTab prefs={prefs} updatePrefs={updatePrefs} say={say} />}
+                {tab === 'Editing' && <EditingTab aiEnabled={settings.aiEnabled} prefs={prefs} updatePrefs={updatePrefs} say={say} />}
                 {tab === 'Preview' && <PreviewTab prefs={prefs} updatePrefs={updatePrefs} />}
                 {tab === 'Keybindings' && <ShortcutPreferences prefs={prefs} onPrefs={onPrefs} />}
                 {tab === 'Data' && (

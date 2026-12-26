@@ -228,8 +228,7 @@
     transform: scale(0.97);
   }
 }
-.ed-menu-actions[data-motion='popup'],
-.ed-menu-outline[data-motion='popup'] {
+.ed-menu-actions[data-motion='popup'] {
   transform-origin: top right;
 }
 .agent-section {

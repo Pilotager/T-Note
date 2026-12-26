@@ -10,11 +10,9 @@ import {
   Columns2,
   EllipsisVertical,
   Eye,
-  Hash,
   Maximize2,
   Minimize2,
   PanelRight,
-  TextCursorInput,
   Pencil,
   Pin,
 } from 'lucide-react';
@@ -146,13 +144,10 @@ export function EditorHeader({
   chipKeys,
   onEdit,
   act,
-  command,
   canBack = true,
   canForward = true,
   inspectorOpen = false,
   onToggleInspector,
-  onToggleLive,
-  prefs = {},
 }) {
   const [composingTitle, setComposingTitle] = useState(null);
   const titleComposingRef = useRef(false);
@@ -198,26 +193,6 @@ export function EditorHeader({
           ))}
         </div>
         <div className="ed-top-end">
-          <Button
-            label={tr('Live Preview')}
-            active={!!prefs.livePreview}
-            aria-pressed={!!prefs.livePreview}
-            onClick={() => {
-              if (mode === 'preview') onMode('edit');
-              onToggleLive();
-            }}
-          >
-            <TextCursorInput />
-          </Button>
-          <button
-            type="button"
-            className="ed-button ed-menu-trigger"
-            title={tr('Table of contents')}
-            aria-label={tr('Table of contents')}
-            onClick={() => command('outline')}
-          >
-            <Hash />
-          </button>
           <button
             type="button"
             className={'ed-button' + (inspectorOpen ? ' active' : '')}

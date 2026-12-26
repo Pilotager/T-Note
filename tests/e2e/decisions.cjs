@@ -34,8 +34,9 @@ async function run() {
         return (await window.fold.command('note.get', { id })).body;
       }, id);
     await mode('split');
-    await page.locator('.ed-note-actions-trigger').click();
-    await page.getByRole('menuitem', { name: 'Insert decision…' }).click();
+    await page.keyboard.press('Meta+k');
+    await page.getByLabel('Telescope search').fill('> Insert decision');
+    await page.getByLabel('Telescope search').press('Enter');
     await page.getByLabel('Question', { exact: true }).fill('Which <cache>?');
     const options = page.getByLabel('Options, one per line');
     await options.fill('Local\nLocal');
@@ -68,7 +69,7 @@ async function run() {
     await button('Pending decisions · 1').click();
     await page.getByRole('radio', { name: 'Yes' }).check();
     await button('Confirm choice').click();
-    await button('Decisions made · 1').waitFor();
+    await page.locator('.decision-count').waitFor({state:'detached'});
     assert.equal(await read('long'), long.replace('[ ] Yes', '[x] Yes'));
     await page.locator('[data-note-id=plan]').click();
     await mode('edit');

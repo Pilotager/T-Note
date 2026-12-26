@@ -1,3 +1,4 @@
+import { formatting } from '../../editor/constants';
 import React from 'react';
 import { tr } from '../../../lib/locale';
 import { flattenBookTree } from '../../../lib/notebooks';
@@ -23,7 +24,11 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
             </option>
           </select>
         </Field>
-        <Field id="defaultBook" title={tr('Default notebook')} hint={tr('Where new notes are filed from All Notes.')}>
+        <Field
+          id="defaultBook"
+          title={tr('Default notebook')}
+          hint={tr('Where new notes are filed from All Notes.')}
+        >
           <select
             aria-label={tr('Default notebook')}
             value={prefs.defaultBookId || 'inbox'}
@@ -38,9 +43,13 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
         </Field>
       </Section>
       <Section title={tr('Quick access')}>
-        {['pinTasks','pinDaily'].map((key,i) => {
+        {['pinTasks', 'pinDaily'].map((key, i) => {
           const title = tr(i ? 'Pin Daily Note to sidebar' : 'Pin Task Center to sidebar');
-          return <Field key={key} id={key} title={title}><Toggle text={title} value={!!prefs[key]} change={v=>updatePrefs({[key]:v})}/></Field>;
+          return (
+            <Field key={key} id={key} title={title}>
+              <Toggle text={title} value={!!prefs[key]} change={(v) => updatePrefs({ [key]: v })} />
+            </Field>
+          );
         })}
         <Field
           id="quickNote"
@@ -87,10 +96,38 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
 }
 
 const BUILTIN_PALETTES = {
-  kanagawa: { bg: '#23232b', surface: '#2a2a33', fg: '#dcd8be', heading: '#d27e99', link: '#7fb4ca', code: '#ffa066' },
-  light: { bg: '#ffffff', surface: '#f5f6f8', fg: '#26292d', heading: '#da297b', link: '#13998c', code: '#b65112' },
-  dark: { bg: '#0b0b0b', surface: '#191919', fg: '#e6e6e6', heading: '#f174b4', link: '#39b6aa', code: '#f0ad69' },
-  system: { bg: '#23252d', surface: '#323540', fg: '#e5e7eb', heading: '#e879a9', link: '#52b7aa', code: '#f0a969' },
+  kanagawa: {
+    bg: '#23232b',
+    surface: '#2a2a33',
+    fg: '#dcd8be',
+    heading: '#d27e99',
+    link: '#7fb4ca',
+    code: '#ffa066',
+  },
+  light: {
+    bg: '#ffffff',
+    surface: '#f5f6f8',
+    fg: '#26292d',
+    heading: '#da297b',
+    link: '#13998c',
+    code: '#b65112',
+  },
+  dark: {
+    bg: '#0b0b0b',
+    surface: '#191919',
+    fg: '#e6e6e6',
+    heading: '#f174b4',
+    link: '#39b6aa',
+    code: '#f0ad69',
+  },
+  system: {
+    bg: '#23252d',
+    surface: '#323540',
+    fg: '#e5e7eb',
+    heading: '#e879a9',
+    link: '#52b7aa',
+    code: '#f0a969',
+  },
 };
 
 export function ThemesTab({ prefs, plugins, updatePrefs }) {
@@ -102,9 +139,7 @@ export function ThemesTab({ prefs, plugins, updatePrefs }) {
           ['light', 'Light'],
           ['dark', 'Dark'],
           ['system', 'Follow macOS'],
-          ...plugins
-            .filter((x) => x.enabled && x.kind === 'theme')
-            .map((x) => [x.id, x.name, x.swatches]),
+          ...plugins.filter((x) => x.enabled && x.kind === 'theme').map((x) => [x.id, x.name, x.swatches]),
         ].map(([id, label, swatches]) => {
           const pal = BUILTIN_PALETTES[id] || {
             bg: swatches?.[0] || '#23232b',
@@ -121,7 +156,11 @@ export function ThemesTab({ prefs, plugins, updatePrefs }) {
               key={id}
               onClick={() => updatePrefs({ theme: id })}
             >
-              <div className="fp-theme-preview" aria-hidden="true" style={{ background: pal.bg, color: pal.fg }}>
+              <div
+                className="fp-theme-preview"
+                aria-hidden="true"
+                style={{ background: pal.bg, color: pal.fg }}
+              >
                 <div className="fp-theme-rail" style={{ background: pal.surface }}>
                   <span style={{ background: pal.heading }} />
                   <span style={{ background: pal.link }} />
@@ -144,9 +183,21 @@ export function ThemesTab({ prefs, plugins, updatePrefs }) {
   );
 }
 
-export function EditingTab({ prefs, updatePrefs, say }) {
+export function EditingTab({ prefs, updatePrefs, say, aiEnabled }) {
   return (
     <Section title={tr('Editor')}>
+      {['livePreview', 'autoCloseBrackets'].map((key, i) => {
+        const title = tr(i ? 'Auto-close brackets and quotes' : 'Live Preview');
+        return (
+          <Field id={key} key={key} title={title}>
+            <Toggle
+              text={title}
+              value={i ? prefs[key] !== false : !!prefs[key]}
+              change={(v) => updatePrefs({ [key]: v })}
+            />
+          </Field>
+        );
+      })}
       <Field id="editorFontSize" title={tr('Font size')}>
         <select
           value={prefs.editorFontSize || 13}
@@ -293,13 +344,56 @@ export function EditingTab({ prefs, updatePrefs, say }) {
           change={(v) => updatePrefs({ spellcheck: v })}
         />
       </Field>
-      <Field title={tr('Inline AI suggestions')}>
-        <Toggle
-          text={tr('Automatically suggest next edit when pausing')}
-          value={!!prefs.nesTriggerOnIdle}
-          change={(v) => updatePrefs({ nesTriggerOnIdle: v })}
-        />
-      </Field>
+      {aiEnabled && (
+        <Field title={tr('Inline AI suggestions')}>
+          <Toggle
+            text={tr('Automatically suggest next edit when pausing')}
+            value={!!prefs.nesTriggerOnIdle}
+            change={(v) => updatePrefs({ nesTriggerOnIdle: v })}
+          />
+        </Field>
+      )}
+      <details data-setting-id="writing">
+        <summary>{tr('Writing Preferences')}</summary>
+        {['typewriter', 'paragraphFocus', 'smoothCursor', 'chapterBar'].map((key, i) => {
+          const title = tr(
+            ['Typewriter mode', 'Focus current paragraph', 'Smooth caret', 'Chapter and progress'][i],
+          );
+          return (
+            <Field key={key} title={title}>
+              <Toggle text={title} value={!!prefs[key]} change={(v) => updatePrefs({ [key]: v })} />
+            </Field>
+          );
+        })}
+        <Field title={tr('Rich paste')}>
+          <select
+            value={prefs.pasteMode || 'markdown'}
+            onChange={(e) => updatePrefs({ pasteMode: e.target.value })}
+          >
+            <option value="markdown">{tr('Convert to Markdown')}</option>
+            <option value="plain">{tr('Plain text')}</option>
+            <option value="clean">{tr('Clean whitespace')}</option>
+          </select>
+        </Field>
+      </details>
+      <details data-setting-id="toolbar">
+        <summary>{tr('Customize Formatting Toolbar')}</summary>
+        {formatting.map(([key, label]) => (
+          <Field key={key} title={tr(label)}>
+            <Toggle
+              text={tr(label)}
+              value={!prefs.hiddenTools?.includes(key)}
+              change={(v) =>
+                updatePrefs({
+                  hiddenTools: v
+                    ? (prefs.hiddenTools || []).filter((k) => k !== key)
+                    : [...(prefs.hiddenTools || []), key],
+                })
+              }
+            />
+          </Field>
+        ))}
+      </details>
     </Section>
   );
 }

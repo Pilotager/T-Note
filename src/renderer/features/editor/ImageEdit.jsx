@@ -70,7 +70,6 @@ export default function ImageEdit({ item, close, apply }) {
             }}
           />
         </div>
-        <input type="file" accept="image/*" onChange={(e) => setSource(e.target.files?.[0])} />
         <label>
           {tr('Width')} · {width}
           {unit}{' '}
@@ -93,32 +92,38 @@ export default function ImageEdit({ item, close, apply }) {
             <option>%</option>
             <option>px</option>
           </select>
-          {['left', 'center', 'right'].map((a) => (
-            <button key={a} aria-pressed={align === a} onClick={() => setAlign(a)}>
-              {tr(a)}
-            </button>
-          ))}
         </div>
-        <label>
-          {tr('Center crop')} · {crop}%{' '}
-          <input
-            type="range"
-            min={10}
-            max={100}
-            value={crop}
-            onChange={(e) => setCrop(Number(e.target.value))}
-          />
-        </label>
-        <label>
-          {tr('Quality')} · {quality}%{' '}
-          <input
-            type="range"
-            min={10}
-            max={100}
-            value={quality}
-            onChange={(e) => compress(Number(e.target.value))}
-          />
-        </label>
+        <details>
+          <summary>{tr('Alignment, crop and quality')}</summary>
+          <input type="file" accept="image/*" onChange={(e) => setSource(e.target.files?.[0])} />
+          <div className="work-controls">
+            {['left', 'center', 'right'].map((a) => (
+              <button key={a} aria-pressed={align === a} onClick={() => setAlign(a)}>
+                {tr(a)}
+              </button>
+            ))}
+          </div>
+          <label>
+            {tr('Center crop')} · {crop}%{' '}
+            <input
+              type="range"
+              min={10}
+              max={100}
+              value={crop}
+              onChange={(e) => setCrop(Number(e.target.value))}
+            />
+          </label>
+          <label>
+            {tr('Quality')} · {quality}%{' '}
+            <input
+              type="range"
+              min={10}
+              max={100}
+              value={quality}
+              onChange={(e) => compress(Number(e.target.value))}
+            />
+          </label>
+        </details>
         {error && <p role="alert">{error}</p>}
         <button disabled={busy} onClick={save}>
           {tr('Save')}

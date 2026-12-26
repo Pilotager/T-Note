@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { ArrowUpRight, CornerDownLeft, Hash, Link2, Network, X } from 'lucide-react';
+import { MetadataDateTime } from './PreviewMetadata';
 import { tr } from '../../lib/locale';
 import { createPortal } from 'react-dom';
 import { fold } from '../../lib/bridge';
@@ -15,6 +16,9 @@ export const EditorInspector = React.memo(function EditorInspector({
   openNote,
   goTo,
   onClose,
+  act,
+  onEdit,
+  readonly,
 }) {
   const [stable, setStable] = React.useState(body);
   React.useEffect(() => {
@@ -129,57 +133,6 @@ export const EditorInspector = React.memo(function EditorInspector({
       </header>
 
       <div className="ed-inspector-scroll">
-        <section className="ed-inspector-stats" aria-label={tr('Document Stats')}>
-          <div className="ed-stat-tile">
-            <strong>{stats.words.toLocaleString()}</strong>
-            <span>{tr('Words')}</span>
-          </div>
-          <div className="ed-stat-tile">
-            <strong>{stats.chars.toLocaleString()}</strong>
-            <span>{tr('Characters')}</span>
-          </div>
-          <div className="ed-stat-tile">
-            <strong>{stats.readMinutes > 0 ? tr('{min} min', { min: stats.readMinutes }) : '—'}</strong>
-            <span>{tr('Read time')}</span>
-          </div>
-          <div className="ed-stat-tile">
-            <strong>
-              {stats.tasks.total > 0
-                ? stats.tasks.checked + '/' + stats.tasks.total
-                : stats.lines.toLocaleString()}
-            </strong>
-            <span>{stats.tasks.total > 0 ? tr('Tasks') : tr('Lines')}</span>
-          </div>
-        </section>
-
-        {suggested.length > 0 && (
-          <section className="ed-inspector-section ed-suggestions">
-            <h3>
-              <Network size={12} />
-              <span>{tr('Related notes')}</span>
-              <small>{suggested.length}</small>
-            </h3>
-            <div className="ed-inspector-links">
-              {suggested.map((item) => {
-                const evidence = item.reasons.map(([key, value]) =>
-                  [tr(labels[key]), value].filter(Boolean).join(' · '),
-                );
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="ed-inspector-link"
-                    title={evidence.join(' / ')}
-                    {...hoverProps(item)}
-                  >
-                    <strong>{item.title || tr('Untitled')}</strong>
-                    <span className="ed-inspector-context">{evidence.slice(0, 2).join(' / ')}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
         <section className="ed-inspector-section">
           <h3>
             <Hash size={12} />
@@ -251,6 +204,82 @@ export const EditorInspector = React.memo(function EditorInspector({
           ) : (
             <p className="ed-inspector-empty">{tr('No outgoing links')}</p>
           )}
+        </section>
+        {suggested.length > 0 && (
+          <section className="ed-inspector-section ed-suggestions">
+            <h3>
+              <Network size={12} />
+              <span>{tr('Related notes')}</span>
+              <small>{suggested.length}</small>
+            </h3>
+            <div className="ed-inspector-links">
+              {suggested.map((item) => {
+                const evidence = item.reasons.map(([key, value]) =>
+                  [tr(labels[key]), value].filter(Boolean).join(' · '),
+                );
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="ed-inspector-link"
+                    title={evidence.join(' / ')}
+                    {...hoverProps(item)}
+                  >
+                    <strong>{item.title || tr('Untitled')}</strong>
+                    <span className="ed-inspector-context">{evidence.slice(0, 2).join(' / ')}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+        {!note.isDraft && !readonly && (
+          <button className="ed-inspector-link compact" onClick={() => act('connections')}>
+            {tr('Manage links…')}
+          </button>
+        )}
+        <section className="ed-inspector-section">
+          <h3>{tr('Document Stats')}</h3>
+          {['createdAt', 'updatedAt'].map((field) =>
+            note[field] ? (
+              <div className="inspector-date" key={field}>
+                <span>{tr(field === 'createdAt' ? 'Created at' : 'Updated at')}</span>
+                <MetadataDateTime
+                  field={field}
+                  value={note[field]}
+                  readonly={readonly}
+                  onSubmit={(value) => onEdit({ [field]: value })}
+                />
+              </div>
+            ) : null,
+          )}
+          {!note.isDraft && (
+            <button className="ed-inspector-link compact" onClick={() => act('history')}>
+              {tr('Revision History…')}
+            </button>
+          )}
+        </section>
+        <section className="ed-inspector-stats" aria-label={tr('Document Stats')}>
+          <div className="ed-stat-tile">
+            <strong>{stats.words.toLocaleString()}</strong>
+            <span>{tr('Words')}</span>
+          </div>
+          <div className="ed-stat-tile">
+            <strong>{stats.chars.toLocaleString()}</strong>
+            <span>{tr('Characters')}</span>
+          </div>
+          <div className="ed-stat-tile">
+            <strong>{stats.readMinutes > 0 ? tr('{min} min', { min: stats.readMinutes }) : '—'}</strong>
+            <span>{tr('Read time')}</span>
+          </div>
+          <div className="ed-stat-tile">
+            <strong>
+              {stats.tasks.total > 0
+                ? stats.tasks.checked + '/' + stats.tasks.total
+                : stats.lines.toLocaleString()}
+            </strong>
+            <span>{stats.tasks.total > 0 ? tr('Tasks') : tr('Lines')}</span>
+          </div>
         </section>
       </div>
       {hover &&

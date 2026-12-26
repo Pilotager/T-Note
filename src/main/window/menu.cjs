@@ -177,7 +177,7 @@ function installNativeMenu({ app, Menu, prefs, userKeymap, tr, sendAction, creat
               sep,
               it('Revision History…', 'history'),
               it('Copy Note Link', 'copyLink'),
-              it('Copy Note Reference for AI', 'copyAIReference'),
+              it('Copy for AI', 'copyAIReference'),
               cmd('Copy Note URI', 'core:copy-note-uri', 'list'),
               it('Manage Tags…', 'manageTags'),
             ],

@@ -97,7 +97,7 @@ async function run() {
         document
           .querySelector(s)
           .getAnimations()
-          .some((a) => a.transitionProperty === 'background-color'),
+          .some((a) => a.transitionProperty === (s === '.ed-preview-metadata' ? 'color' : 'background-color')),
       ),
     );
     await wait(220);

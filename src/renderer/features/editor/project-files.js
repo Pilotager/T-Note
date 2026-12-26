@@ -3,9 +3,9 @@ import { fold } from '../../lib/bridge';
 import { tr, feedback } from '../../lib/locale';
 import { editors } from '../../../shared/projects.cjs';
 
-// Load only visible paths, including newly mounted CodeMirror widgets.
+// Fetch commit history on demand. Event delegation covers new CodeMirror widgets.
 // Multiple fences for one file share a lookup until the window regains focus.
-export function useProjectFiles({ pane, project, note, mode, live, html, onAction, toast }) {
+export function useProjectFiles({ pane, project, note, mode, live, onAction, toast }) {
   const bookId = note?.bookId;
   const cache = useRef(new Map());
   useEffect(() => {
@@ -15,7 +15,6 @@ export function useProjectFiles({ pane, project, note, mode, live, html, onActio
     const root = pane.current;
     if (!root || !bookId || (!live && mode === 'edit')) return;
     let disposed = false;
-    const seen = new WeakSet();
     function load(el) {
       const filename = el.dataset.projectFile;
       const info = el.parentElement?.querySelector('.local-commit');
@@ -28,47 +27,34 @@ export function useProjectFiles({ pane, project, note, mode, live, html, onActio
         cache.current.get(filename) || fold.system('project.commit', { bookId, filename }).catch(() => null);
       cache.current.set(filename, pending);
       pending.then((data) => {
-        if (!data || disposed || !el.isConnected) return;
+        if (!data || disposed || !el.isConnected || cache.current.get(filename) !== pending) return;
         info.textContent = data.hash;
         info.title = tr('Latest commit') + ' · ' + data.subject;
       });
     }
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries)
-        if (entry.isIntersecting) {
-          observer.unobserve(entry.target);
-          load(entry.target);
-        }
-    });
-    function observe(el) {
-      if (seen.has(el)) return;
-      seen.add(el);
-      observer.observe(el);
-    }
     const selector = '[data-project-file]';
-    root.querySelectorAll(selector).forEach(observe);
-    const updates = new MutationObserver((records) => {
-      for (const record of records)
-        for (const node of record.addedNodes) {
-          if (node.nodeType !== 1) continue;
-          if (node.matches(selector)) observe(node);
-          node.querySelectorAll(selector).forEach(observe);
-        }
-    });
-    const cm = root.querySelector('.cm-content');
-    if (live && cm) updates.observe(cm, { childList: true, subtree: true });
+    function inspect(event) {
+      const el = event.target.closest?.(selector);
+      if (el) load(el);
+    }
     function refresh() {
       cache.current.clear();
-      root.querySelectorAll(selector).forEach((el) => observer.observe(el));
+      root.querySelectorAll('.local-commit').forEach((el) => {
+        el.textContent = '';
+        el.title = '';
+      });
     }
+    if (!project) refresh();
+    root.addEventListener('pointerover', inspect);
+    root.addEventListener('focusin', inspect);
     window.addEventListener('focus', refresh);
     return () => {
       disposed = true;
-      observer.disconnect();
-      updates.disconnect();
+      root.removeEventListener('pointerover', inspect);
+      root.removeEventListener('focusin', inspect);
       window.removeEventListener('focus', refresh);
     };
-  }, [pane, project, bookId, note?.id, mode, live, html]);
+  }, [pane, project, bookId, note?.id, mode, live]);
   return (filename, line) => {
     if (!project) return onAction('project', { bookId });
     fold.system('project.open', { bookId, filename, line }).catch((e) => toast(feedback(e.message)));

@@ -358,6 +358,7 @@ export function displayExtensions(prefs = {}, api, vimMod = null) {
     prefs.showInvisibleChars === true ? highlightWhitespace() : [],
     prefs.highlightTrailingWhitespace === true ? highlightTrailingWhitespace() : [],
     activeVim ? activeVim.vimExtensions() : [],
+    prefs.autoCloseBrackets === false ? [] : [closeBrackets(),keymap.of(closeBracketsKeymap)],
     prefs.livePreview ? liveMode : [],
     prefs.wrapLines !== false ? EditorView.lineWrapping : [],
     prefs.wrapLines !== false && prefs.unwrapAtCursor === true ? unwrapAtCursorPlugin : [],
@@ -526,7 +527,6 @@ export function createExtensions(api) {
     search({ top: true }),
     highlightSelectionMatches(),
     autocompletion({ override: [complete], activateOnTypingDelay: 60, interactionDelay: 0 }),
-    closeBrackets(),
     Prec.highest(
       keymap.of([
         { key: 'Tab', run: acceptSuggestion },
@@ -536,7 +536,6 @@ export function createExtensions(api) {
     keymap.of([
       ...completionKeymap,
       ...markdownKeymap,
-      ...closeBracketsKeymap,
       ...defaultKeymap,
       ...searchKeymap,
       ...historyKeymap,

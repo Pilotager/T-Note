@@ -5,7 +5,6 @@ import { getLocale, tr } from '../../lib/locale';
 import { bookBranch, notebookPath } from '../../lib/notebooks';
 import { noteMarkdownLink } from '../../lib/note-links';
 import { starterBooks, startingPages } from '../../lib/starter-books';
-import { formatting } from '../editor/constants';
 import { statuses } from '../navigation';
 import { focusListNote } from './layout';
 import { buildTelescopeModal } from './telescope';
@@ -149,39 +148,8 @@ export async function runWorkspaceAction(name, p, ctx) {
       );
     }
     case 'toolbar':
-      return form(
-        'Customize Formatting Toolbar',
-        formatting.map(([key, label]) => ({
-          key,
-          label,
-          type: 'checkbox',
-          value: !db.prefs.hiddenTools?.includes(key),
-        })),
-        (v) => prefs({ hiddenTools: Object.keys(v).filter((key) => !v[key]) }),
-      );
     case 'writing':
-      return form(
-        'Writing Preferences',
-        [
-          ...['typewriter', 'paragraphFocus', 'smoothCursor', 'chapterBar'].map((key, i) => ({
-            key,
-            label: ['Typewriter mode', 'Focus current paragraph', 'Smooth caret', 'Chapter and progress'][i],
-            type: 'checkbox',
-            value: !!db.prefs[key],
-          })),
-          {
-            key: 'pasteMode',
-            label: 'Rich paste',
-            value: db.prefs.pasteMode || 'markdown',
-            options: [
-              { value: 'markdown', label: tr('Convert to Markdown') },
-              { value: 'plain', label: tr('Plain text') },
-              { value: 'clean', label: tr('Clean whitespace') },
-            ],
-          },
-        ],
-        prefs,
-      );
+      return act('preferences',{tab:'Editing'});
     case 'pasteTable':
       return dispatchEditorEvent('pasteTable');
     case 'insertDecision':
@@ -785,6 +753,7 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     }
     case 'copyAIReference': {
+      if (ids.length>1 && p.selection===undefined) return act('referencePack',{ids});
       if (!target || target.trashed) return;
       // The catalog can contain only an excerpt. Reading the note also flushes its pending edits.
       const source = await fold.command('note.get', { id: target.id });
@@ -809,20 +778,6 @@ export async function runWorkspaceAction(name, p, ctx) {
         const fullNote = await fold.command('note.get', { id: target.id });
         const revisions = await fold.command('revision.list', { id: target.id, summary: true });
         setModal({ kind: 'history', note: fullNote || target, revisions });
-      }
-      return;
-    case 'backlinks':
-      if (target) {
-        const links = await fold.command('note.backlinks', { id: target.id, summary: true });
-        chooseItem(
-          'Linked to This Note',
-          (links || []).map((n) => ({
-            key: n.id,
-            label: n.title || 'Untitled',
-            detail: notebookPath(db.books, n.bookId),
-          })),
-          (r) => reveal(r.key, 'L' + links.find((n) => n.id === r.key).line),
-        );
       }
       return;
     case 'newWindow':

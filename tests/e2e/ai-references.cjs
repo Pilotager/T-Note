@@ -37,7 +37,7 @@ async function main() {
 
     await row(other.id).click();
     await row(source.id).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Copy Note Reference for AI' }).click();
+    await page.getByRole('menuitem', { name: 'Copy for AI' }).click();
     await expectClipboard('Note: ' + link() + '\n\n' + body);
 
     const editor = page.locator('.cm-content');
@@ -48,7 +48,7 @@ async function main() {
       v.dispatch({ selection: { anchor: doc.line(5).from, head: doc.line(3).from + 6 } });
     });
     await page.locator('.cm-line').filter({ hasText: 'second line' }).click({ button: 'right' });
-    await page.getByRole('button', { name: 'Copy Selection Reference for AI' }).click();
+    await page.getByRole('button', { name: 'Copy for AI' }).click();
     await expectClipboard('Selection: ' + link('#L3-L4') + '\n\n**bold** line\nsecond line\n');
 
     await page.keyboard.press('Meta+e');
@@ -61,12 +61,12 @@ async function main() {
         window.getSelection().addRange(range);
       });
       await el.click({ button: 'right' });
-      await page.getByRole('button', { name: 'Copy Selection Reference for AI' }).click();
+      await page.getByRole('button', { name: 'Copy for AI' }).click();
     }
     await copyPreviewText('bold');
     await expectClipboard('Selection: ' + link('#L3') + '\n\nbold');
     await page.locator('.ed-note-actions-trigger').click();
-    await page.getByRole('menuitem', { name: 'Copy Note Reference for AI' }).click();
+    await page.getByRole('menuitem', { name: 'Copy for AI' }).click();
     await expectClipboard('Note: ' + link() + '\n\n' + body);
 
     await page.keyboard.press('Meta+p');

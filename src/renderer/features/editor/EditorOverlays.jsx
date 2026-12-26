@@ -9,9 +9,7 @@ import {
   Columns2,
   ExternalLink,
   FilePlus2,
-  Hash,
   Link as LinkIcon,
-  ListChecks,
   Minus,
   Plus,
   Rows2,
@@ -28,7 +26,7 @@ import { Button, Menu } from './EditorPrimitives';
 import { MediaViewer } from './MediaViewer';
 import keys from '../../../shared/keybindings.cjs';
 
-function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
+function NoteActionsMenu({ note, readonly, prefs, act, close }) {
   const menu = useRef(null);
   const present = useIsPresent();
   const bindings = useMemo(() => keys.catalog(prefs), [prefs]);
@@ -39,12 +37,8 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
       [note.pinned ? 'Unpin Note' : 'Pin to Top', 'pin'],
     ],
     [
-      ['Git project…', 'project'],
-      ['Insert decision…', 'insertDecision'],
       ['Copy Note Link', 'copyLink'],
-      ...(!note.isDraft && !note.trashed ? [['Copy Note Reference for AI', 'copyAIReference']] : []),
-      ['Linked to This Note', 'backlinks'],
-      ['Note Connections', 'connections'],
+      ...(!note.isDraft && !note.trashed ? [['Copy for AI', 'copyAIReference']] : []),
     ],
     [['Revision History…', 'history']],
     [[readonly ? 'Restore to Notebook' : 'Move to Trash', readonly ? 'restore' : 'trash']],
@@ -59,7 +53,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
           !readonly ||
           (name === 'restore'
             ? !!note.trashed
-            : ['copyLink', 'copyAIReference', 'backlinks', 'history', 'export', 'print'].includes(name)),
+            : ['copyLink', 'copyAIReference', 'history', 'export', 'print'].includes(name)),
       ),
     )
     .filter((group) => group.length);
@@ -69,8 +63,7 @@ function NoteActionsMenu({ note, readonly, prefs, act, command, close }) {
   }, [present]);
 
   function activate(name) {
-    if (name === 'backlinks' || name === 'insertDecision') command(name);
-    else act(name);
+    act(name);
   }
 
   function navigate(event) {
@@ -146,10 +139,6 @@ export function EditorMenus({
   prefs,
   panel,
   setPanel,
-  outlineInput,
-  setOutlineInput,
-  outline,
-  backlinks,
   pasted,
   context,
   findQuery,
@@ -164,11 +153,8 @@ export function EditorMenus({
   linkForm,
   setLinkForm,
   insertURL,
-  goTo,
-  openNote,
   formatPasted,
   act,
-  command,
   setMedia,
   resizeImage,
   copyAnchor,
@@ -185,51 +171,6 @@ export function EditorMenus({
 }) {
   return (
     <>
-      <AnimatePresence initial={false}>
-        {panel === 'outline' && (
-          <Menu key="outline" name="outline" width={280}>
-            <input
-              aria-label={tr('Find a section')}
-              autoFocus
-              placeholder={tr('Find a heading or task…')}
-              value={outlineInput}
-              onChange={(e) => setOutlineInput(e.target.value)}
-            />
-            {outline
-              .filter((h) => h.label.toLowerCase().includes(outlineInput.toLowerCase()))
-              .map((h) => (
-                <button key={h.line} onClick={() => goTo(h.slug || 'L' + h.line)}>
-                  {h.task ? <ListChecks /> : <Hash />}
-                  {h.label}
-                </button>
-              ))}
-            {!outline.length && <p>{tr('No headings or tasks in this note.')}</p>}
-          </Menu>
-        )}
-      </AnimatePresence>
-      <AnimatePresence initial={false}>
-        {panel === 'backlinks' && (
-          <Menu key="backlinks" name="outline" width={255}>
-            <h4>{tr('Linked to This Note')}</h4>
-            {backlinks.length ? (
-              backlinks.map((n) => (
-                <button
-                  key={n.id}
-                  onClick={() => {
-                    setPanel('');
-                    openNote(n.id);
-                  }}
-                >
-                  <LinkIcon />
-                  {n.title || tr('Untitled')}
-                </button>
-              ))
-            ) : (
-              <p>{tr('No notes link here yet.')}</p>
-            )}
-          </Menu>
-        )}
-      </AnimatePresence>
       <AnimatePresence initial={false}>
         {panel === 'paste' && pasted && (
           <Menu key="paste" name="actions" width={250}>
@@ -257,7 +198,6 @@ export function EditorMenus({
             readonly={readonly}
             prefs={prefs}
             act={act}
-            command={command}
             close={() => setPanel('')}
           />
         )}
@@ -275,9 +215,7 @@ export function EditorMenus({
             </button>
           )}
           {context.reference && (
-            <button onClick={() => act('copyAIReference', context.reference)}>
-              {tr('Copy Selection Reference for AI')}
-            </button>
+            <button onClick={() => act('copyAIReference', context.reference)}>{tr('Copy for AI')}</button>
           )}
           {context.type === 'img' && context.img ? (
             <>
