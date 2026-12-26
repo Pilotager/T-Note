@@ -113,6 +113,16 @@ test('structural search uses the right lines, handles quoted filenames and ignor
     [8],
   );
   assert.equal(search('', '缓存').length, 3);
+  const prose = lib.command('note.create', { title: '随笔', body: '开头\r\n普通段落里的缓存失效\r\n末尾' });
+  for (const source of ['', 'p']) {
+    assert.deepEqual(
+      search(source, '缓存失效').map((hit) => [hit.noteId, hit.line]),
+      [[prose.id, 2]],
+    );
+    assert.equal(search(source, '缓存策略').length, 1);
+  }
+  lib.command('note.trash', { id: prose.id });
+  assert.equal(search('', '缓存失效').length, 0);
   assert.equal(search('c', '磁盘').length, 0);
   assert.equal(search('s', '缓存策略')[0].label, '缓存策略');
   assert.equal(search('a', '" OR :').length, 0);

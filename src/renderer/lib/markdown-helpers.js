@@ -35,35 +35,8 @@ export function cssImageDimension(value) {
   return value;
 }
 
-export function countMarkdownTasks(body = '') {
-  let total = 0;
-  let checked = 0;
-  let inFence = false;
-  let fenceChar = '';
-  let fenceLen = 0;
-  for (const line of String(body || '').split('\n')) {
-    const fence = line.match(/^\s*(`{3,}|~{3,})/);
-    if (fence) {
-      const ch = fence[1][0];
-      const len = fence[1].length;
-      if (!inFence) {
-        inFence = true;
-        fenceChar = ch;
-        fenceLen = len;
-      } else if (ch === fenceChar && len >= fenceLen && /^\s*(`{3,}|~{3,})\s*$/.test(line)) {
-        inFence = false;
-      }
-      continue;
-    }
-    if (inFence) continue;
-    const m = line.match(/^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\]\s+/);
-    if (m) {
-      total++;
-      if (m[1] !== ' ') checked++;
-    }
-  }
-  return { total, checked };
-}
+import { countMarkdownTasks } from '../../shared/markdown-structure.cjs';
+export { countMarkdownTasks };
 
 export function noteTaskCounts(note) {
   if (!note) return { total: 0, checked: 0 };

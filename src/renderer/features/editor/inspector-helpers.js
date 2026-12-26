@@ -1,3 +1,4 @@
+import { structure } from '../../../shared/markdown-structure.cjs';
 import { countMarkdownTasks } from '../../lib/markdown-helpers.js';
 
 const WORD_RE =
@@ -60,25 +61,17 @@ export function inspectMarkdown(text = '', selfId = '') {
     ids = new Set(),
     tasks = { total: 0, checked: 0 };
   const lines = text ? text.split(/\r?\n/) : [];
-  let fence = null,
-    words = 0,
+  let words = 0,
     chars = 0;
-  for (const [index, line] of lines.entries()) {
+  for (const e of structure(lines)) {
+    const line = e.raw;
     words += line.match(WORD_RE)?.length || 0;
     chars += line.replace(/\s/g, '').length;
-    const marker = line.match(/^\s*([\x60]{3,}|~{3,})(.*)$/);
-    if (marker) {
-      if (!fence) fence = marker[1];
-      else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = null;
-      continue;
-    }
-    if (fence) continue;
-    const heading = line.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
-    if (heading) headings.push({ level: heading[1].length, label: heading[2], line: index + 1 });
-    const task = line.match(/^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\]\s+/);
-    if (task) {
+    if (['open', 'code', 'close'].includes(e.kind)) continue;
+    if (e.kind === 'heading') headings.push({ level: e.level, label: e.title, line: e.line });
+    if (e.kind === 'task') {
       tasks.total++;
-      if (task[1] !== ' ') tasks.checked++;
+      if (e.checked) tasks.checked++;
     }
     if (line.includes('t-note://'))
       for (const m of line.matchAll(NOTE_LINK_RE)) if (m[1] !== selfId) ids.add(m[1]);

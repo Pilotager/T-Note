@@ -1,18 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FileCode2, Code2, Hash, ListChecks, CircleHelp, Layers3, FileText } from 'lucide-react';
+import {
+  Command,
+  Layers3,
+  FileText,
+  AlignLeft,
+  FileCode2,
+  Code2,
+  Hash,
+  ListChecks,
+  CircleHelp,
+} from 'lucide-react';
 import { fold } from '../lib/bridge';
 import { tr } from '../lib/locale';
 
 const filters = [
   ['', 'All', Layers3],
   ['n', 'Notes', FileText],
-  ['s', 'Headings', Hash],
-  ['a', 'Tasks', ListChecks],
-  ['d', 'Pending decisions', CircleHelp],
-  ['f', 'Files', FileCode2],
-  ['c', 'Code', Code2],
+  ['p', 'Content', AlignLeft],
+  ['>', 'Commands', Command],
 ];
-export const resultIcons = Object.fromEntries(filters.map(([id, , Icon]) => [id, Icon]));
+export const resultIcons = { p: AlignLeft, s: Hash, a: ListChecks, d: CircleHelp, f: FileCode2, c: Code2 };
 
 export function DiscoveryFilters({ source, select }) {
   return (
@@ -37,7 +44,7 @@ export function DiscoveryFilters({ source, select }) {
 const none = [];
 export function useDiscovery(enabled, source, query, projectBooks) {
   const [results, setResults] = useState(null);
-  const active = enabled && (source ? ['f', 'c', 's', 'a', 'd'].includes(source) : !!query.trim());
+  const active = enabled && (source ? ['f', 'c', 's', 'a', 'd', 'p'].includes(source) : !!query.trim());
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
@@ -101,7 +108,11 @@ export function DiscoveryPreview({ item, label, detail }) {
             ['b', 'Notebooks'],
             ['t', 'Tags'],
             ['#', 'Current outline'],
-            ['h', 'Themes'],
+            ['a', 'Tasks'],
+            ['s', 'Headings'],
+            ['d', 'Pending decisions'],
+            ['f', 'Files'],
+            ['c', 'Code'],
           ].map(([k, v]) => (
             <div key={k}>
               <dt>

@@ -5,42 +5,14 @@ import { flattenBookTree } from '../../lib/notebooks';
 import { shellActions } from '../../lib/workspace-commands';
 import { commandCatalog } from './layout';
 
+import { structure } from '../../../shared/markdown-structure.cjs';
+
 export function scanNoteOutline(body = '') {
-  const lines = String(body || '').split(/\r?\n/);
   const outline = [];
-  let inFence = false;
-  let fenceChar = '';
-  let fenceLen = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
-    const fence = raw.match(/^\s*(`{3,}|~{3,})/);
-    if (fence) {
-      const ch = fence[1][0];
-      const len = fence[1].length;
-      if (!inFence) {
-        inFence = true;
-        fenceChar = ch;
-        fenceLen = len;
-      } else if (ch === fenceChar && len >= fenceLen && /^\s*(`{3,}|~{3,})\s*$/.test(raw)) {
-        inFence = false;
-      }
-      continue;
-    }
-    if (inFence) continue;
-    const heading = raw.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
-    if (heading) {
-      outline.push({ line: i + 1, level: heading[1].length, label: heading[2].trim(), task: false });
-      continue;
-    }
-    const task = raw.match(/^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\]\s+(.+)$/);
-    if (task) {
-      outline.push({
-        line: i + 1,
-        level: 0,
-        label: (task[1].toLowerCase() === 'x' ? '☑ ' : '☐ ') + task[2].trim(),
-        task: true,
-      });
-    }
+  for (const e of structure((body || '').split(/\r?\n/))) {
+    if (e.kind === 'heading') outline.push({ line: e.line, level: e.level, label: e.title, task: false });
+    if (e.kind === 'task')
+      outline.push({ line: e.line, level: 0, label: (e.checked ? '☑ ' : '☐ ') + e.text, task: true });
   }
   return outline;
 }
@@ -87,12 +59,14 @@ export function buildTelescopeModal({
   }
   const catalogKeys = new Set(commandCatalog.map(([key]) => key));
 
+  const recent = new Map(JSON.parse(localStorage.getItem('t-note-recent') || '[]').map((id, i) => [id, i]));
   const items = [
     ...db.notes
       .filter((n) => !n.trashed)
       .map((n) => ({
         key: 'note-' + n.id,
         noteId: n.id,
+        recent: recent.get(n.id),
         bookId: n.bookId,
         label: n.title || 'Untitled',
         labelKey: n.title ? undefined : 'Untitled',
@@ -135,6 +109,8 @@ export function buildTelescopeModal({
       detailKey: h.task ? 'Task' : 'Heading',
       source: '#',
       anchor: 'L' + h.line,
+      previewId: note.id,
+      line: h.line,
     })),
     ...[
       ['kanagawa', 'Kanagawa Wave'],
@@ -146,7 +122,7 @@ export function buildTelescopeModal({
       key: 'theme-' + id,
       label,
       labelKey: plugins.some((p) => p.id === id) ? undefined : label,
-      source: 'h',
+      source: '>',
       detail: 'Theme',
       detailKey: 'Theme',
       theme: id,
@@ -210,7 +186,7 @@ export function buildTelescopeModal({
       if (item.run) return item.run({ note, db, act });
       if (item.insert !== undefined) return dispatchEditorEvent('apply-text', { text: item.insert });
       if (item.source === '#') return dispatchEditorEvent('go-to', { anchor: item.anchor });
-      if (item.source === 'h') return prefs({ theme: item.theme });
+      if (item.theme) return prefs({ theme: item.theme });
       if (item.source === 'b') {
         if (e?.shiftKey && target) return bulk({ bookId: item.key });
         return e?.metaKey || e?.ctrlKey ? openNotebook(item.key) : choose('book:' + item.key);

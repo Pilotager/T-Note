@@ -1,3 +1,4 @@
+import { noteMarkdownLink } from '../../lib/note-links';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -90,7 +91,8 @@ export const NoteList = React.memo(function NoteList({
   const [height, setHeight] = useState(800);
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 40 });
   const large = rows.length > VIRTUAL_THRESHOLD;
-  const rowHeight = scope.startsWith('book:') ? 82 : 100;
+  const showPath = global || !scope.startsWith('book:') || rows.some((n) => n.bookId !== scope.slice(5));
+  const rowHeight = showPath ? 100 : 82;
   const hasQuery = Boolean(query && query.trim());
 
   const {
@@ -318,15 +320,14 @@ export const NoteList = React.memo(function NoteList({
         draggable={!n.isDraft}
         onDragStart={(e) => {
           if (n.isDraft) return;
+          const ids = selectedSet.has(n.id) ? selected : [n.id];
+          const byId = new Map(rows.map((row) => [row.id, row]));
+          const dragged = ids.map((id) => byId.get(id)).filter((row) => row && !row.isDraft);
           e.dataTransfer.effectAllowed = 'copyMove';
-          e.dataTransfer.setData(
-            'application/x-t-note-notes',
-            JSON.stringify(selectedSet.has(n.id) ? selected : [n.id]),
-          );
-          e.dataTransfer.setData(
-            'text/plain',
-            '[' + (n.title || 'Untitled') + '](t-note://note/' + n.id + ')',
-          );
+          e.dataTransfer.setData('application/x-t-note-notes', JSON.stringify(dragged.map((row) => row.id)));
+          const markdown = dragged.map((row) => noteMarkdownLink(row)).join('\n');
+          e.dataTransfer.setData('text/plain', markdown);
+          e.dataTransfer.setData('text/markdown', markdown);
         }}
         onPointerEnter={() => prefetch?.(n)}
         onPointerLeave={() => prefetch?.(null)}
@@ -354,10 +355,27 @@ export const NoteList = React.memo(function NoteList({
             style={{ animationDelay: -since + 'ms' }}
           />
         )}
-        {!scope.startsWith('book:') && (
+        {showPath && (
           <div className="note-book">
-            <Notebook />
-            {bookPathById.get(n.bookId) || ''}
+            <span
+              role="link"
+              tabIndex={0}
+              title={bookPathById.get(n.bookId)}
+              onClick={(event) => {
+                event.stopPropagation();
+                action('openBook', { id: n.bookId });
+              }}
+              onKeyDown={(event) => {
+                if (['Enter', ' '].includes(event.key)) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  action('openBook', { id: n.bookId });
+                }
+              }}
+            >
+              <Notebook />
+              {bookPathById.get(n.bookId) || ''}
+            </span>
           </div>
         )}
         <strong>

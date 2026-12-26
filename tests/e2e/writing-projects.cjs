@@ -167,6 +167,8 @@ async function run() {
     await page.keyboard.press('Meta+k');
     const search = page.getByLabel('Telescope search');
     for (const [query, label] of [
+      ['文档校验', '文档校验'],
+      ['p 文档校验', '文档校验'],
       ['f cache.ts', 'src/cache.ts'],
       ['s Offline', 'Offline sync'],
       ['a integration', 'Run integration tests'],

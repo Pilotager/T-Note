@@ -10,49 +10,36 @@ function* entries(body, source) {
   const all = !source;
   if (all || source === 'd') {
     for (const d of listDecisions(body))
-      if (d.selected === null) yield { source: 'd', label: d.question, line: d.line };
+      if (d.selected === null) yield { source: 'd', label: d.question, line: d.line, question: true };
     if (!all) return;
   }
-  let fence = '',
-    lang = '',
+  let lang = '',
     file = '';
-  const lines = body.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i],
-      line = i + 1;
-    const marker = raw.match(/^\s*(`{3,}|~{3,})(.*)$/);
-    if (!fence && marker) {
-      fence = marker[1];
-      const info = parseFenceMeta(marker[2]);
+  for (const e of require('../../shared/markdown-structure.cjs').structure(body.split(/\r?\n/))) {
+    const { raw, line, kind } = e;
+    if (kind === 'open') {
+      const info = parseFenceMeta(e.info);
       lang = info.lang;
       file = info.meta.filename || info.meta.file || '';
       if (file && (all || source === 'f')) yield { source: 'f', label: file, line };
-      continue;
-    }
-    if (fence) {
-      if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = '';
-      else if ((all || source === 'c') && lang !== 'decision' && raw.trim())
+    } else if (kind === 'code') {
+      if ((all || source === 'c') && lang !== 'decision' && raw.trim())
         yield { source: 'c', label: raw.trim(), line, file };
-      continue;
+    } else if (kind !== 'close') {
+      if ((all || source === 's') && kind === 'heading') yield { source: 's', label: e.title, line };
+      if ((all || source === 'a') && kind === 'task')
+        yield { source: 'a', label: (e.checked ? '☑ ' : '☐ ') + e.text, line };
+      if (all || source === 'f')
+        for (const m of raw.matchAll(/\x60([^\x60\n]+\.[a-zA-Z0-9]{1,10})\x60/g))
+          yield { source: 'f', label: m[1], line };
     }
-    if (all || source === 's') {
-      const h = raw.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/);
-      if (h) yield { source: 's', label: h[1], line };
-    }
-    if (all || source === 'a') {
-      const task = raw.match(/^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\]\s+(.+)$/);
-      if (task) yield { source: 'a', label: (task[1] === ' ' ? '☐ ' : '☑ ') + task[2], line };
-    }
-    if (all || source === 'f') {
-      for (const m of raw.matchAll(/`([^`\n]+\.[a-zA-Z0-9]{1,10})`/g))
-        yield { source: 'f', label: m[1], line };
-    }
+    if ((all || source === 'p') && raw.trim()) yield { source: 'p', label: raw.trim(), line };
   }
 }
 
 function discover(sql, hasFts, { source = '', query = '', projectBooks = [] }) {
   const needle = normalized(query.trim());
-  if (!needle && !source) return [];
+  if (!needle && (!source || source === 'p')) return [];
   const params = [];
   let filter = '';
   if (hasFts && [...needle].length >= 3) {
@@ -69,9 +56,12 @@ function discover(sql, hasFts, { source = '', query = '', projectBooks = [] }) {
       ' ORDER BY bookId IN (SELECT value FROM json_each(?)) DESC, updatedAt DESC,rowid DESC',
   ).iterate(...params, JSON.stringify(projectBooks));
   for (const row of rows) {
+    const matched = new Set();
     for (const e of entries(row.body, source)) {
       const hit = normalized(e.label).indexOf(needle);
-      if (hit < 0) continue;
+      if (hit < 0 || matched.has(e.line)) continue;
+      matched.add(e.line);
+      if (e.question) matched.add(e.line + 1);
       const start = Math.max(0, hit - 45);
       const label = (start ? '…' : '') + e.label.slice(start, start + Math.max(200, needle.length + 70));
       result.push({

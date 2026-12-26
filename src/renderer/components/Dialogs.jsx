@@ -175,7 +175,7 @@ export function Picker({
   const listId = useId();
   const locale = getLocale();
   const telescope = title === 'Telescope';
-  const prefix = telescope && query.match(/^([>nbth#fsacd])\s+/);
+  const prefix = telescope && query.match(/^([>nbtp#fsacd])\s+/);
   const source = prefix?.[1];
   const term = prefix ? query.slice(prefix[0].length) : query;
   const search = term.toLocaleLowerCase();
@@ -200,7 +200,8 @@ export function Picker({
     for (const entry of indexed) {
       if (source && entry.item.source !== source) continue;
       if (!search) {
-        scored.push({ ...entry, score: 0, indices: [] });
+        const score = telescope && !source && entry.item.recent !== undefined ? 100 - entry.item.recent : 0;
+        scored.push({ ...entry, score, indices: [] });
         continue;
       }
       const labelHit = fuzzyMatch(entry.label, search);
@@ -228,7 +229,7 @@ export function Picker({
         indices,
       });
     }
-    if (telescope) {
+    if (telescope && search) {
       for (const entry of scored) if (preferred.has(entry.item.bookId)) entry.score += 10;
     }
     if (search || telescope) scored.sort((a, b) => b.score - a.score);

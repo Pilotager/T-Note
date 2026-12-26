@@ -89,7 +89,7 @@ async function run() {
         ) < 0.001,
     );
     await page.keyboard.press('Meta+k');
-    await page.getByLabel('Telescope search').fill('h Default Light');
+    await page.getByLabel('Telescope search').fill('> Default Light');
     await page.getByLabel('Telescope search').press('Enter');
     await page.locator('.desktop.theme-light').waitFor();
     await page.waitForFunction(() =>

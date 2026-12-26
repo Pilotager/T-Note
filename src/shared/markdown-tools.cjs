@@ -5,26 +5,15 @@ function scan(body = '') {
   const lines = body.split(/\r?\n/),
     headings = [],
     tasks = [];
-  let fence = null;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i],
-      m = line.match(/^\s*([\x60]{3,}|~{3,})(.*)$/);
-    if (m) {
-      if (!fence) fence = m[1];
-      else if (m[1].startsWith(fence) && !m[2].trim()) fence = null;
-      continue;
-    }
-    if (fence) continue;
-    const heading = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
-    if (heading) headings.push({ line: i + 1, title: heading[2], level: heading[1].length });
-    const task = line.match(/^\s*(?:[-+*]|\d+[.)])\s+\[([ xX])\]\s+(.+)$/);
-    if (task)
+  for (const e of require('./markdown-structure.cjs').structure(lines)) {
+    if (e.kind === 'heading') headings.push({ line: e.line, title: e.title, level: e.level });
+    if (e.kind === 'task')
       tasks.push({
-        line: i + 1,
-        text: task[2],
-        checked: task[1] !== ' ',
-        due: task[2].match(/(?:^|\s)@(\d{4}-\d\d-\d\d)\b/)?.[1] || '',
-        hash: digest(line),
+        line: e.line,
+        text: e.text,
+        checked: e.checked,
+        due: e.text.match(/(?:^|\s)@(\d{4}-\d\d-\d\d)\b/)?.[1] || '',
+        hash: digest(e.raw),
       });
   }
   const parents = [];

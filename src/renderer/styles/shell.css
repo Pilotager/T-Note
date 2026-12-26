@@ -543,6 +543,14 @@ textarea:focus-visible,
   overflow: hidden;
   margin-bottom: 3px;
 }
+.note-book [role='link'] {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-book [role='link']:hover {
+  text-decoration: underline;
+}
 .note-book svg {
   width: 12px;
   height: 12px;
