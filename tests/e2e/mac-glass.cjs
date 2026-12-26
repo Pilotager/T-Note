@@ -19,7 +19,7 @@ async function surfaces(page, selectors) {
 }
 
 async function checkSidebarAlignment(page) {
-  const rows = await page.locator('.railitem[data-scope="all"], .rail-shortcut').evaluateAll((items) =>
+  const rows = await page.locator('.railitem[data-scope="all"], .railitem[data-scope="favorites"], .railitem[data-scope="trash"], .rail-shortcut').evaluateAll((items) =>
     items.map((item) => ({
       icon: item.querySelector('svg').getBoundingClientRect().left,
       label: item.querySelector('span').getBoundingClientRect().left,

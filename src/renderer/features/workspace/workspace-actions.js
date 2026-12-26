@@ -228,7 +228,6 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'views': {
       const builtins = {
         'is:recent': 'Last 7 days',
-        'has:tasks': 'Unfinished',
         'is:untagged': 'No tags',
         'is:inbox': 'Inbox',
         'is:ai': 'Review AI Changes',
@@ -238,12 +237,29 @@ export async function runWorkspaceAction(name, p, ctx) {
       };
       const views = [
         ...(db.prefs.savedSearches || []),
+        { name: tr('Task Center'), action: 'tasks' },
+        ...JSON.parse(localStorage.getItem('t-note-search-history') || '[]')
+          .filter((q) => !db.prefs.savedSearches?.some((v) => v.query === q))
+          .map((query) => ({ name: query, query, history: true, scope: 'all', global: true })),
         ...Object.entries(builtins).map(([query, key]) => ({ name: tr(key), query })),
       ];
       return chooseItem(
-        'Smart Notebooks',
-        views.map((v, i) => ({ key: String(i), label: v.name, detail: v.query })),
-        (item) => act('runView', views[Number(item.key)]),
+        'Search & Favorites',
+        [
+          ...views.map((v, i) => ({
+            key: String(i),
+            label: v.name,
+            detail: v.history ? tr('Recent searches') : v.query,
+          })),
+          ...(db.prefs.savedSearches?.length
+            ? [{ key: 'removeView', label: tr('Remove Saved Search') }]
+            : []),
+          { key: 'clearSearchHistory', label: tr('Clear Search History') },
+        ],
+        (item) => {
+          const v = views[Number(item.key)];
+          return v ? act(v.action || 'runView', v) : act(item.key);
+        },
       );
     }
     case 'saveView':

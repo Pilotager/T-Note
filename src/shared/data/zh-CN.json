@@ -1525,5 +1525,11 @@
   "Task changed. Refresh before editing.": "任务已更改，请刷新后再编辑。",
   "This note has changed. Review the current version first.": "笔记已更改，请先查看当前版本。",
   "Referenced text changed or is ambiguous.": "引用的段落已变化或存在重复。",
-  "Invalid backup": "备份无效"
+  "Invalid backup": "备份无效",
+  "Pin Daily Note to sidebar": "在侧栏固定今日日记",
+  "Pin Task Center to sidebar": "在侧栏固定任务中心",
+  "Favorites": "收藏",
+  "Search & Favorites": "搜索与收藏",
+  "Task filter": "任务筛选",
+  "Recent searches": "最近搜索"
 }

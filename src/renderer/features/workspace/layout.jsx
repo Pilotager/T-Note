@@ -22,7 +22,7 @@ export const commandCatalog = [
   ['clearSearchHistory', 'Clear Search History'],
   ['recent', 'Recent Notes'],
   ['removeView', 'Remove Saved Search'],
-  ['views', 'Smart Notebooks'],
+  ['views', 'Search & Favorites'],
   ['saveView', 'Save Search'],
   ['replaceLibrary', 'Replace Across Notes'],
   ['agentActivity', 'Agent Activity'],

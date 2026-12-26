@@ -88,6 +88,16 @@ export const NoteList = React.memo(function NoteList({
   const scrollRef = useRef(null);
   useContentReveal(scrollRef, scope, !searching);
   const scrollFrame = useRef(0);
+  const listKey = !global && !query ? JSON.stringify([workspace, scope, sort.field, sort.desc]) : null;
+  const positions = useRef(null);
+  if (!positions.current) {
+    try {
+      positions.current = new Map(JSON.parse(localStorage.getItem('t-note-list-positions') || '[]'));
+    } catch {
+      positions.current = new Map();
+    }
+  }
+  const restore = useRef(null);
   const [height, setHeight] = useState(800);
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 40 });
   const large = rows.length > VIRTUAL_THRESHOLD;
@@ -150,9 +160,26 @@ export const NoteList = React.memo(function NoteList({
   }, []);
 
   useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    setVisibleRange(computeRange(0, scrollRef.current?.clientHeight || height));
-  }, [scope, global, workspace, query, sort.field, sort.desc]);
+    const list = scrollRef.current;
+    if (!list || !rows.length) return;
+    const saved = listKey && positions.current.get(listKey);
+    restore.current = saved?.id || null;
+    list.scrollTop = saved?.top || 0;
+    setVisibleRange(computeRange(list.scrollTop, list.clientHeight || height));
+  }, [listKey, query, !!rows.length]);
+
+  useEffect(() => {
+    const persist = () => {
+      try {
+        localStorage.setItem('t-note-list-positions', JSON.stringify([...positions.current]));
+      } catch {}
+    };
+    window.addEventListener('pagehide', persist);
+    return () => {
+      window.removeEventListener('pagehide', persist);
+      persist();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (!large) return;
@@ -167,6 +194,8 @@ export const NoteList = React.memo(function NoteList({
 
   useEffect(() => {
     if (!activeId || !scrollRef.current) return;
+    if (restore.current === activeId) return;
+    restore.current = null;
     const list = scrollRef.current;
     const existing = list.querySelector('[data-note-id="' + CSS.escape(activeId) + '"]');
     if (existing) {
@@ -527,7 +556,15 @@ export const NoteList = React.memo(function NoteList({
         data-row-height={large ? rowHeight : undefined}
         tabIndex={0}
         ref={scrollRef}
-        onScroll={handleScroll}
+        onScroll={(event) => {
+          if (listKey && activeId) {
+            const memory = positions.current;
+            memory.delete(listKey);
+            memory.set(listKey, { top: event.currentTarget.scrollTop, id: activeId });
+            if (memory.size > 200) memory.delete(memory.keys().next().value);
+          }
+          handleScroll?.();
+        }}
       >
         {large && start > 0 && virtualItems[start] && (
           <div aria-hidden="true" style={{ height: virtualItems[start].top }} />

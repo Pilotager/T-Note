@@ -66,7 +66,9 @@ export default function WorkspaceApp() {
   React.useLayoutEffect(() => {
     if (id && Object.hasOwn(modes.current, id)) changeMode(modes.current[id]);
   }, [id]);
-  const [collapsed, setCollapsed] = useState(initial.collapsed || {});
+  const [collapsed, setCollapsed] = useState({ status: true, ...initial.collapsed });
+  const visited = useRef(new Map(initial.visited || []));
+  const restoreScope = useRef(false);
   const [sizes, setSizes] = useState(initial.sizes || [200, 260]);
   const [query, setQuery] = useState('');
   const [global, setGlobal] = useState(false);
@@ -201,6 +203,7 @@ export default function WorkspaceApp() {
       if (n.trashed) return false;
       if (global) return true;
       if (workspaceBooks && !workspaceBooks.has(n.bookId)) return false;
+      if (scope === 'favorites') return n.pinned;
       if (scope.startsWith('book:')) {
         const key = scope.slice(5);
         return scopeBranch ? scopeBranch.has(n.bookId) : n.bookId === key;
@@ -310,13 +313,15 @@ export default function WorkspaceApp() {
     ? tr('Search')
     : scope === 'all'
       ? tr('All Notes')
-      : scope === 'trash'
-        ? tr('Trash')
-        : scope.startsWith('book:')
-          ? bookName(db.books.find((b) => b.id === scope.slice(5)))
-          : scope.startsWith('tag:')
-            ? db.tags.find((t) => t.id === scope.slice(4))?.name
-            : tr(statuses[scope.slice(7)]);
+      : scope === 'favorites'
+        ? tr('Favorites')
+        : scope === 'trash'
+          ? tr('Trash')
+          : scope.startsWith('book:')
+            ? bookName(db.books.find((b) => b.id === scope.slice(5)))
+            : scope.startsWith('tag:')
+              ? db.tags.find((t) => t.id === scope.slice(4))?.name
+              : tr(statuses[scope.slice(7)]);
 
   current.current = { id, selected, db, rows, scope, workspace, global, mode };
 
@@ -578,6 +583,23 @@ export default function WorkspaceApp() {
     return () => cancelAnimationFrame(frame);
   }, [pendingAnchor, note?.id, activeBodyLoaded]);
 
+  React.useLayoutEffect(() => {
+    if (!ready || searching || query !== deferredQuery) return;
+    const key = JSON.stringify([workspace, scope]);
+    if (restoreScope.current) {
+      restoreScope.current = false;
+      const saved = visited.current.get(key);
+      if (!query && saved && rows.some((n) => n.id === saved) && saved !== id) {
+        setId(saved);
+        return;
+      }
+    }
+    if (!global && !query && !draft && id && rows.some((n) => n.id === id)) {
+      visited.current.delete(key);
+      visited.current.set(key, id);
+      if (visited.current.size > 200) visited.current.delete(visited.current.keys().next().value);
+    }
+  }, [ready, searching, query, deferredQuery, rows, workspace, scope, id, global, draft]);
   useEffect(() => {
     if (ready)
       try {
@@ -593,6 +615,7 @@ export default function WorkspaceApp() {
             sizes,
             sort,
             tabs: openTabs,
+            visited: [...visited.current],
             modes: modes.current,
           }),
         );
@@ -602,10 +625,11 @@ export default function WorkspaceApp() {
   useEffect(() => {
     if (!ready || draft || searching || deferredQuery !== query) return;
     if (!rows.some((n) => n.id === id)) {
-      setId(rows[0]?.id || null);
+      const saved = !query && !global && visited.current.get(JSON.stringify([workspace, scope]));
+      setId(rows.some((n) => n.id === saved) ? saved : rows[0]?.id || null);
       setSelected([]);
     }
-  }, [ready, draft, rows, id, searching]);
+  }, [ready, draft, rows, id, searching, deferredQuery, query, global, workspace, scope]);
 
   useEffect(() => {
     syncPluginRuntime(plugins, { notify });
@@ -862,6 +886,7 @@ export default function WorkspaceApp() {
         bookId: initialDraft.bookId,
         tagIds: initialDraft.tagIds,
         status: initialDraft.status,
+        pinned: initialDraft.pinned,
       });
       sessionKeys.current.set(saved.id, commit.draftKey);
       if (!commit.cancelled) justCreated.current = saved.id;
@@ -1030,6 +1055,7 @@ export default function WorkspaceApp() {
   }
 
   function choose(key) {
+    restoreScope.current = key !== scope || !!query || global;
     origin.current = null;
     if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     discardDraft();
@@ -1084,6 +1110,7 @@ export default function WorkspaceApp() {
     origin.current = null;
     if (activeIdRef.current) discardEmptyNote(activeIdRef.current);
     const bookId = extra.bookId || where();
+    if (scope === 'favorites') extra = { ...extra, pinned: true };
     const status = extra.status || (scope.startsWith('status:') ? scope.slice(7) : 'none');
     const tagIds = extra.tagIds || (scope.startsWith('tag:') ? [scope.slice(4)] : []);
     if (extra.title || extra.body) {
@@ -1123,7 +1150,7 @@ export default function WorkspaceApp() {
     const now = Date.now();
     const nextDraft =
       existing && !draftCommitRef.current
-        ? { ...existing, bookId, status, tagIds, updatedAt: now }
+        ? { ...existing, bookId, status, tagIds, pinned: !!extra.pinned, updatedAt: now }
         : {
             id: '__draft__',
             sessionKey: 'draft-' + crypto.randomUUID(),
@@ -1132,7 +1159,7 @@ export default function WorkspaceApp() {
             bookId,
             tagIds,
             status,
-            pinned: false,
+            pinned: !!extra.pinned,
             trashed: false,
             createdAt: now,
             updatedAt: now,

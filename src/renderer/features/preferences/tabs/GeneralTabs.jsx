@@ -38,6 +38,10 @@ export function GeneralTab({ prefs, books, updatePrefs, onAction, switchTab }) {
         </Field>
       </Section>
       <Section title={tr('Quick access')}>
+        {['pinTasks','pinDaily'].map((key,i) => {
+          const title = tr(i ? 'Pin Daily Note to sidebar' : 'Pin Task Center to sidebar');
+          return <Field key={key} id={key} title={title}><Toggle text={title} value={!!prefs[key]} change={v=>updatePrefs({[key]:v})}/></Field>;
+        })}
         <Field
           id="quickNote"
           title={tr('Global Quick Note')}

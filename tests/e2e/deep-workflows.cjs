@@ -89,13 +89,15 @@ async function main() {
         document.querySelector('.relevance-chip'),
     );
     await page.locator('#note-search').fill('');
-    await page.getByRole('button', { name: 'Task Center', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Task Center', exact: true }).count(),0);
+    await page.keyboard.press('Meta+Control+t');
     await page.locator('.work-row input[aria-label="test"]').click();
     await page.waitForFunction(async () =>
       (await window.fold.command('note.get', { id: 'other' })).body.includes('[x]'),
     );
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Open Daily Note' }).click();
+    await page.waitForFunction(() => !document.querySelector('.modal-shade'));
+    await page.keyboard.press('Meta+Control+d');
     await page.waitForFunction(() => /^\d{4}-\d\d-\d\d$/.test(document.querySelector('.ed-title')?.value));
     async function capture() {
       const got = app.waitForEvent('window');

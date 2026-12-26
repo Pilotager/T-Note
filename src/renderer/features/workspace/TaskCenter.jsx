@@ -67,11 +67,13 @@ export default function TaskCenter({ db, command, reveal, onClose, prefs }) {
           </label>
         </div>
         <div className="work-controls">
-          {Object.keys(groups).map((k) => (
-            <button key={k} aria-pressed={view === k} onClick={() => group(k)}>
-              {tr(k)} · {rows.filter(groups[k]).length}
-            </button>
-          ))}
+          <select aria-label={tr('Task filter')} value={view} onChange={(e) => group(e.target.value)}>
+            {Object.keys(groups).map((k) => (
+              <option key={k} value={k}>
+                {tr(k)} · {rows.filter(groups[k]).length}
+              </option>
+            ))}
+          </select>
         </div>
         {error && <p role="alert">{error}</p>}
         <div className="work-results">

@@ -16,6 +16,8 @@ import {
 const SETTINGS_INDEX = [
   { id: 'language', tab: 'General', label: 'Language', keywords: 'language locale 语言 中文 english' },
   { id: 'defaultBook', tab: 'General', label: 'Default notebook', keywords: 'notebook inbox 默认 笔记本' },
+  { id: 'pinTasks', tab: 'General', label: 'Pin Task Center to sidebar', keywords: 'tasks sidebar 任务中心 侧栏' },
+  { id: 'pinDaily', tab: 'General', label: 'Pin Daily Note to sidebar', keywords: 'journal daily sidebar 日记 侧栏' },
   { id: 'quickNote', tab: 'General', label: 'Global Quick Note', keywords: 'quick note global 快捷键 全局' },
   { id: 'background', tab: 'General', label: 'Menu bar background mode', keywords: 'tray background dock 后台 菜单栏' },
   { id: 'privacy', tab: 'General', label: 'Privacy protection', keywords: 'screenshot privacy 隐私 截屏' },

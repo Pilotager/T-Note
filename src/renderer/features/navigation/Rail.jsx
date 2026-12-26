@@ -1,4 +1,4 @@
-import { CalendarDays, ListChecks, FolderSearch, Bookmark } from 'lucide-react';
+import { CalendarDays, ListChecks, FolderSearch, Star } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -316,25 +316,17 @@ export const Rail = React.memo(function Rail({
                 </button>
               )}
               {row('all', 'All Notes', <SquareMenu />, notes.length)}
-              <RailShortcut icon={ListChecks} onClick={() => action('tasks')}>
-                {tr('Task Center')}
-              </RailShortcut>
-              <RailShortcut icon={CalendarDays} onClick={() => action('daily')}>
-                {tr('Open Daily Note')}
-              </RailShortcut>
-              <RailShortcut icon={FolderSearch} onClick={() => action('views')}>
-                {tr('Smart Notebooks')}
-              </RailShortcut>
-              {db.prefs.savedSearches?.map((v) => (
-                <RailShortcut
-                  key={v.name}
-                  icon={Bookmark}
-                  title={v.query}
-                  onClick={() => action('runView', v)}
-                >
-                  {v.name}
+              {row('favorites', 'Favorites', <Star />, notes.filter((n) => n.pinned).length)}
+              {db.prefs.pinTasks && (
+                <RailShortcut icon={ListChecks} onClick={() => action('tasks')}>
+                  {tr('Task Center')}
                 </RailShortcut>
-              ))}
+              )}
+              {db.prefs.pinDaily && (
+                <RailShortcut icon={CalendarDays} onClick={() => action('daily')}>
+                  {tr('Open Daily Note')}
+                </RailShortcut>
+              )}
               {heading(
                 'books',
                 'Notebooks',
@@ -398,6 +390,9 @@ export const Rail = React.memo(function Rail({
                       ),
                     )}
               </NavigationGroup>
+              <RailShortcut icon={FolderSearch} onClick={() => action('views')}>
+                {tr('Search & Favorites')}
+              </RailShortcut>
               {row('trash', 'Trash', <Trash2 />, trashCount)}
             </div>
           </MotionSurface>
