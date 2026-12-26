@@ -1,3 +1,4 @@
+import { layoutKey } from '../../lib/window-layout';
 import { noteMarkdownLink } from '../../lib/note-links';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
@@ -92,7 +93,7 @@ export const NoteList = React.memo(function NoteList({
   const positions = useRef(null);
   if (!positions.current) {
     try {
-      positions.current = new Map(JSON.parse(localStorage.getItem('t-note-list-positions') || '[]'));
+      positions.current = new Map(JSON.parse(localStorage.getItem(layoutKey('t-note-list-positions')) || '[]'));
     } catch {
       positions.current = new Map();
     }
@@ -171,7 +172,7 @@ export const NoteList = React.memo(function NoteList({
   useEffect(() => {
     const persist = () => {
       try {
-        localStorage.setItem('t-note-list-positions', JSON.stringify([...positions.current]));
+        localStorage.setItem(layoutKey('t-note-list-positions'), JSON.stringify([...positions.current]));
       } catch {}
     };
     window.addEventListener('pagehide', persist);
@@ -193,7 +194,7 @@ export const NoteList = React.memo(function NoteList({
   }, []);
 
   useEffect(() => {
-    if (!activeId || !scrollRef.current) return;
+    if (!activeId || !scrollRef.current || !noteItemIndex.has(activeId)) return;
     if (restore.current === activeId) return;
     restore.current = null;
     const list = scrollRef.current;
@@ -217,7 +218,8 @@ export const NoteList = React.memo(function NoteList({
         }
       }
     }
-  }, [activeId, large, noteItemIndex, virtualItems]);
+    // A body fetch or a metadata refresh must not snap a manually scrolled list back.
+  }, [activeId, large, listKey, noteItemIndex.has(activeId)]);
 
   const start = large ? Math.min(visibleRange.start, virtualItems.length) : 0;
   const end = large ? Math.min(visibleRange.end, virtualItems.length) : virtualItems.length;

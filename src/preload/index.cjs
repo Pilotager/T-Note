@@ -10,6 +10,8 @@ function listen(channel, callback) {
 }
 
 contextBridge.exposeInMainWorld('fold', {
+  windowSlot: Number(process.argv.find((a) => a.startsWith('--t-note-slot='))?.split('=')[1]) || 0,
+  freshLayout: process.argv.includes('--t-note-new-layout'),
   initialLanguage: process.argv.find((a) => a.startsWith(LANGUAGE_ARG_PREFIX))?.split('=')[1],
   onLanguage: (cb) => listen(CHANNELS.language, cb),
   readClipboard: () => ipcRenderer.sendSync(CHANNELS.clipboardText),

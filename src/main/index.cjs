@@ -180,7 +180,7 @@ function setup() {
     rebuildMenu,
     onChanged: changed,
   });
-  windowManager.createWindow();
+  windowManager.restoreWindows();
   if (!headless) {
     const remind = () => {
       const day = require('../shared/markdown-tools.cjs').dateKey();

@@ -31,10 +31,11 @@ function createWindowManager({
   let runInBackground = false;
   let quitting = false;
   let lastWindowState = null;
+  const rememberWindows = !headless || process.env.T_NOTE_RESTORE_WINDOWS === '1';
 
   function loadWindowState() {
     if (lastWindowState) return lastWindowState;
-    if (!windowStatePath || headless) return null;
+    if (!windowStatePath || !rememberWindows) return null;
     try {
       const parsed = JSON.parse(fs.readFileSync(windowStatePath, 'utf8'));
       if (parsed && typeof parsed === 'object') {
@@ -45,27 +46,40 @@ function createWindowManager({
     return null;
   }
 
-  function persistWindowState(w) {
-    if (!windowStatePath || headless || !w || w.isDestroyed() || w.isMinimized() || w.isFullScreen()) return;
+  function persistWindowState() {
+    if (!windowStatePath || !rememberWindows || quitting || !windows.size) return;
     try {
-      const maximized = w.isMaximized();
-      const bounds = maximized && lastWindowState ? lastWindowState : w.getBounds();
-      const next = {
-        width: Math.max(640, Math.round(bounds.width || 1200)),
-        height: Math.max(400, Math.round(bounds.height || 833)),
-        x: Number.isFinite(bounds.x) ? Math.round(bounds.x) : undefined,
-        y: Number.isFinite(bounds.y) ? Math.round(bounds.y) : undefined,
-        maximized,
-      };
-      lastWindowState = next;
+      const entries = [...windows]
+        .filter((w) => !w.isDestroyed())
+        .map((w) => ({
+          ...w.getNormalBounds(),
+          slot: w.layoutSlot,
+          maximized: w.isMaximized(),
+          fullscreen: w.isFullScreen(),
+        }));
+      if (!entries.length) return;
+      const next = { ...entries[0], windows: entries };
       const tmp = windowStatePath + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(next));
+      fs.writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 });
       fs.renameSync(tmp, windowStatePath);
+      lastWindowState = next;
     } catch {}
   }
 
-  function resolveInitialBounds() {
+  function restoreWindows() {
     const saved = loadWindowState();
+    const entries = Array.isArray(saved?.windows) ? saved.windows : [];
+    const slots = new Set();
+    for (const entry of entries) {
+      if (!Number.isSafeInteger(entry?.slot) || entry.slot < 0 || slots.has(entry.slot)) continue;
+      slots.add(entry.slot);
+      createWindow(null, null, entry);
+    }
+    if (!windows.size) createWindow();
+  }
+
+  function resolveInitialBounds(restored) {
+    const saved = restored || loadWindowState();
     const defaults = { width: 1200, height: 833 };
     if (!saved || !screen) return defaults;
     const raw = {
@@ -83,7 +97,7 @@ function createWindowManager({
       const height = Math.min(raw.height, area.height);
       const result = { width, height, maximized: Boolean(saved.maximized) };
       if (raw.x !== undefined && raw.y !== undefined) {
-        const cascade = windows.size * 28;
+        const cascade = restored ? 0 : windows.size * 28;
         const maxX = area.x + Math.max(0, area.width - width);
         const maxY = area.y + Math.max(0, area.height - height);
         result.x = Math.min(maxX, Math.max(area.x, raw.x + cascade));
@@ -124,8 +138,7 @@ function createWindowManager({
   }
 
   function syncLanguageTitle() {
-    if (preferencesWindow && !preferencesWindow.isDestroyed())
-      preferencesWindow.setTitle(tr('Preferences'));
+    if (preferencesWindow && !preferencesWindow.isDestroyed()) preferencesWindow.setTitle(tr('Preferences'));
   }
 
   function setContentProtection(enabled) {
@@ -146,6 +159,7 @@ function createWindowManager({
   }
 
   function setQuitting(value) {
+    if (value) persistWindowState();
     quitting = Boolean(value);
   }
 
@@ -318,8 +332,15 @@ function createWindowManager({
     return null;
   }
 
-  function createWindow(name, payload) {
-    const initialBounds = resolveInitialBounds();
+  function createWindow(name, payload, restored) {
+    const initialBounds = resolveInitialBounds(restored);
+    const used = new Set([...windows].map((w) => w.layoutSlot));
+    let slot = restored?.slot ?? ((!windows.size && loadWindowState()?.slot) || 0);
+    if (!Number.isSafeInteger(slot) || slot < 0) slot = 0;
+    while (used.has(slot)) slot++;
+    const webPreferences = sharedWebPreferences();
+    webPreferences.additionalArguments.push('--t-note-slot=' + slot);
+    if (!restored && windows.size) webPreferences.additionalArguments.push('--t-note-new-layout');
     const w = new BrowserWindow({
       title: 'T-Note',
       width: initialBounds.width,
@@ -333,15 +354,16 @@ function createWindowManager({
       visualEffectState: 'active',
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: { x: 14, y: 14 },
-      webPreferences: sharedWebPreferences(),
+      webPreferences,
     });
+    w.layoutSlot = slot;
     windows.add(w);
     if (contentProtection) w.setContentProtection(true);
     let boundsTimer = null;
     const scheduleBoundsSave = () => {
-      if (headless) return;
+      if (!rememberWindows) return;
       clearTimeout(boundsTimer);
-      boundsTimer = setTimeout(() => persistWindowState(w), 350);
+      boundsTimer = setTimeout(persistWindowState, 350);
     };
     w.on('resize', scheduleBoundsSave);
     w.on('move', scheduleBoundsSave);
@@ -385,7 +407,7 @@ function createWindowManager({
         }
       }
       clearTimeout(boundsTimer);
-      persistWindowState(w);
+      persistWindowState();
       if (runInBackground && !quitting && windows.size === 1) {
         e.preventDefault();
         w.hide();
@@ -394,10 +416,13 @@ function createWindowManager({
     w.on('closed', () => {
       clearTimeout(boundsTimer);
       windows.delete(w);
+      persistWindowState();
       clearWindowDrafts(wid);
     });
     w.once('ready-to-show', () => {
-      if (initialBounds.maximized && !headless && windows.size === 1) w.maximize();
+      if (initialBounds.maximized && !headless) w.maximize();
+      if (restored?.fullscreen && !headless) w.setFullScreen(true);
+      scheduleBoundsSave();
       present(w);
     });
     w.loadURL(PAGE_URL);
@@ -473,9 +498,7 @@ function createWindowManager({
           wide: { margins: { top: 0.9, bottom: 0.9, left: 0.9, right: 0.9 } },
           none: { margins: { top: 0, bottom: 0, left: 0, right: 0 } },
         };
-        const pageSize = ['A4', 'Letter', 'Legal', 'A5'].includes(options.pageSize)
-          ? options.pageSize
-          : 'A4';
+        const pageSize = ['A4', 'Letter', 'Legal', 'A5'].includes(options.pageSize) ? options.pageSize : 'A4';
         await fs.promises.writeFile(
           out.filePath,
           await printWindow.webContents.printToPDF({
@@ -519,6 +542,7 @@ function createWindowManager({
     routeNote,
     consumeInitialAction,
     createWindow,
+    restoreWindows,
     sendAction,
     chooseDirectory,
     printNote,

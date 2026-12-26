@@ -1,3 +1,4 @@
+import { layoutKey } from '../../lib/window-layout';
 import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -73,7 +74,7 @@ function loadVimMode() {
 }
 
 const savedEditors = new Map();
-const locationKey = 't-note-positions-v1';
+const locationKey = layoutKey('t-note-positions-v1');
 function positions() {
   try {
     return JSON.parse(localStorage.getItem(locationKey)) || {};
@@ -162,7 +163,7 @@ const Editor = React.memo(function Editor({
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
   const [inspectorOpen, setInspectorOpen] = useState(() => {
     try {
-      return localStorage.getItem('t-note-inspector') === '1';
+      return localStorage.getItem(layoutKey('t-note-inspector')) === '1';
     } catch {
       return false;
     }
@@ -175,7 +176,7 @@ const Editor = React.memo(function Editor({
     setInspectorOpen((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem('t-note-inspector', next ? '1' : '0');
+        localStorage.setItem(layoutKey('t-note-inspector'), next ? '1' : '0');
       } catch {}
       return next;
     });

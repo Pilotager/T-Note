@@ -1,3 +1,4 @@
+import { layoutKey } from '../../lib/window-layout';
 import React, {
   Suspense,
   lazy,
@@ -52,7 +53,7 @@ export default function WorkspaceApp() {
   const [draft, setDraft] = useState(null);
   const [selected, setSelected] = useState([]);
   const [sidebar, setSidebar] = useState(initial.sidebar !== false);
-  const [focus, setFocus] = useState(false);
+  const [focus, setFocus] = useState(!!initial.focus);
   const [mode, changeMode] = useState(initial.mode || 'edit');
   const modes = useRef(initial.modes || {});
   const setMode = useCallback((value) => {
@@ -604,12 +605,13 @@ export default function WorkspaceApp() {
     if (ready)
       try {
         localStorage.setItem(
-          't-note-layout',
+          layoutKey('t-note-layout'),
           JSON.stringify({
             scope,
             workspace,
             id,
             sidebar,
+            focus,
             mode,
             collapsed,
             sizes,
@@ -620,7 +622,7 @@ export default function WorkspaceApp() {
           }),
         );
       } catch {}
-  }, [ready, scope, workspace, id, sidebar, mode, collapsed, sizes, sort, openTabs]);
+  }, [ready, scope, workspace, id, sidebar, focus, mode, collapsed, sizes, sort, openTabs]);
 
   useEffect(() => {
     if (!ready || draft || searching || deferredQuery !== query) return;

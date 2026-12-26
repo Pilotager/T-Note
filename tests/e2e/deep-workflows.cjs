@@ -126,6 +126,7 @@ async function main() {
   }
 }
 main()
+  .then(require('./restore-workspaces.cjs'))
   .catch((e) => {
     console.error(e);
     process.exitCode = 1;

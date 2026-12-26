@@ -1713,3 +1713,6 @@ html:has(.print-note) {
 .link-network span {
   color: var(--accent);
 }
+
+/* Virtual spacers already account for removed rows above the viewport. */
+.note-scroll { overflow-anchor: none; }

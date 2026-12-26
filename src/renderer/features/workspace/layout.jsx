@@ -1,3 +1,4 @@
+import { layoutKey } from '../../lib/window-layout';
 import React from 'react';
 import { motion, useIsPresent } from 'motion/react';
 import { useReducedWorkspaceMotion } from '../../components/MotionSurfaces';
@@ -67,7 +68,7 @@ export const commandCatalog = [
 
 export function savedLayout() {
   try {
-    return JSON.parse(localStorage.getItem('t-note-layout') || '{}');
+    return JSON.parse(localStorage.getItem(layoutKey('t-note-layout')) || '{}');
   } catch {
     return {};
   }
