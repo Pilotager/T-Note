@@ -448,7 +448,7 @@ test('MCP extended tools, SQLite FTS5 search, resources, and Streamable HTTP SSE
   );
   assert.equal(library.command('note.get', { id: n2.id }).trashed, true);
 });
-test('persistent local backup, plugin setup, configurable AI and publication', async (t) => {
+test('persistent local backup, plugin setup, configurable AI and retired publishing', async (t) => {
   const dir = temp(t),
     plugin = temp(t);
   writeFileSync(
@@ -477,8 +477,6 @@ test('persistent local backup, plugin setup, configurable AI and publication', a
     aiURL: 'http://localhost:9000/v1',
     aiModel: 'test',
     aiEnabled: true,
-    davURL: 'https://example.org/dav',
-    publicURL: 'https://public.example.org',
   });
   const backup = await services.call('backup:run');
   assert.equal(JSON.parse(readFileSync(backup.path)).notes[0].id, note.id);
@@ -489,14 +487,9 @@ test('persistent local backup, plugin setup, configurable AI and publication', a
   );
   assert.equal(await services.call('ai:edit', { instruction: 'shorten', text: 'Text' }), 'Edited');
   assert.equal(requests[0][0], 'http://localhost:9000/v1/chat/completions');
-  assert.equal(
-    (await services.call('share:publish', { id: note.id })).url,
-    'https://public.example.org/t-note-' + note.id + '.html',
-  );
-  assert.match(requests[1][1].body, /&lt;Titles&gt;/);
-  assert.match(requests[1][1].body, /<strong>Body<\/strong>/);
-  await services.call('share:unpublish', { id: note.id });
-  assert.equal(requests[2][1].method, 'DELETE');
+  await assert.rejects(services.call('share:publish', { id: note.id }), /Unknown desktop service/);
+  await assert.rejects(services.call('settings:set', { davURL: 'https://example.org' }), /Unknown preference/);
+  assert.equal(requests.length, 1);
 });
 test('imports theme palette and CSS variables without running package scripts', async (t) => {
   const plugin = temp(t);

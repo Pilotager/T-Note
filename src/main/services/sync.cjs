@@ -405,9 +405,6 @@ async function diagnoseEndpoints({ settings = {}, secrets = {}, fetcher = fetch 
   if (settings.aiEnabled && settings.aiURL) {
     targets.push({ name: 'AI Endpoint', url: serviceURL(settings.aiURL), headers: {} });
   }
-  if (settings.davURL) {
-    targets.push({ name: 'WebDAV Publishing', url: serviceURL(settings.davURL), headers: {} });
-  }
   const results = [];
   for (const t of targets) {
     const start = Date.now();

@@ -64,7 +64,6 @@ export const commandCatalog = [
   ['zoomReset', 'Reset Zoom', '⌘ 0'],
   ['ai', 'Edit with AI…'],
   ['trash', 'Move to Trash'],
-  ['stats', 'Activity Stats'],
   ['gettingStarted', 'Getting Started…'],
   ['preferences', 'Preferences…', '⌘ ,'],
 ];

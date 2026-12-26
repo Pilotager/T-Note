@@ -14,7 +14,6 @@ import { useControlKeys } from '../../components/ControlKeys';
 import { applyExternalBody } from './external-update';
 import { useAgentHighlight } from './agent-highlight';
 import { useContentReveal } from '../../components/ContentMotion';
-import { FloatingViewActions } from '../../components/MotionSurfaces';
 import { hostCompartment, hostFacet, imageAtCursor, linkAtCursor } from './cm-extensions';
 import {
   acceptSuggestion,
@@ -2210,7 +2209,6 @@ const Editor = React.memo(function Editor({
           e.target.value = '';
         }}
       />
-      {prefs.floatingViewControls && <FloatingViewActions pane={pane} mode={mode} onMode={onMode} />}
       {imageDialog && (
         <React.Suspense fallback={null}>
           <ImageEdit

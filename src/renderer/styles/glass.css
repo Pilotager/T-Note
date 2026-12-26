@@ -688,7 +688,6 @@
   .context-menu,
   .toast,
   .guide-dock-menu,
-  .floating-view-controls,
   .fold-editor .ed-menu,
   .fold-editor .ed-ai,
   .fold-editor .ed-format,
@@ -782,9 +781,6 @@
     border-top-color: var(--glass-hairline);
   }
 
-  .floating-view-controls {
-    border-radius: 999px;
-  }
 
   /* ---- Subtle frosted scrollbars ---- */
   .rail-scroll::-webkit-scrollbar,
@@ -842,7 +838,6 @@
 
 /* Some overlays already have their own blur in the solid theme. */
 @media screen and (prefers-reduced-transparency: reduce), screen and (prefers-contrast: more) {
-  .desktop .floating-view-controls,
   .desktop .fp-overlay {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -856,7 +851,6 @@ html.is-resizing .desktop :is(
   .toast,
   .guide-dock,
   .guide-dock-menu,
-  .floating-view-controls,
   .ed-menu,
   .ed-ai,
   .ed-format,

@@ -1,8 +1,6 @@
-import { tr } from '../lib/locale';
 import React, { createContext, useContext, useSyncExternalStore } from 'react';
-import { AnimatePresence, motion, MotionConfig, useIsPresent } from 'motion/react';
+import { motion, MotionConfig, useIsPresent } from 'motion/react';
 
-import { BookOpen, Columns2 } from 'lucide-react';
 
 const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
 const Reduced = createContext(false);
@@ -97,71 +95,3 @@ export function MotionSurface({ ref, as = 'div', effect, enabled = true, layout,
 }
 
 // Keep them reachable while hovered or focused, including after the pointer stops.
-export function FloatingViewActions({ pane, mode, onMode }) {
-  const [visible, setVisible] = React.useState(false);
-  const timer = React.useRef(null);
-  const group = React.useRef(null);
-  const hovered = React.useRef(false);
-  const lastMove = React.useRef(0);
-  const scheduleHide = React.useCallback(() => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (!hovered.current && !group.current?.contains(document.activeElement)) setVisible(false);
-    }, 3000);
-  }, []);
-  const arm = React.useCallback(() => {
-    const now = performance.now();
-    if (now - lastMove.current < 200) return;
-    lastMove.current = now;
-    setVisible(true);
-    scheduleHide();
-  }, [scheduleHide]);
-  React.useEffect(() => {
-    const editor = pane.current;
-    editor?.addEventListener('pointermove', arm, { passive: true });
-    return () => {
-      editor?.removeEventListener('pointermove', arm);
-      clearTimeout(timer.current);
-    };
-  }, [pane, arm]);
-  return (
-    <AnimatePresence>
-      {visible && (
-        <MotionSurface
-          ref={group}
-          key="view-controls"
-          effect={{ ...fade, transition: { duration: 0.4, ease: 'easeInOut' } }}
-          className="floating-view-controls"
-          role="group"
-          aria-label={tr('Floating view controls')}
-          onPointerEnter={() => {
-            hovered.current = true;
-            clearTimeout(timer.current);
-          }}
-          onPointerLeave={() => {
-            hovered.current = false;
-            scheduleHide();
-          }}
-          onBlur={scheduleHide}
-        >
-          <button
-            aria-label={tr('Toggle reading view')}
-            title={tr('Toggle reading view')}
-            aria-pressed={mode === 'preview'}
-            onClick={() => onMode(mode === 'preview' ? 'edit' : 'preview')}
-          >
-            <BookOpen size={15} />
-          </button>
-          <button
-            aria-label={tr('Toggle split view')}
-            title={tr('Toggle split view')}
-            aria-pressed={mode === 'split'}
-            onClick={() => onMode(mode === 'split' ? 'edit' : 'split')}
-          >
-            <Columns2 size={15} />
-          </button>
-        </MotionSurface>
-      )}
-    </AnimatePresence>
-  );
-}

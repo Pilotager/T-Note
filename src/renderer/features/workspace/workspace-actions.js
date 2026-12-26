@@ -333,14 +333,8 @@ export async function runWorkspaceAction(name, p, ctx) {
           {
             key: 'dailyTemplate',
             label: 'Daily template',
-            value: db.prefs.dailyTemplate ?? '## {{date}}\n\n{{tasks}}\n\n',
+            value: db.prefs.dailyTemplate ?? '## {{date}}\n\n',
             multiline: true,
-          },
-          {
-            key: 'carryTasks',
-            type: 'checkbox',
-            label: 'Carry unfinished tasks from yesterday',
-            value: db.prefs.carryTasks !== false,
           },
         ],
         prefs,
@@ -844,9 +838,6 @@ export async function runWorkspaceAction(name, p, ctx) {
       setModal(null);
       setFocus(false);
       setShowGuide(true);
-      return;
-    case 'stats':
-      setModal({ kind: 'stats' });
       return;
     case 'export':
     case 'exportBook':

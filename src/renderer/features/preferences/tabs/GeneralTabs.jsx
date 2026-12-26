@@ -303,17 +303,6 @@ export function EditingTab({ prefs, updatePrefs, say }) {
 export function PreviewTab({ prefs, updatePrefs }) {
   return (
     <Section title={tr('Markdown preview')}>
-      <Field
-        id="previewControls"
-        title={tr('Floating view controls')}
-        hint={tr('Show preview and split buttons when the pointer moves over a note.')}
-      >
-        <Toggle
-          text={tr('Floating view controls')}
-          value={!!prefs.floatingViewControls}
-          change={(v) => updatePrefs({ floatingViewControls: v })}
-        />
-      </Field>
       <Field id="previewFontSize" title={tr('Reading font size')}>
         <select
           value={prefs.previewFontSize || 15}

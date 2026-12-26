@@ -39,7 +39,6 @@ const GettingStarted = lazy(() =>
   import('../guide/GettingStarted').then((m) => ({ default: m.GettingStarted })),
 );
 const HistoryView = lazy(() => import('./HistoryView').then((m) => ({ default: m.HistoryView })));
-const StatsDialog = lazy(() => import('./StatsDialog').then((m) => ({ default: m.StatsDialog })));
 
 const initial = savedLayout();
 const IDENTITY_ASSET_URL = (src) => src;
@@ -1902,11 +1901,6 @@ export default function WorkspaceApp() {
               reveal={reveal}
               onClose={() => setModal(null)}
             />
-          </Suspense>
-        )}
-        {modal?.kind === 'stats' && (
-          <Suspense fallback={null} key="activity-stats">
-            <StatsDialog notes={db.notes} onClose={() => setModal(null)} />
           </Suspense>
         )}
       </AnimatePresence>

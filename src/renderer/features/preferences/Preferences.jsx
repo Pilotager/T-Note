@@ -26,7 +26,6 @@ const SETTINGS_INDEX = [
   { id: 'vim', tab: 'Editing', label: 'Vim keybindings', keywords: 'vim modal relative line numbers 快捷键' },
   { id: 'lineNumbers', tab: 'Editing', label: 'Line numbers', keywords: 'line numbers gutter 行号' },
   { id: 'readableWidth', tab: 'Editing', label: 'Readable line length', keywords: 'readable width wrap 行宽 换行' },
-  { id: 'previewControls', tab: 'Preview', label: 'Floating view controls', keywords: 'preview floating 预览 浮动' },
   { id: 'previewFontSize', tab: 'Preview', label: 'Reading font size', keywords: 'preview reading font size 预览 字号' },
   { id: 'keybindings', tab: 'Keybindings', label: 'Keyboard shortcuts', keywords: 'keybindings shortcut sublime vim keymap 快捷键 键位' },
   { id: 'sync', tab: 'Data', label: 'CouchDB', keywords: 'sync couchdb database url 同步 数据库' },

@@ -294,7 +294,6 @@ function installNativeMenu({ app, Menu, prefs, userKeymap, tr, sendAction, creat
               it('Getting Started…', 'gettingStarted'),
               it('Open Web Clipper Folder…', 'openClipper'),
               it('Open Data Folder…', 'openData'),
-              it('Activity Stats…', 'stats'),
             ],
           },
         ],

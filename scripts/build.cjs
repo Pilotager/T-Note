@@ -6,7 +6,6 @@ const lazyMainChunks = new Map([
   [path.resolve('src/main/storage/phonetic.cjs'), './phonetic.cjs'],
   [path.resolve('src/main/exchange/index.cjs'), './exchange.cjs'],
   [path.resolve('src/main/exchange/import-json-backup.cjs'), './import-json-backup.cjs'],
-  [path.resolve('src/main/services/share.cjs'), './share.cjs'],
 ]);
 
 const splitMainPlugin = {
@@ -63,7 +62,6 @@ async function build() {
           phonetic:'src/main/storage/phonetic.cjs',
           exchange: 'src/main/exchange/index.cjs',
           'import-json-backup': 'src/main/exchange/import-json-backup.cjs',
-          share: 'src/main/services/share.cjs',
         },
         bundle: true,
         platform: 'node',

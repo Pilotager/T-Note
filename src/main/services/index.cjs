@@ -9,8 +9,6 @@ const { runAI } = require('./ai.cjs');
 const { fetchGithubSnippet } = require('./github-snippet.cjs');
 const { fetchPageTitle } = require('./page-title.cjs');
 const { listPlugins, importPlugin, resolveThemeAppearance } = require('./plugins.cjs');
-let shareModule;
-const getShare = () => (shareModule ??= require('./share.cjs'));
 
 const defaults = {
   couchURL: '',
@@ -25,12 +23,9 @@ const defaults = {
   aiEnabled: false,
   backupDirectory: '',
   autoBackup: false,
-  davURL: '',
-  publicURL: '',
-  davUser: '',
   disabledPlugins: [],
 };
-const secretNames = ['couchPassword', 'syncKey', 'aiKey', 'davPassword', 'githubToken'];
+const secretNames = ['couchPassword', 'syncKey', 'aiKey', 'githubToken'];
 
 function createServices({
   library,
@@ -49,7 +44,10 @@ function createServices({
   const pluginDir = path.join(userDir, 'plugins');
   fs.mkdirSync(pluginDir, { recursive: true });
   const stored = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-  let config = { ...defaults, ...stored.config };
+  let config = { ...defaults };
+  for (const key of Object.keys(defaults)) {
+    if (Object.hasOwn(stored.config || {}, key)) config[key] = stored.config[key];
+  }
   let sealed = { ...stored.sealed };
   let server = null;
   let syncJob = null;
@@ -186,7 +184,7 @@ function createServices({
       } else if (k === 'disabledPlugins') {
         if (!Array.isArray(v) || v.some((s) => typeof s !== 'string')) throw Error('Invalid plugin list.');
       } else if (typeof v !== typeof defaults[k]) throw Error('Invalid preference ' + k);
-      if (['couchURL', 'aiURL', 'davURL', 'publicURL'].includes(k) && v) serviceURL(v);
+      if (['couchURL', 'aiURL'].includes(k) && v) serviceURL(v);
       if (k === 'aiProvider' && !['compatible', 'anthropic'].includes(v))
         throw Error('Unsupported AI provider.');
       if (k === 'backupDirectory' && v && (!path.isAbsolute(v) || !fs.statSync(v).isDirectory()))
@@ -201,7 +199,6 @@ function createServices({
       for (const [urlKey, secretKey] of [
         ['aiURL', 'aiKey'],
         ['couchURL', 'couchPassword'],
-        ['davURL', 'davPassword'],
       ]) {
         if (
           before[urlKey] &&
@@ -349,7 +346,6 @@ function createServices({
           secrets: {
             couchPassword: readSecret('couchPassword'),
             aiKey: readSecret('aiKey'),
-            davPassword: readSecret('davPassword'),
           },
           fetcher,
         });
@@ -456,26 +452,6 @@ function createServices({
         });
       case 'plugins:folder':
         return shell?.openPath(pluginDir);
-      case 'share:publish':
-        return getShare().publishNote({
-          payload: p,
-          remove: false,
-          config,
-          library,
-          readSecret,
-          fetcher,
-          profileName,
-        });
-      case 'share:unpublish':
-        return getShare().publishNote({
-          payload: p,
-          remove: true,
-          config,
-          library,
-          readSecret,
-          fetcher,
-          profileName,
-        });
       default:
         throw Error('Unknown desktop service: ' + name);
     }

@@ -917,7 +917,7 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
       }
       case 'daily.get':
       case 'daily.open': {
-        const { dateKey, scan } = require('../../shared/markdown-tools.cjs');
+        const { dateKey } = require('../../shared/markdown-tools.cjs');
         const day = p.date || dateKey();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || dateKey(new Date(day + 'T12:00:00')) !== day)
           throw Error('Invalid date.');
@@ -926,20 +926,10 @@ function openLibrary(directory, profileName = 'T-Note', readOnly = false) {
         const existing = id && sql('SELECT id FROM notes WHERE id=? AND trashed=0').get(id);
         if (existing) return note(id);
         if (name === 'daily.get') return null;
-        const yesterday = new Date(day + 'T12:00:00');
-        yesterday.setDate(yesterday.getDate() - 1);
-        const previous = preference('daily:' + dateKey(yesterday), null);
-        const old = previous && sql('SELECT body FROM notes WHERE id=? AND trashed=0').get(previous);
-        const carry =
-          old && preference('carryTasks', true)
-            ? scan(old.body)
-                .tasks.filter((t) => !t.checked)
-                .map((t) => '- [ ] ' + t.text)
-                .join('\n')
-            : '';
-        const text = String(preference('dailyTemplate', '## {{date}}\n\n{{tasks}}\n\n'))
+        // Older templates may still have a carry marker. Never duplicate a live task.
+        const text = String(preference('dailyTemplate', '## {{date}}\n\n'))
           .replaceAll('{{date}}', day)
-          .replaceAll('{{tasks}}', () => carry);
+          .replaceAll('{{tasks}}', '');
         const created = createNote({
           title: day,
           body: text,

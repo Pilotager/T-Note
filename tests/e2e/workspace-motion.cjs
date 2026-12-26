@@ -264,21 +264,10 @@ async function checkPreferencesMotion(page, session) {
     'provider settings expand',
   );
   await prefs.getByRole('button', { name: 'Preview', exact: true }).click();
-  await prefs.getByRole('switch', { name: 'Floating view controls' }).click();
-  await prefs.waitForFunction(() => document.querySelector('[aria-label="Floating view controls"]')?.checked);
-  await page.waitForFunction(async () => (await window.fold.load()).prefs.floatingViewControls === true);
+  assert.equal(await prefs.getByRole('switch', { name: 'Floating view controls' }).count(), 0);
   await prefs.close();
   await page.bringToFront();
-  await page.locator('.ed-title').focus();
-  // Keep the hardware pointer outside the editor; other macOS windows can generate
-  // additional pointer moves when focus changes. Send one isolated renderer input.
-  await page.mouse.move(30, 250);
-  await page.locator('.ed-title').dispatchEvent('pointermove', { pointerType: 'mouse', bubbles: true });
-  await page.locator('.floating-view-controls').waitFor();
-  await page.waitForFunction(() => !document.querySelector('.floating-view-controls'), undefined, {
-    polling: 50,
-    timeout: 9000,
-  });
+  assert.equal(await page.locator('.ed-modes button').count(), 3);
 }
 async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-note-workspace-motion-'));
@@ -298,7 +287,7 @@ async function main() {
     await checkLiveActivity(p, session, dir);
     await checkPreferencesMotion(p, session);
     console.log(
-      'PASS: workspace overlays, instant Telescope, tag and dropdown motion, accessible exit, guided workspace, live agent state, note-list insert, preference accordion, idle controls and reduced motion.',
+      'PASS: workspace overlays, instant Telescope, tag and dropdown motion, accessible exit, guided workspace, live agent state, note-list insert, preference accordion, view controls and reduced motion.',
     );
   } catch (error) {
     const p = session?.windows()[0];

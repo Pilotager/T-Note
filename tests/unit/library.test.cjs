@@ -402,14 +402,21 @@ test('task aggregation skips fences, preserves CRLF and checks stale writes', (t
   assert.throws(() => lib.command('task.toggle', p));
 });
 
-test('daily notes are idempotent and carry only unfinished tasks', (t) => {
+test('daily notes keep a single task source even with a legacy template', (t) => {
   const { lib } = fixture(t);
   const a = lib.command('daily.open', { date: '2026-12-11' });
   lib.command('note.update', { id: a.id, body: '- [ ] pending\n- [x] done' });
   const b = lib.command('daily.open', { date: '2026-12-12' });
   assert.equal(lib.command('daily.open', { date: '2026-12-12' }).id, b.id);
-  assert.match(b.body, /pending/);
-  assert.doesNotMatch(b.body, /done/);
+  lib.command('prefs.set', { key: 'dailyTemplate', value: '## {{date}}\n{{tasks}}\nJournal' });
+  lib.command('prefs.set', { key: 'carryTasks', value: true });
+  const c = lib.command('daily.open', { date: '2026-12-13' });
+  assert.doesNotMatch(b.body, /pending|done/);
+  assert.equal(c.body, '## 2026-12-13\n\nJournal');
+  const tasks = lib.command('task.list', { checked: false });
+  assert.deepEqual(tasks.map(t => t.id), [a.id]);
+  lib.command('task.toggle', { ...tasks[0], checked: true, expectedVersion: tasks[0].version });
+  assert.equal(lib.command('task.list', { checked: false }).length, 0);
 });
 
 test('bulk undo refuses to overwrite newer content and rolls the whole batch back', (t) => {
