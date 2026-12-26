@@ -1,3 +1,4 @@
+import { countUse } from '../../lib/bridge';
 import { dispatchEditorEvent } from '../../lib/events';
 import { focusScopes, keySymbol } from '../../lib/key-router';
 import { getPluginRuntimeCommands } from '../../lib/plugin-runtime';
@@ -183,6 +184,7 @@ export function buildTelescopeModal({
         });
         return;
       }
+      if (item.run || item.insert !== undefined) countUse('plugin');
       if (item.run) return item.run({ note, db, act });
       if (item.insert !== undefined) return dispatchEditorEvent('apply-text', { text: item.insert });
       if (item.source === '#') return dispatchEditorEvent('go-to', { anchor: item.anchor });

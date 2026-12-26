@@ -111,7 +111,8 @@ export function AgentPanel({ activity, sessions, db, action }) {
   );
   const summaries = new Map(overview.notes.map((n) => [n.id, n]));
   const pending = new Set(overview.pending);
-  if (!activity.length && !sessions.length && !overview.count) return null;
+  if (!open && !overview.count && !(db.prefs.showAgentSessions && (activity.length || sessions.length)))
+    return null;
   return (
     <MotionSurface effect="accordion" className="agent-section">
       <button
@@ -125,8 +126,8 @@ export function AgentPanel({ activity, sessions, db, action }) {
           size={14}
           className={activity.length ? 'agent-pulse' : ''}
         />
-        <span>{tr('Agent activity')}</span>
-        {sessions.length > 0 && (
+        <span>{tr(!open && overview.count ? 'Review AI Changes' : 'Agent activity')}</span>
+        {(open || db.prefs.showAgentSessions) && sessions.length > 0 && (
           <small className="agent-connected">{tr('{n} live', { n: sessions.length })}</small>
         )}
         {!open && overview.count > 0 && <b title={tr('Review AI Changes')}>{overview.count}</b>}

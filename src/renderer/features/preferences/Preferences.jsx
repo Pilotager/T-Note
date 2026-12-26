@@ -1,3 +1,4 @@
+import { Usage } from './Usage';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { fold } from '../../lib/bridge';
@@ -14,6 +15,7 @@ import {
 } from './tabs/ServiceTabs';
 
 const SETTINGS_INDEX = [
+  { id: 'usage', tab: 'General', label: 'Local usage', keywords: 'counts 使用统计 本机' },
   { id: 'language', tab: 'General', label: 'Language', keywords: 'language locale 语言 中文 english' },
   { id: 'defaultBook', tab: 'General', label: 'Default notebook', keywords: 'notebook inbox 默认 笔记本' },
   { id: 'pinTasks', tab: 'General', label: 'Pin Task Center to sidebar', keywords: 'tasks sidebar 任务中心 侧栏' },
@@ -432,6 +434,7 @@ export default function Preferences({
                     switchTab={switchTab}
                   />
                 )}
+                {tab === 'General' && <Usage run={run}/>}
                 {tab === 'Themes' && <ThemesTab prefs={prefs} plugins={plugins} updatePrefs={updatePrefs} />}
                 {tab === 'Editing' && <EditingTab aiEnabled={settings.aiEnabled} prefs={prefs} updatePrefs={updatePrefs} say={say} />}
                 {tab === 'Preview' && <PreviewTab prefs={prefs} updatePrefs={updatePrefs} />}

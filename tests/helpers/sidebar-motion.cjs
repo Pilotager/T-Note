@@ -116,6 +116,14 @@ async function checkSidebarMotion(page) {
 async function checkNavigationGroups(page) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const status = page.locator('.section-name[aria-controls="rail-group-status"]');
+  if (await status.getAttribute('aria-expanded') === 'false') {
+    await status.click();
+    await page.waitForFunction(() => {
+      const node = document.getElementById('rail-group-status');
+      return node && getComputedStyle(node).opacity === '1' && node.getBoundingClientRect().height > 50;
+    });
+  }
   for (const group of ['books', 'status', 'tags']) {
     for (const opening of [false, true]) {
       const samples = await page.evaluate(async (group) => {

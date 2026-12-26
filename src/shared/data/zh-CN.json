@@ -1535,5 +1535,14 @@
   "Copy for AI": "复制给 AI",
   "Manage links…": "管理链接…",
   "Alignment, crop and quality": "对齐、裁剪与压缩",
-  "Auto-close brackets and quotes": "自动配对括号和引号"
+  "Auto-close brackets and quotes": "自动配对括号和引号",
+  "Local usage": "本机使用统计",
+  "Count feature usage": "统计功能使用次数",
+  "Daily counts for 30 days on this Mac. No note content. Turning this off deletes the counts.": "仅在本机保留最近 30 天的每日次数，不记录笔记内容。关闭即清空。",
+  "Last 30 days": "最近 30 天",
+  "AI edits": "AI 编辑",
+  "Image edits": "图片编辑",
+  "Plugin commands": "插件命令",
+  "Open project file": "打开项目文件",
+  "Show agent sessions in sidebar": "在侧栏显示智能体会话"
 }

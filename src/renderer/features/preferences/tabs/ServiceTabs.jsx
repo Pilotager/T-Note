@@ -506,69 +506,77 @@ export function IntegrationsTab({ value, write, run, input, saveButton, prefs = 
             change={(v) => run(() => write({ aiEnabled: v }))}
           />
         </Field>
-        <Field title={tr('Provider')}>
-          <select
-            value={value('aiProvider')}
-            onChange={(e) => {
-              const provider = e.target.value;
-              run(() =>
-                write({
-                  aiProvider: provider,
-                  aiURL:
-                    provider === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1',
-                  aiModel: '',
-                }),
-              );
-            }}
-          >
-            <option value="compatible">OpenAI-compatible</option>
-            <option value="anthropic">Anthropic</option>
-          </select>
-        </Field>
-        {input('aiURL', 'API base URL')}
-        {input('aiModel', 'Model ID', { placeholder: 'Installed or hosted model ID' })}
-        {input('aiKey', 'API key', {
-          type: 'password',
-          secret: true,
-          hint: 'Optional for a local model.',
-        })}
-        {saveButton(['aiKey'])}
-        <div className="fp-preset-box">
-          <strong>{tr('Custom AI prompt presets')}</strong>
-          <div className="fp-preset-add">
-            <input
-              type="text"
-              value={presetInput}
-              placeholder={tr('Add a reusable editing prompt…')}
-              onChange={(e) => setPresetInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addPreset();
-                }
-              }}
-            />
-            <button type="button" onClick={addPreset}>
-              {tr('Add')}
-            </button>
-          </div>
-          {customPresets.length > 0 && (
-            <div className="fp-preset-chips">
-              {customPresets.map((p) => (
-                <span key={p} className="fp-preset-chip">
-                  {p}
-                  <button
-                    type="button"
-                    aria-label={tr('Remove')}
-                    onClick={() => updatePrefs?.({ aiPromptPresets: customPresets.filter((x) => x !== p) })}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
+        {value('aiEnabled') && (
+          <>
+            <Field title={tr('Provider')}>
+              <select
+                value={value('aiProvider')}
+                onChange={(e) => {
+                  const provider = e.target.value;
+                  run(() =>
+                    write({
+                      aiProvider: provider,
+                      aiURL:
+                        provider === 'anthropic'
+                          ? 'https://api.anthropic.com/v1'
+                          : 'https://api.openai.com/v1',
+                      aiModel: '',
+                    }),
+                  );
+                }}
+              >
+                <option value="compatible">OpenAI-compatible</option>
+                <option value="anthropic">Anthropic</option>
+              </select>
+            </Field>
+            {input('aiURL', 'API base URL')}
+            {input('aiModel', 'Model ID', { placeholder: 'Installed or hosted model ID' })}
+            {input('aiKey', 'API key', {
+              type: 'password',
+              secret: true,
+              hint: 'Optional for a local model.',
+            })}
+            {saveButton(['aiKey'])}
+            <div className="fp-preset-box">
+              <strong>{tr('Custom AI prompt presets')}</strong>
+              <div className="fp-preset-add">
+                <input
+                  type="text"
+                  value={presetInput}
+                  placeholder={tr('Add a reusable editing prompt…')}
+                  onChange={(e) => setPresetInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addPreset();
+                    }
+                  }}
+                />
+                <button type="button" onClick={addPreset}>
+                  {tr('Add')}
+                </button>
+              </div>
+              {customPresets.length > 0 && (
+                <div className="fp-preset-chips">
+                  {customPresets.map((p) => (
+                    <span key={p} className="fp-preset-chip">
+                      {p}
+                      <button
+                        type="button"
+                        aria-label={tr('Remove')}
+                        onClick={() =>
+                          updatePrefs?.({ aiPromptPresets: customPresets.filter((x) => x !== p) })
+                        }
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </>
+        )}
       </Section>
       <Section id="github" title="GitHub">
         <p>

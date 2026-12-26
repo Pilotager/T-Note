@@ -27,6 +27,7 @@ function registerIpcHandlers({
   rebuildMenu,
   onChanged,
 }) {
+  const usage = require('../services/usage.cjs').createUsage(userDir);
   const search = require('./search.cjs').createSearch(userDir, lib);
   const projects = require('../services/projects.cjs').createProjects({
     userDir,
@@ -227,6 +228,7 @@ function registerIpcHandlers({
         }
       }
     }
+    if (name === 'daily.open') usage.count('daily');
     if (books || before.length) {
       const key = require('node:crypto').randomUUID();
       const versions = new Map((Array.isArray(r) ? r : [r]).map((n) => [n.id, n.version]));
@@ -285,6 +287,7 @@ function registerIpcHandlers({
     )
       drafts.flush();
     const r = await services.call(name, p);
+    if (name === 'ai:edit') usage.count('ai');
     if (['plugins:install', 'plugins:reload', 'plugins:toggle'].includes(name)) {
       windowManager.syncAppearance();
       onChanged({ type: 'settings' });
@@ -292,8 +295,15 @@ function registerIpcHandlers({
     return r;
   });
 
-  handle(CHANNELS.system, (e, name, p = {}) => {
-    if (name.startsWith('project.')) return projects(name, p);
+  handle(CHANNELS.system, async (e, name, p = {}) => {
+    if (name === 'usage.get') return usage.report();
+    if (name === 'usage.enable' && typeof p.enabled === 'boolean') return usage.enable(p.enabled);
+    if (name === 'usage.count') return usage.count(p.key);
+    if (name.startsWith('project.')) {
+      const result = await projects(name, p);
+      if (name === 'project.open') usage.count('project');
+      return result;
+    }
     if (name === 'language') return getLanguage();
     if (name === 'openKeymap') return keymapManager.openFile();
     if (name === 'reloadKeymap') {

@@ -543,6 +543,17 @@ export default function WorkspaceApp() {
       .then((state) => {
         if (!live) return;
         setReady(true);
+        // An empty Trash or a deleted sidebar target has no note to restore.
+        if (state) {
+          if (initial.workspace && !state.books.some((b) => b.id === initial.workspace)) setWorkspace(null);
+          const key = String(initial.scope || '');
+          if (
+            (key === 'trash' && !state.notes.some((n) => n.trashed)) ||
+            (key.startsWith('book:') && !state.books.some((b) => b.id === key.slice(5))) ||
+            (key.startsWith('tag:') && !state.tags.some((t) => t.id === key.slice(4)))
+          )
+            setScope('all');
+        }
         if (!state?.notes.some((n) => n.id === initial.id)) {
           const n = state?.notes.find((entry) => !entry.trashed);
           setId(n?.id || null);

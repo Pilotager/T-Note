@@ -21,3 +21,7 @@ export const fold = {
   onSaved: (cb) => globalThis.fold?.onSaved?.(cb),
   onError: (cb) => globalThis.fold?.onError?.(cb),
 };
+
+export function countUse(key) {
+  void fold.system('usage.count',{key}).catch(()=>{});
+}

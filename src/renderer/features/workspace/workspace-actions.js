@@ -1,5 +1,5 @@
 import { activityLabel } from '../../lib/agent-activity';
-import { fold } from '../../lib/bridge';
+import { fold, countUse } from '../../lib/bridge';
 import { dispatchEditorEvent, emitOpenGuide } from '../../lib/events';
 import { getLocale, tr } from '../../lib/locale';
 import { bookBranch, notebookPath } from '../../lib/notebooks';
@@ -248,6 +248,7 @@ export async function runWorkspaceAction(name, p, ctx) {
     case 'replaceLibrary':
       return setModal({ kind: 'replaceLibrary' });
     case 'review':
+      countUse('review');
       return setModal({ kind: 'review', reviewId: p.reviewId });
     case 'removeTemplate':
       return chooseItem(
@@ -329,6 +330,7 @@ export async function runWorkspaceAction(name, p, ctx) {
       return;
     }
     case 'tasks':
+      countUse('tasks');
       return setModal({ kind: 'tasks' });
     case 'workspace-command': {
       const routed = shortcutState.current.dispatch(p.command, null, document.activeElement, null);

@@ -4,7 +4,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { closeSearchPanel, openSearchPanel } from '@codemirror/search';
 import { FileText, Minimize2 } from 'lucide-react';
-import { fold } from '../../lib/bridge';
+import { fold, countUse } from '../../lib/bridge';
 import { hydrateCachedDiagrams, renderDiagrams } from '../../lib/diagrams';
 import { onEditorEvent } from '../../lib/events';
 import { getLocale, tr } from '../../lib/locale';
@@ -865,6 +865,7 @@ const Editor = React.memo(function Editor({
         const { doc, selection } = view.state;
         const pos = mode === 'preview' ? doc.length : doc.lineAt(selection.main.head).to;
         setPanel('');
+        countUse('decision');
         setDecisionDialog({ doc, from: detail.from ?? pos, to: detail.to ?? pos });
         break;
       }
@@ -2213,6 +2214,7 @@ const Editor = React.memo(function Editor({
                 });
               }
               v.dispatch({ changes });
+              countUse('image');
               editImage(null);
             }}
           />
